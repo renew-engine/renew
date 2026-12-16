@@ -16,6 +16,7 @@ homepage.workspace = true
 purpose = "Decodes Ogg Vorbis files and streams to PCM, with seeking, for music and long sounds."
 maturity = "bootstrap"
 core = false
+simulation = false
 extension_points = []
 
 [dependencies]
