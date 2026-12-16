@@ -1581,6 +1581,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
+name = "renew-ai"
+version = "0.2.0"
+dependencies = [
+ "renew-fixed",
+ "renew-rng",
+]
+
+[[package]]
 name = "renew-anim"
 version = "0.2.0"
 dependencies = [
@@ -1688,6 +1696,14 @@ dependencies = [
  "renew-math",
  "renew-memory",
  "renew-rhi",
+]
+
+[[package]]
+name = "renew-character"
+version = "0.2.0"
+dependencies = [
+ "renew-fixed",
+ "renew-rigid",
 ]
 
 [[package]]
@@ -1861,6 +1877,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-mp3"
+version = "0.2.0"
+
+[[package]]
 name = "renew-nav"
 version = "0.2.0"
 dependencies = [
@@ -1995,6 +2015,13 @@ version = "0.2.0"
 dependencies = [
  "renew-fixed",
  "renew-physics3d",
+]
+
+[[package]]
+name = "renew-rigid2d"
+version = "0.2.0"
+dependencies = [
+ "renew-fixed",
 ]
 
 [[package]]
@@ -2172,6 +2199,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-tilemap"
+version = "0.2.0"
+dependencies = [
+ "renew-fixed",
+]
+
+[[package]]
+name = "renew-tilemap-import"
+version = "0.2.0"
+dependencies = [
+ "renew-json",
+ "renew-tilemap",
+]
+
+[[package]]
 name = "renew-trace"
 version = "0.2.0"
 dependencies = [
@@ -2205,6 +2247,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-vehicle"
+version = "0.2.0"
+dependencies = [
+ "renew-fixed",
+ "renew-rigid",
+]
+
+[[package]]
 name = "renew-volume"
 version = "0.2.0"
 dependencies = [
@@ -2213,6 +2263,10 @@ dependencies = [
  "renew-memory",
  "renew-physics3d",
 ]
+
+[[package]]
+name = "renew-vorbis"
+version = "0.2.0"
 
 [[package]]
 name = "renew-world"

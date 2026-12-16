@@ -1,0 +1,27 @@
+[package]
+name = "renew-ai"
+description = "Deterministic decision making: behaviour trees, utility selection, state machines, goal planning, blackboards and perception"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "ai", "behavior-tree", "utility-ai", "deterministic"]
+categories = ["game-development", "simulation"]
+readme = "README.md"
+documentation = "https://docs.rs/renew-ai"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "How an agent decides what to do next: the decision structures games use, run on a fixed tick with defined order and seeded randomness."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = true
+
+[dependencies]
+renew-fixed = { version = "0.2.0", path = "../fixed" }
+renew-rng = { version = "0.2.0", path = "../rng" }
+
+[lints]
+workspace = true

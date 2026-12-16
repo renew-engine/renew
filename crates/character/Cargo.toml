@@ -1,0 +1,27 @@
+[package]
+name = "renew-character"
+description = "Kinematic character movement over the rigid-body world: sweeps, sliding, steps, slopes, ground snapping and moving platforms"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "character", "controller", "physics", "deterministic"]
+categories = ["game-development", "simulation"]
+readme = "README.md"
+documentation = "https://docs.rs/renew-character"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "How a controlled body moves through a world without being a physics object: collide-and-slide, stairs, slopes, ground contact and riding platforms."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = true
+
+[dependencies]
+renew-fixed = { version = "0.2.0", path = "../fixed" }
+renew-rigid = { version = "0.2.0", path = "../rigid" }
+
+[lints]
+workspace = true

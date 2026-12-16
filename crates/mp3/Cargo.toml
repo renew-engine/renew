@@ -1,0 +1,24 @@
+[package]
+name = "renew-mp3"
+description = "MPEG-1 and MPEG-2 Layer III audio decoding"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "audio", "mp3", "decoder"]
+categories = ["game-development", "multimedia::audio", "multimedia::encoding"]
+readme = "README.md"
+documentation = "https://docs.rs/renew-mp3"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Decodes MP3 files and streams to PCM, with seeking, for music and long sounds."
+maturity = "bootstrap"
+core = false
+extension_points = []
+
+[dependencies]
+
+[lints]
+workspace = true

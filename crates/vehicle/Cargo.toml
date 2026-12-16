@@ -1,0 +1,27 @@
+[package]
+name = "renew-vehicle"
+description = "Wheeled vehicles over the rigid-body world: suspension, tyre forces, drivetrain, steering and brakes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "vehicle", "physics", "racing", "deterministic"]
+categories = ["game-development", "simulation"]
+readme = "README.md"
+documentation = "https://docs.rs/renew-vehicle"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Cars and other wheeled machines as rigid bodies with wheels: suspension, tyre grip, engine, gearbox, differentials and driver controls."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = true
+
+[dependencies]
+renew-fixed = { version = "0.2.0", path = "../fixed" }
+renew-rigid = { version = "0.2.0", path = "../rigid" }
+
+[lints]
+workspace = true
