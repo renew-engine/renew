@@ -1,0 +1,26 @@
+[package]
+name = "renew-tilemap-import"
+description = "Reads tile maps authored in common map editors into the engine's tile map"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "tilemap", "tiled", "import"]
+categories = ["game-development", "parser-implementations"]
+readme = "README.md"
+documentation = "https://docs.rs/renew-tilemap-import"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Turns maps saved by external tile editors into the engine's tile map, refusing what it does not understand."
+maturity = "bootstrap"
+core = false
+extension_points = []
+
+[dependencies]
+renew-tilemap = { version = "0.2.0", path = "../tilemap" }
+renew-json = { version = "0.2.0", path = "../json" }
+
+[lints]
+workspace = true

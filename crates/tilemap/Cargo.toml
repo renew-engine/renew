@@ -1,0 +1,26 @@
+[package]
+name = "renew-tilemap"
+description = "Tile maps: layers, chunks, tile sets, auto-tiling, queries and collision geometry in integer and fixed-point space"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "tilemap", "2d", "autotile", "deterministic"]
+categories = ["game-development", "simulation"]
+readme = "README.md"
+documentation = "https://docs.rs/renew-tilemap"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Worlds built from a grid of tiles: storage, editing, auto-tiling rules, lookups and the collision outlines a physics world consumes."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = true
+
+[dependencies]
+renew-fixed = { version = "0.2.0", path = "../fixed" }
+
+[lints]
+workspace = true
