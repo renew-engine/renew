@@ -204,7 +204,7 @@ mod tests {
     /// Pinned here rather than left to the reader that builds them,
     /// because a default that drifts is a material this crate invented
     /// and nothing would say so.
-    #[expect(
+    #[allow(
         clippy::float_cmp,
         reason = "these are the format's stated defaults, written as literals in both places; a tolerance would let a default drift and still pass, which is the one thing this test exists to prevent"
     )]

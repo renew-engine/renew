@@ -569,7 +569,7 @@ pub(crate) fn placed(sprite: &Sprite, offset: (f32, f32), alpha: f32) -> Sprite 
 /// upright rectangle, which are different shapes: an eighth turn sweeps
 /// a quad's corners about a fifth of its width past each edge.
 #[must_use]
-#[expect(
+#[allow(
     clippy::float_cmp,
     reason = "the early-out fires exactly when no edge moved; a tolerance would take the cut path for a quad that was not cut, which is the one case this must not do"
 )]
@@ -744,7 +744,7 @@ fn sin_cos_of(sprite: &Sprite) -> (f32, f32) {
 /// Split out so a caller that needs the same pair for something else
 /// evaluates it once. The pair is ignored entirely on the untransformed
 /// path, which returns before it is read.
-#[expect(
+#[allow(
     clippy::float_cmp,
     reason = "exactly the untransformed values must take the arithmetic-free path; nearness would send a sprite that means 'no turn' through rounding"
 )]
@@ -2553,7 +2553,7 @@ mod tests {
     /// The same probe at width 30 — which does round-trip exactly —
     /// stays green, which is exactly why the width is not 30.
     #[test]
-    #[expect(
+    #[allow(
         clippy::float_cmp,
         reason = "bit-identity is the assertion; a tolerance here would pass with the early-out deleted, which is the one thing this test exists to catch"
     )]
@@ -2619,7 +2619,7 @@ mod tests {
     /// the untouched early-out and its test, which compares bits rather
     /// than distances.
     #[test]
-    #[expect(
+    #[allow(
         clippy::float_cmp,
         reason = "the cut edges are maxima and minima of exactly representable inputs, so they are exact; the sampling assertions below carry a tolerance because those go through the division"
     )]

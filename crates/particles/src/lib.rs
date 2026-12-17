@@ -839,6 +839,10 @@ mod tests {
     /// At birth the packed size and colour are exactly the start values
     /// — the lerp's zero endpoint is exact, not close.
     #[test]
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "the index is the slot being named in the failure message"
+    )]
     fn a_newborn_particle_wears_its_birth_size_and_colour() {
         let desc = burst_effect();
         let mut system =

@@ -287,7 +287,7 @@ fn the_refusals_say_what_was_wrong() {
     let output =
         run(&["asset-inspect", "--pack", &missing.to_string_lossy()]).expect("binary should spawn");
     assert_eq!(output.status.code(), Some(1));
-    assert!(!output.stderr.is_empty());
+    assert_ne!(output.stderr.len(), 0);
 
     // A file that exists and is not a pack, refused at the magic.
     let bogus = dir.join("bogus.rpk");

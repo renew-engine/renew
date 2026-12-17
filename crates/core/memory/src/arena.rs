@@ -294,7 +294,7 @@ mod tests {
 
         let empty: &mut [u64] = arena.alloc_slice(&[]).expect("empty always fits");
         assert_eq!((empty.as_ptr() as usize) % 8, 0);
-        assert!(empty.is_empty());
+        assert_eq!(empty, []);
     }
 
     #[test]

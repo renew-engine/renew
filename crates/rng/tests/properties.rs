@@ -99,7 +99,7 @@ proptest! {
         for _ in 0..32 {
             let value = bounded.below_u32(bound);
             let word = raw.next_u32();
-            prop_assert_eq!(value, word % bound.get());
+            prop_assert_eq!(value, word % bound);
         }
         prop_assert_eq!(bounded.parts(), raw.parts());
     }

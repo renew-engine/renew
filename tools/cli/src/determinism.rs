@@ -1513,7 +1513,7 @@ warning: unused
             compare(&[], &ROWS, &digests()),
         ] {
             let text = describe(&verdict);
-            assert!(!text.is_empty());
+            assert_ne!(text.len(), 0);
             // A failure must never read as a success at a glance.
             if !verdict.is_pass() {
                 assert!(

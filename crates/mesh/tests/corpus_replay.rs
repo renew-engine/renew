@@ -21,7 +21,7 @@
 #![allow(clippy::disallowed_types)]
 // A missing or unreadable corpus is a broken checkout, not a condition
 // this harness recovers from.
-#![allow(clippy::panic, clippy::expect_used)]
+#![allow(clippy::panic, clippy::expect_used, clippy::assert_is_empty)]
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;

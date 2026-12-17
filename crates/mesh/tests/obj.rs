@@ -9,7 +9,14 @@
 // settings in `clippy.toml` — which apply to `#[cfg(test)]` modules —
 // do not reach it. A fixture this file wrote and then could not read
 // back is a broken test rather than a condition to recover from.
-#![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+// Asserting emptiness reads as the claim it is; the lint that asks for
+// an equality against an empty array would bury it.
+#![allow(
+    clippy::panic,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::assert_is_empty
+)]
 
 use renew_mesh::{MeshError, obj};
 

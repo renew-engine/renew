@@ -694,7 +694,7 @@ pub(crate) mod tests {
     /// integers promoted to floats, the other comes out of a cross
     /// product, a division and a square root. The handedness is compared
     /// exactly, because it is a sign and there is nothing to round.
-    #[expect(
+    #[allow(
         clippy::float_cmp,
         reason = "only the handedness is compared exactly, and it is a sign; the two vectors are compared with a tolerance because one side is derived"
     )]

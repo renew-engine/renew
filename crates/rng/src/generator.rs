@@ -381,7 +381,7 @@ mod tests {
     #[test]
     fn the_rejection_path_runs_for_a_bound_that_provokes_it() {
         let bound = NonZeroU32::new(3 << 30).expect("non-zero");
-        let threshold = bound.get().wrapping_neg() % bound.get();
+        let threshold = bound.get().wrapping_neg() % bound;
         assert_eq!(threshold, 1 << 30);
 
         let mut rng = Rng::new(SEED, STREAM);
@@ -404,7 +404,7 @@ mod tests {
     #[test]
     fn the_wide_rejection_path_runs_too() {
         let bound = NonZeroU64::new(3 << 62).expect("non-zero");
-        let threshold = bound.get().wrapping_neg() % bound.get();
+        let threshold = bound.get().wrapping_neg() % bound;
         assert_eq!(threshold, 1 << 62);
 
         let mut rng = Rng::new(SEED, STREAM);

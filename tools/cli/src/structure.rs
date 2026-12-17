@@ -834,7 +834,7 @@ mod tests {
     #[test]
     fn an_engine_crate_with_a_clippy_file_is_not() {
         let shapes = [shape("renew-diag", true, &[], "bootstrap", true)];
-        assert!(lint_file_findings(&shapes, &|_| true).is_empty());
+        assert_eq!(lint_file_findings(&shapes, &|_| true).len(), 0);
     }
 
     /// The rule binds engine crates only. Samples, tools and benchmarks
@@ -844,7 +844,7 @@ mod tests {
     #[test]
     fn a_non_engine_crate_without_a_clippy_file_is_ignored() {
         let shapes = [shape("renew-cli", false, &[], "bootstrap", false)];
-        assert!(lint_file_findings(&shapes, &|_| false).is_empty());
+        assert_eq!(lint_file_findings(&shapes, &|_| false).len(), 0);
     }
 
     /// The predicate is asked about the crate's own directory, not about

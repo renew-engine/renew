@@ -1414,9 +1414,9 @@ impl WindowTarget {
         // be torn down by `destroy_chain` rather than left half-made:
         // the nulls this started as are what makes that safe, since
         // destroying a null handle is defined as doing nothing.
-        for slot in 0..FRAMES_IN_FLIGHT {
+        for semaphore in &mut chain.image_available {
             // SAFETY: category 2: device live; default info local.
-            chain.image_available[slot] = unsafe {
+            *semaphore = unsafe {
                 shared.device.create_semaphore(
                     &vk::SemaphoreCreateInfo::default(),
                     Some(&shared.alloc_cbs()),

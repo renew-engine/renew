@@ -401,7 +401,7 @@ fn an_empty_move_list_says_so() {
     let list = renew_sample_chess_rules::MoveList::default();
     assert!(list.is_empty());
     assert_eq!(list.len(), 0);
-    assert!(list.as_slice().is_empty());
+    assert_eq!(list.as_slice().len(), 0);
 
     // And a position with moves does not.
     assert!(!legal(&Board::initial()).is_empty());

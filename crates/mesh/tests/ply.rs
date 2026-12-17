@@ -522,7 +522,7 @@ fn a_count_larger_than_the_body_is_refused_before_reading() {
 /// Probed by numbering the coordinates by schema position again: red,
 /// the first vertex comes back at (20, 30, 40) where the file says
 /// (10, 20, 30).
-#[expect(
+#[allow(
     clippy::float_cmp,
     reason = "the claim is that the file's own numbers came back unchanged, so equality with what the file says is exactly what must hold; a tolerance would pass a reader off by a whole column"
 )]
@@ -696,7 +696,7 @@ fn width_cases() -> [Case; 8] {
 ///
 /// Probed by each of the four mutations above in turn: red on the type
 /// concerned, and on every type after it when the width was wrong.
-#[expect(
+#[allow(
     clippy::float_cmp,
     reason = "the claim is that a named byte pattern decoded to a named value; a tolerance would pass a decoder that read the wrong width, which is the whole subject"
 )]

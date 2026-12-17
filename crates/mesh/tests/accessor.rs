@@ -10,7 +10,14 @@
 // An integration test is its own crate, so the `allow-*-in-tests`
 // settings in `clippy.toml` — which apply to `#[cfg(test)]` modules — do
 // not reach it.
-#![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+// Asserting emptiness reads as the claim it is; the lint that asks for
+// an equality against an empty array would bury it.
+#![allow(
+    clippy::panic,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::assert_is_empty
+)]
 
 use renew_mesh::accessor::{Accessor, AccessorError, BufferView, Component, Shape};
 
