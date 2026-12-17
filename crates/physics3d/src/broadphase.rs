@@ -67,22 +67,11 @@ impl Broadphase {
         self.active.clear();
         self.pairs.clear();
 
-        for collider in world.colliders() {
-            // `colliders()` yields only live colliders, so each lookup below
-            // succeeds by construction. Written as a `let ... else` that
-            // panics rather than one that skips, because a skip here would
-            // silently drop a collider out of the broadphase and the world
-            // would quietly stop colliding — a defensive `continue` cannot be
-            // reached and would hide the bug that reached it.
-            let (shape, _, filter) = world
-                .shape(collider)
-                .unwrap_or_else(|| unreachable!("a live collider has a shape"));
-            let transform = world
-                .world_transform(collider)
-                .unwrap_or_else(|| unreachable!("a live collider has a transform"));
-            let kind = world
-                .kind(collider.handle)
-                .unwrap_or_else(|| unreachable!("a live collider has a body"));
+        // `placed()` reads each live collider's shape, placement and body
+        // kind in one pass over the world's own storage, so there is no
+        // per-collider lookup here that could fail and silently drop a
+        // collider out of the broadphase.
+        for (collider, shape, transform, filter, kind) in world.placed() {
             // Inflated by the contact tolerance, so a pair separated by less
             // than it still reaches narrowphase — a contact at depth zero is
             // one the vocabulary requires, and it cannot be generated from a
@@ -174,14 +163,12 @@ fn sweep(
                 }
             }
             active.push(endpoint.record);
-        } else if let Some(position) = active
-            .iter()
-            .position(|&candidate| candidate == endpoint.record)
-        {
-            // The active set is unordered — the pairs it produces are a set,
-            // and they are sorted afterwards — so removing cheaply here costs
-            // nothing observable.
-            active.swap_remove(position);
+        } else {
+            // Every end follows its own begin in the sort, so the record is
+            // resident. The active set is unordered — the pairs it produces
+            // are a set, and they are sorted afterwards — so the order the
+            // survivors keep costs nothing observable.
+            active.retain(|&candidate| candidate != endpoint.record);
         }
     }
 }

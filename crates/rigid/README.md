@@ -1,0 +1,158 @@
+# renew-rigid
+
+Deterministic rigid-body dynamics in fixed-point 3D: bodies, colliders, contacts, joints, the
+solver that steps them, and the queries a game asks of the result.
+
+**At a glance**
+
+- Dynamic, kinematic and static bodies; sleeping islands; continuous collision
+- Colliders: sphere, capsule, box, cylinder, convex hull, triangle mesh, height field, plane
+- Joints: fixed, spherical, hinge, prismatic, distance and a six-axis joint with an angular drive
+- Ray casts, shape casts, overlaps, contact and trigger events
+- Q47.16 fixed point throughout, with a `World::digest()` for comparing runs
+
+All arithmetic is `renew_fixed` (Q47.16) with wider intermediates where the solver needs them. The
+same calls in the same order produce the same `World::digest()` on every machine, and a cloned
+`World` replays identically, which is what rollback needs.
+
+Units are metres, seconds, kilograms and radians; +Y is up; rotations are `renew_fixed::Quat`.
+
+## What exists
+
+- **World and bodies.** Dynamic, kinematic and static bodies behind generational handles that
+  iterate in index order. Mass, centre of mass and the full inertia tensor are computed from the
+  colliders and their densities (or set explicitly). Linear and angular velocity, damping, gravity
+  scale, per-axis locks, per-body speed caps, user data, forces / torques / impulses at a point,
+  kinematic move-to with derived velocity. Islands of resting bodies sleep and wake together.
+- **Colliders.** Sphere, capsule, box, cylinder, convex hull (built from a point cloud), static
+  triangle mesh (bounding-volume hierarchy, interior edges smoothed), height field, infinite plane.
+  Many colliders per body with local poses make a compound. Per-collider material (friction,
+  restitution, combine rule, rolling and spinning resistance), layer / mask filter, no-collision
+  groups, per-body-pair ignore, sensors.
+- **Collision detection.** Sweep-and-prune over moving colliders plus a static tree, pairs in
+  ascending collider-index order. Manifolds of up to four points with feature ids, kept from step to
+  step for warm starting: separating axes for boxes / hulls / triangles, GJK on rounded cores for
+  spheres, capsules and cylinders, closed form for planes and ball pairs, per-triangle against meshes
+  with triangles that push the same way merged into one manifold.
+- **Solver.** Substepped soft constraints: each substep integrates, solves with position correction
+  and relaxes without. Contacts, joint limits and motors are swept row by row (Gauss-Seidel, in
+  alternating directions). The rows that hold joints together and every joint spring and drive are
+  solved per connected group of jointed bodies as one implicit system, factored once per step with
+  a fixed-point Cholesky factorisation and solved exactly, then alternated with the contacts
+  (`joint_iterations` rounds); the relax pass refines that solve until the joints are rigid in
+  every direction they determine. The anchors of a joint are re-measured, and its group
+  refactored, once one of its bodies has turned a third of a degree within the step. Coulomb friction on a friction circle with torsional friction over
+  the contact patch, restitution above a speed threshold, position correction that adds no energy.
+- **Joints.** Fixed, spherical (swing and twist limits, asymmetric), hinge (limits, motor, spring),
+  prismatic (limits, motor, spring), distance (rod, rope, spring) and a six-degree-of-freedom joint
+  with per-axis lock / limit / free and an implicit angular drive toward a target orientation
+  (spring, damper, torque cap). Break force and torque. Jointed bodies do not collide unless asked.
+- **Articulated figures.** `Figure` builds a jointed body tree from bone descriptions, takes local
+  target rotations with per-bone strength, blends between driven and limp, and reads bone poses back.
+- **Queries.** Ray cast (closest / all), shape cast for any convex shape, shape and point overlap,
+  closest point, and contact enumeration for a shape at a pose (for character controllers).
+- **Events.** Contact begin / persist / end with the step's normal impulse, the closing speed
+  before the solve, contact point and normal; sensor enter / exit; joint breaks. All in ascending collider-pair (or joint) order.
+  Contacts ended by removing a body or collider are reported with the next step.
+- **Continuous collision.** Bodies flagged `ccd` are swept to their first time of impact when they
+  move further than their thinnest collider in a step.
+
+## The contract
+
+- `World::step(dt)` is a pure function of the world and `dt`. No clock, no threads, no randomness,
+  no hash maps. Bodies, colliders, joints, pairs and events are visited in index order.
+- `World::digest()` covers every field that can change a future step (bodies, colliders, joints,
+  persistent contact impulses, the tick). It leaves out the event lists, reusable scratch memory and
+  the query acceleration structures, which are rebuilt from the colliders.
+- Contact normals point from collider `a` to collider `b`; `a` is the lower collider index.
+- A joint frame's X axis is the joint axis (hinge, slider, twist); Y and Z are the swing axes.
+  Capsules and cylinders run along local Y. The plane's solid side is below its local XZ plane.
+- Mesh and height-field triangles are one-sided: counter-clockwise is the front. Build a thin
+  sheet that must stop things from both sides with `TriMesh::two_sided`, or use a thin box. A
+  body reaching a triangle from behind passes through it (a one-way platform); one that was
+  already in contact with the mesh and has sunk past a triangle is pushed back out the front.
+- Handles are checked: every call that takes one reports a stale handle instead of acting on it.
+
+## Tuning notes
+
+- `WorldConfig::substeps` (default 4) is the main quality control for contacts; cost grows a little
+  slower than linearly with it. Joints do not need more substeps to stay stable. Every joint row
+  is soft (its compliance is never below 2⁻¹² of its own diagonal), so the system of a group is
+  positive definite even when joints are redundant — a closed loop, a door on two ball joints —
+  and redundant rows share their load. Held to energy and joint-gap bounds over thousands of
+  steps at the default settings (`tests/joint_sweep.rs`, `tests/solver_fixes.rs`): closed
+  hinge loops dropped on the ground, a door on two ball joints, hanging ropes of 60 and 100
+  links pushed at 1–5 m/s (gaps about 1 mm), a 40-link chain released horizontal, ropes whose
+  links alternate 10:1 and 100:1 in mass, a 65-link welded chain, a body carrying 63 welded or
+  100 ball-jointed children, and driven or sprung chains at mass ratios up to 500:1.
+- A long rope of light links released from horizontal whips its free end to tens of metres per
+  second; at 4 substeps the joints near the end of a 60-link rope open (the 40-link one holds),
+  at 8 substeps it holds within about a centimetre.
+- A factor holds at most 131,072 entries. Chains, ropes and trees stay far below that at any
+  length; a group whose rows all act on one body (dozens of children on one hub) fills its
+  factor densely and costs the cube of its row count: about 1 ms per step for 20 ball-jointed
+  children, 9 ms for 60, 27 ms for 100 and 45 ms for 64 welded ones. Beyond the cap a group is
+  solved by conjugate gradients, which carry no stability guarantee.
+- Parts of one jointed assembly that overlap or press on parts they are not jointed to (pieces
+  of a prop welded to a common base) must share a no-collision group: stiff joints fighting
+  their contacts can diverge.
+- Cost, measured on a busy desktop CPU in a release build with sleeping off, per step at the
+  default: ten driven 15-bone figures plus 50 boxes (200 dynamic bodies, 140 joints) about 6 ms
+  driven and 2.5 ms limp, most of it factoring and solving the figures' joint systems, which are
+  refactored whenever a bone has turned a third of a degree within the step (the row-by-row
+  joint solver this replaced took 0.8 ms in the same scene, and diverged on chains); 200 boxes in
+  two layers about 0.7 ms; 200 bodies awake on a bumpy 50,000-triangle mesh about 2.5 to 3 ms (a
+  mesh that size builds in about 70 ms; a ray against it costs about 2 µs).
+- Joints are soft constraints of `joint_hertz` (default 1000 Hz) on each row's own effective
+  mass: a tonne hanging from a 1 kg link stretches its joints by about half a millimetre, a 16-link
+  welded cantilever of 2 kg links sags 5 cm at the tip. Joint limits use the same frequency capped
+  at a quarter of the substep rate.
+- A figure that carries its whole weight through bodies much lighter than itself (a 67 kg figure
+  on 1 kg feet) is the hard case for the contacts, which are still iterative: it stands at 4
+  substeps with 2 `joint_iterations` and falls with fewer of either.
+- The angular rows of a joint whose anchors are pinned (fixed, spherical, hinge, and the generic
+  joint with locked translation) are solved about the anchor rather than about each centre of
+  mass, so limits and drives hold in one pass however long the lever arm. Joint anchors are
+  re-measured exactly within a step once a body has turned a third of a degree; angular errors follow
+  the motion within a step to first order, so cap the angular speed of jointed bodies
+  (`set_velocity_limits`) at a few tens of rad/s.
+- Resting contacts sit about `linear_slop` (5 mm) deep, or half the inner radius of the thinner
+  shape if that is less, and a little more under load: a stack of ten boxes ends about 9 cm lower
+  than its nominal height. The speculative margin (2 cm, grown with the closing speed) is absolute.
+- Speculative contacts reach ahead by the distance a pair can close in the step (up to
+  `max_speculative_travel`, 1 m), so a fast body is stopped at a surface instead of found beyond
+  it. The cost is ghost contacts: a body passing a corner or edge within that reach, moving
+  toward the plane of the face beside it, can be stopped on that plane extended past the edge.
+  Where this matters (fast projectiles grazing ledges), lower `max_speculative_travel` and set
+  `ccd` on the fast bodies.
+- Contacts between a heavy body resting on a light one hold up to about 10:1 at the default 4
+  substeps; from about 30:1 the upper body jitters and may not sleep, and 100:1 sinks through;
+  8 substeps hold 100:1.
+- Stacks taller than about a dozen boxes stand only because their islands sleep; with sleeping
+  off, 15 unit boxes topple after about ten seconds.
+- Inverse masses and inertias are kept with 32 fractional bits, so bodies from a few grams to
+  hundreds of tonnes keep their proportions; each constraint row counts its impulse in its own
+  binary unit, so the angular rows of a 50 g part are not rounded away. Velocities have 16
+  fractional bits: a body lighter than about ten grams feels contact forces in visible steps.
+  Orientations are integrated at 62 fractional bits and rounded for `Body::rotation`, so slow
+  rotation is not frozen by the 16-bit quaternion.
+
+## What is not there
+
+- One friction coefficient per material (no separate static and dynamic values); no anisotropic
+  friction.
+- No gyroscopic torque term; no conveyor-belt or one-way contact modifiers; no per-contact callbacks.
+- Swing limits are a range per swing axis (a pyramid), not an elliptical cone. Penetration of
+  cylinders deeper than their rounding margin is resolved approximately (there is no EPA).
+- Two bodies that are both kinematic or static never generate contacts or contact events with each
+  other (sensors still see them).
+- Convex hulls are built from at most 128 points by an exhaustive method meant for load time.
+  Hull-against-hull tests every edge pair, which is fine for tens of edges and slow for hundreds.
+- Continuous collision sweeps translation only (no rotational tunnelling protection); other moving
+  bodies are swept along their own travel of the step, as straight-line motion.
+- Hinge angles are measured in (-pi, pi]; limits beyond half a turn are not supported.
+- Shape queries (`cast_shape`, `overlap_shape`, `closest_point`, `shape_contacts`) allocate a few
+  small buffers per call; ray casts and the step itself do not allocate in steady state.
+- No soft bodies, cloth, fluids or reduced-coordinate articulations; no 2D mode. The joint solve
+  factors each group as a dense matrix within its envelope, not in linear time along the tree,
+  which is where its cost goes.

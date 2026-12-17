@@ -68,6 +68,23 @@ fn removing_a_shape_does_not_renumber_the_others() {
             .is_none(),
         "index one must be a hole, not a shifted-down neighbour"
     );
+    assert!(
+        world
+            .world_transform(Collider {
+                handle: body,
+                index: indices[1]
+            })
+            .is_none(),
+        "a hole has no placement either"
+    );
+    assert_eq!(
+        world.world_transform(Collider {
+            handle: body,
+            index: indices[2]
+        }),
+        Some(Transform::IDENTITY),
+        "the shape past the hole is still placed"
+    );
     assert_eq!(
         world.shape_extent(body),
         Some(3),

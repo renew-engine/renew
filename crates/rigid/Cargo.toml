@@ -1,0 +1,26 @@
+[package]
+name = "renew-rigid"
+description = "Deterministic 3D rigid-body physics in fixed point: bodies, colliders, joints, queries and continuous collision that reproduce bit for bit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "physics", "rigid-body", "fixed-point", "deterministic"]
+categories = ["game-development", "simulation"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Bodies, colliders, contacts, joints and the solver that steps them, in arithmetic that reproduces bit for bit."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = true
+
+[dependencies]
+renew-fixed = { version = "0.1.1", path = "../fixed" }
+renew-physics3d = { version = "0.1.1", path = "../physics3d", default-features = false }
+
+[lints]
+workspace = true

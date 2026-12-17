@@ -262,6 +262,26 @@ fn an_overlap_finds_what_a_shape_would_touch() {
 }
 
 #[test]
+fn a_full_overlap_buffer_still_counts_every_overlap() {
+    let (world, handles) = world_of(&[(0, 0, 0), (3, 0, 0), (9, 9, 9)]);
+    let mut one = [Collider {
+        handle: handles[2],
+        index: ShapeIndex::from_raw(0),
+    }; 1];
+    let wide = Shape::Box {
+        half_extents: v(2, 1, 1),
+    };
+    let counts = world.overlap_query(wide, at(1, 0, 0), ANY, Exclude::NONE, &mut one);
+    assert_eq!(counts.existed, 2, "both near cubes overlap");
+    assert_eq!(counts.written, 1, "only one fits");
+    assert!(counts.truncated());
+    assert_eq!(
+        one[0].handle, handles[0],
+        "the lower collider is written first"
+    );
+}
+
+#[test]
 fn queries_against_an_empty_world_answer_rather_than_refusing() {
     let world = World::new();
     let mut entities = Entities::new();
