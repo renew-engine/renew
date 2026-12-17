@@ -713,3 +713,37 @@ Target: SPIR-V 1.0
 ```
 
 1304 bytes, read off disk after compiling.
+
+The `gen_*` shaders were compiled 2026-12-14. They are the fixtures of
+the general frame path's tests (`tests/general.rs`,
+`tests/general_zero_alloc.rs`) and are not exported by the crate: a
+full-target triangle and a rectangle generated from the vertex index, a
+sampling stage with fragment-stage push constants, a two-target and a
+four-target stage, a
+mesh pair reading a uniform block, a storage buffer and a per-instance
+slot, an immediate-geometry pair, a per-draw uniform block, one sample
+from each of a cube, an array and a volume, and a depth comparison.
+Version output observed again rather than assumed unchanged:
+
+```
+> C:\VulkanSDK\1.4.328.1\Bin\glslc.exe --version
+shaderc v2023.8 v2025.3-10-gc7e73e8
+spirv-tools v2025.4 v2022.4-970-g19042c89
+glslang 11.1.0-1302-gd213562e
+
+Target: SPIR-V 1.0
+
+> glslc -O gen_fullscreen.vert -o gen_fullscreen.vert.spv
+> glslc -O gen_sample.frag -o gen_sample.frag.spv
+> glslc -O gen_solid.vert -o gen_solid.vert.spv
+> glslc -O gen_solid.frag -o gen_solid.frag.spv
+> glslc -O gen_mrt.frag -o gen_mrt.frag.spv
+> glslc -O gen_mrt4.frag -o gen_mrt4.frag.spv
+> glslc -O gen_scene.vert -o gen_scene.vert.spv
+> glslc -O gen_scene.frag -o gen_scene.frag.spv
+> glslc -O gen_stream.vert -o gen_stream.vert.spv
+> glslc -O gen_color.frag -o gen_color.frag.spv
+> glslc -O gen_block.frag -o gen_block.frag.spv
+> glslc -O gen_kinds.frag -o gen_kinds.frag.spv
+> glslc -O gen_shadow.frag -o gen_shadow.frag.spv
+```

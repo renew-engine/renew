@@ -132,6 +132,24 @@ mod tests {
     }
 
     #[test]
+    fn an_informational_message_is_neither_counted_nor_retained() {
+        // The messenger subscribes to errors and warnings only, but a
+        // layer is free to deliver more; anything below a warning must
+        // leave the report exactly as it was.
+        let counters = ValidationCounters::default();
+        for severity in [
+            vk::DebugUtilsMessageSeverityFlagsEXT::INFO,
+            vk::DebugUtilsMessageSeverityFlagsEXT::VERBOSE,
+        ] {
+            assert_eq!(call(&counters, severity, c"chatter"), vk::FALSE);
+        }
+        assert_eq!(counters.errors.load(Ordering::Relaxed), 0);
+        assert_eq!(counters.warnings.load(Ordering::Relaxed), 0);
+        let retained = counters.first_messages.lock().expect("retained lock");
+        assert!(retained.is_empty(), "nothing was retained: {retained:?}");
+    }
+
+    #[test]
     fn retention_caps_while_counters_keep_counting() {
         let counters = ValidationCounters::default();
         for _ in 0..(RETAINED_MESSAGES + 4) {

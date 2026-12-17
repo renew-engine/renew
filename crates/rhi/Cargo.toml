@@ -12,7 +12,7 @@ readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "The engine's only doorway to the GPU: device bring-up, window and offscreen render targets, and the draw path from a clear through indexed geometry and a sampled texture."
+purpose = "The engine's only doorway to the GPU: device bring-up, window and offscreen render targets, images, samplers, bind groups, pipelines, and the frame vocabulary a renderer draws with."
 maturity = "bootstrap"
 core = false
 extension_points = []
@@ -61,5 +61,15 @@ required-features = ["present"]
 
 [[test]]
 name = "present_zero_alloc"
+harness = false
+required-features = ["present"]
+
+[[test]]
+name = "present_general"
+harness = false
+required-features = ["present"]
+
+[[test]]
+name = "fault_present_general"
 harness = false
 required-features = ["present"]

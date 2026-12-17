@@ -445,7 +445,7 @@ pub(crate) fn validate_sampled_bindings(count: u32) {
     let declared = count as usize;
     assert!(
         declared <= MAX_SAMPLED_BINDINGS,
-        "a pipeline declares at most {MAX_SAMPLED_BINDINGS} sampled bindings (the guaranteed          device minimum for bound sets), got {declared}"
+        "a pipeline declares at most {MAX_SAMPLED_BINDINGS} sampled bindings (the guaranteed device minimum for bound sets), got {declared}"
     );
 }
 
@@ -985,6 +985,9 @@ impl AddressMode {
 pub(crate) struct SamplerInner {
     pub(crate) shared: Rc<DeviceShared>,
     pub(crate) sampler: vk::Sampler,
+    /// Whether any of the sampler's filters is linear, which the format
+    /// of an image read through it must support.
+    pub(crate) linear: bool,
 }
 
 /// A sampler. Holds its device alive; destroyed on drop.
@@ -1002,6 +1005,7 @@ pub(crate) struct SamplerInner {
 /// therefore needs no quiesce: it can only run once every binding has
 /// released its clone, which each one's own `Drop` proves happens after
 /// the last submit that read the set.
+#[derive(Clone)]
 pub struct Sampler {
     pub(crate) inner: Rc<SamplerInner>,
 }
@@ -1147,7 +1151,7 @@ impl RenderPipeline {
                 // fallback below is unreachable past this line.
                 assert!(
                     narrowed.is_ok(),
-                    "a uniform block's slot offset ({at}) is past what a dynamic offset can                      address; the buffer's per-frame capacity is too large for the ring"
+                    "a uniform block's slot offset ({at}) is past what a dynamic offset can address; the buffer's per-frame capacity is too large for the ring"
                 );
                 offsets[dynamic] = narrowed.unwrap_or_default();
                 dynamic += 1;
@@ -1343,6 +1347,7 @@ impl Device {
             inner: Rc::new(SamplerInner {
                 shared: Rc::clone(shared),
                 sampler,
+                linear: desc.filter == Filter::Linear,
             }),
         })
     }

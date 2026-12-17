@@ -1201,7 +1201,7 @@ pub(crate) fn indexed_draw(item: &Item<'_>, mesh: &Mesh) -> (u32, u32) {
 pub(crate) fn check_frame_contract(desc: &RenderDesc<'_>) {
     assert!(
         !desc.passes.is_empty(),
-        "a frame needs at least one pass: an empty frame records nothing, and on the window          path would present contents nothing ever defined"
+        "a frame needs at least one pass: an empty frame records nothing, and on the window path would present contents nothing ever defined"
     );
     let mut walk = FrameWalk::new();
     for (index, pass) in desc.passes.iter().enumerate() {
@@ -1223,7 +1223,7 @@ pub(crate) fn check_frame_contract(desc: &RenderDesc<'_>) {
             );
             assert!(
                 depth_image_pass || item.pipeline.format != crate::TargetFormat::DepthOnly,
-                "pass {index}: a depth-only pipeline draws only into depth-kinded render                  images — it has no fragment stage and no color attachment for any other                  pass shape to bind"
+                "pass {index}: a depth-only pipeline draws only into depth-kinded render images — it has no fragment stage and no color attachment for any other pass shape to bind"
             );
             // Image passes carry their format in their kind, so the
             // match is contract-checked here; a surface pass's format
@@ -1283,7 +1283,7 @@ pub(crate) fn check_frame_contract(desc: &RenderDesc<'_>) {
             // draw this file refuses everywhere else.
             assert!(
                 item.indices.is_none() || item.mesh.is_some(),
-                "pass {index}: an item names an index range only alongside geometry — a                  range without a mesh slices a list that does not exist"
+                "pass {index}: an item names an index range only alongside geometry — a range without a mesh slices a list that does not exist"
             );
             // Retained, and for the same reason as the stride rule
             // above: this bounds the fetch. Mesh creation proved every
@@ -1294,7 +1294,7 @@ pub(crate) fn check_frame_contract(desc: &RenderDesc<'_>) {
             if let (Some(mesh), Some(range)) = (item.mesh, item.indices) {
                 assert!(
                     range.end() <= mesh.index_count(),
-                    "pass {index}: an index range must stay inside its mesh — asked for {}                      indices from {} of a {}-index mesh, and the tail reads indices the mesh                      does not own",
+                    "pass {index}: an index range must stay inside its mesh — asked for {} indices from {} of a {}-index mesh, and the tail reads indices the mesh does not own",
                     range.count,
                     range.first,
                     mesh.index_count()
@@ -1459,7 +1459,7 @@ fn check_binding_contract(index: usize, item: &Item<'_>) {
             let wants_uniform = slot >= sampled;
             assert!(
                 binding.is_uniform() == wants_uniform,
-                "pass {index}: slot {slot} of this pipeline is {}, and the binding named                  there is {} — sampled slots come first and the uniform block last",
+                "pass {index}: slot {slot} of this pipeline is {}, and the binding named there is {} — sampled slots come first and the uniform block last",
                 if wants_uniform {
                     "a uniform block"
                 } else {
@@ -1478,7 +1478,7 @@ fn check_binding_contract(index: usize, item: &Item<'_>) {
             if let Some(capacity) = binding.inner.block_capacity() {
                 assert!(
                     capacity == block,
-                    "pass {index}: this pipeline declares a {block}-byte uniform block and                      the buffer bound for it holds {capacity} per frame — the block and its                      buffer are one size, so a shader cannot read past what was written"
+                    "pass {index}: this pipeline declares a {block}-byte uniform block and the buffer bound for it holds {capacity} per frame — the block and its buffer are one size, so a shader cannot read past what was written"
                 );
             }
         }

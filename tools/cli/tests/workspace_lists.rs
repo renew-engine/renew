@@ -211,7 +211,9 @@ const ALLOWS_UNSAFE: &[&str] = &[
     "crates/render3d/tests/fault.rs",
     "crates/rhi/src/lib.rs",
     "crates/rhi/tests/fault.rs",
+    "crates/rhi/tests/fault_general.rs",
     "crates/rhi/tests/fault_present.rs",
+    "crates/rhi/tests/fault_present_general.rs",
 ];
 
 /// Crates that do not inherit the workspace lint table, and so are not

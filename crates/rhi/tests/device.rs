@@ -1842,6 +1842,55 @@ fn additive_blending_sums_channels_in_either_order() {
     assert_no_validation_errors(&device);
 }
 
+/// Premultiplied blending keeps `src + dst * (1 - src.a)`: a half-alpha
+/// red that already carries its alpha, over a blue clear, is half of
+/// each in light, which the sRGB attachment encodes as 188 per channel.
+#[test]
+fn premultiplied_blending_keeps_the_destination_by_the_source_alpha() {
+    let Some(device) = required_device().expect("device bring-up") else {
+        return;
+    };
+    let mut target = device
+        .create_offscreen_target(Extent {
+            width: 8,
+            height: 8,
+        })
+        .expect("offscreen target");
+    let pipeline = device
+        .create_pipeline(
+            &PipelineDesc::new(push_color_shaders(), TargetFormat::Rgba8Srgb)
+                .blend(renew_rhi::Blend::PremultipliedAlpha)
+                .push_constant_size(16),
+        )
+        .expect("premultiplied push-constant pipeline");
+    let mut push = [0u8; 16];
+    for (slot, value) in push
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip([0.5f32, 0.0, 0.0, 0.5])
+    {
+        slot.copy_from_slice(&value.to_ne_bytes());
+    }
+    let color = clear(Color::new(0.0, 0.0, 1.0, 1.0));
+    let items = [Item::new(&pipeline).push_data(&push)];
+    target
+        .render(&RenderDesc::new(&[Pass::new(&color, &items)]))
+        .expect("premultiplied render");
+    let mut pixels = vec![0u8; target.byte_len()];
+    target.read_back_into(&mut pixels);
+    let got = &pixels[..4];
+    for (channel, want) in got.iter().zip([188u8, 0, 188, 255]) {
+        assert!(
+            channel.abs_diff(want) <= 1,
+            "premultiplied over blue is {got:?}, expected about [188, 0, 188, 255]"
+        );
+    }
+    drop(target);
+    drop(pipeline);
+    assert_no_validation_errors(&device);
+}
+
 #[test]
 fn wrong_readback_length_is_a_retained_contract_check() {
     let Some(device) = required_device().expect("device bring-up") else {
@@ -2118,6 +2167,87 @@ fn a_block_written_again_draws_again() {
         [0, 0, 0, 0],
         "the first frame was already black, so this compares nothing"
     );
+    assert_no_validation_errors(&device);
+}
+
+/// **A block buffer passes to the target that replaces its owner.**
+///
+/// A renderer outlives its target: an offscreen view is resized by
+/// creating a new target in the same variable, a window target is
+/// recreated after its surface is lost. The buffer's claim ends with the
+/// target that held it, so the replacement draws; two targets alive at
+/// once still may not share it.
+///
+/// Probed by putting back the never-released owner token: the render
+/// after the replacement panics "belongs to one live target".
+#[test]
+fn a_block_buffer_passes_to_the_target_that_replaces_its_owner() {
+    let Some(device) = required_device().expect("device bring-up") else {
+        return;
+    };
+    let extent = Extent {
+        width: 64,
+        height: 64,
+    };
+    let pipeline = device
+        .create_pipeline(
+            &PipelineDesc::new(uniform_tint_shaders(), TargetFormat::Rgba8Srgb)
+                .uniform_block(block_size()),
+        )
+        .expect("uniform-block pipeline");
+    let buffer = device
+        .create_buffer(BLOCK_BYTES, BufferUsage::PerFrame)
+        .expect("block buffer");
+    let binding = device
+        .create_binding(&BindingDesc::uniform(&buffer))
+        .expect("uniform binding");
+    let bytes = tint_block(1.0);
+    let color = clear(Color::new(0.0, 0.0, 0.0, 1.0));
+    let items = [Item::new(&pipeline)
+        .bindings(&[&binding])
+        .uniform_data(&bytes)];
+    let passes = [Pass::new(&color, &items)];
+
+    let mut target = device
+        .create_offscreen_target(extent)
+        .expect("first target");
+    target
+        .render(&RenderDesc::new(&passes))
+        .expect("render on the first target");
+    // Replaced in place: the first target is dropped by the assignment.
+    target = device
+        .create_offscreen_target(extent)
+        .expect("replacement target");
+    target
+        .render(&RenderDesc::new(&passes))
+        .expect("render on the replacement");
+    let mut drawn = vec![0u8; target.byte_len()];
+    target.read_back_into(&mut drawn);
+    let expected = tint_of(7).map(|channel| if channel > 0.5 { 255 } else { 0 });
+    assert_eq!(
+        pixel_at(&drawn, 7),
+        expected,
+        "the replacement drew no block"
+    );
+
+    // Two live targets over one buffer would race its slot regions.
+    let mut second = device
+        .create_offscreen_target(extent)
+        .expect("second target");
+    refused_by_name(
+        "a block buffer shared by two live targets",
+        "belongs to one live target",
+        || drop(second.render(&RenderDesc::new(&passes))),
+    );
+    drop(second);
+    drop(target);
+    // Both gone: a third target takes the buffer.
+    let mut third = device
+        .create_offscreen_target(extent)
+        .expect("third target");
+    third
+        .render(&RenderDesc::new(&passes))
+        .expect("render once every earlier target is gone");
     assert_no_validation_errors(&device);
 }
 

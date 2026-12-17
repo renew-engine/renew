@@ -131,6 +131,20 @@ pub(crate) struct DeviceShared {
     /// asserts zero validation errors, and reports the caller's mistake
     /// as the engine's.
     pub(crate) max_image_dimension_2d: u32,
+    /// Limits and optional features read at bring-up, for the general
+    /// frame path.
+    pub(crate) caps: crate::vk::format::Caps,
+    /// The one-off transfer lane (uploads, mip generation, readback),
+    /// created on first use and destroyed with the device.
+    pub(crate) upload: core::cell::RefCell<Option<crate::vk::upload::UploadContext>>,
+    /// A counter handing out identities to frames and passes, so a
+    /// resource can remember the last one that saw it.
+    pub(crate) serial: Cell<u64>,
+    /// The pipeline cache general pipelines are created through; null
+    /// until first used.
+    pub(crate) pipeline_cache: Cell<vk::PipelineCache>,
+    /// Image uploads queued for the next recorded frame.
+    pub(crate) pending_uploads: core::cell::RefCell<crate::vk::image_io::PendingUploads>,
     pub(crate) lost: PoisonFlag,
     /// Boxed for address stability: the driver holds this pointer for
     /// the instance's whole life.
@@ -140,6 +154,13 @@ pub(crate) struct DeviceShared {
 }
 
 impl DeviceShared {
+    /// A fresh identity for a frame or a pass; never zero.
+    pub(crate) fn next_serial(&self) -> u64 {
+        let next = self.serial.get().wrapping_add(1).max(1);
+        self.serial.set(next);
+        next
+    }
+
     /// The allocation callbacks pointing at this device's ledger.
     pub(crate) fn alloc_cbs(&self) -> vk::AllocationCallbacks<'_> {
         crate::vk::alloc::callbacks(&self.ledger)
@@ -169,11 +190,20 @@ impl Drop for DeviceShared {
         if let Err(code) = idle {
             renew_diag::error!(target: "renew-rhi", "wait-idle at teardown failed: {code:?}");
         }
+        // The transfer lane first: it was created after everything
+        // below and is idle after the wait above.
+        if let Some(mut upload) = self.upload.borrow_mut().take() {
+            upload.destroy(self);
+        }
         // SAFETY: reverse creation order; each handle was created by
         // the paired create call with these same allocation callbacks;
         // no resource object can outlive this struct (each holds an Rc
         // to it).
         unsafe {
+            // Null when no general pipeline was ever created, which is
+            // legal to destroy.
+            self.device
+                .destroy_pipeline_cache(self.pipeline_cache.get(), Some(&self.alloc_cbs()));
             self.device
                 .destroy_descriptor_set_layout(self.sampled_set_layout, Some(&self.alloc_cbs()));
             self.device
@@ -466,12 +496,31 @@ impl Device {
 
         // SAFETY: category 2: instance and physical device live; the
         // query has no failure mode and fills a caller-owned struct.
-        let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
+        let properties = unsafe { instance.get_physical_device_properties(physical) };
+        let limits = properties.limits;
         let max_image_dimension_2d = limits.max_image_dimension2_d;
         // The floor is the crate's own slot alignment, so a per-frame
         // buffer is never spaced more tightly than a vertex attribute
         // wants — the two constraints are a maximum, not a choice.
         let uniform_offset_alignment = limits.min_uniform_buffer_offset_alignment;
+        // SAFETY: category 2: instance and physical device live; both
+        // queries have no failure mode.
+        let (offered_features, depth_stencil_format) = unsafe {
+            let packed = [
+                vk::Format::D32_SFLOAT_S8_UINT,
+                vk::Format::D24_UNORM_S8_UINT,
+            ]
+            .into_iter()
+            .find(|&format| {
+                instance
+                    .get_physical_device_format_properties(physical, format)
+                    .optimal_tiling_features
+                    .contains(vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT)
+            });
+            (instance.get_physical_device_features(physical), packed)
+        };
+        let (caps, enabled_features) =
+            crate::vk::format::probe(&properties, &offered_features, depth_stencil_format);
 
         // SAFETY: category 2: instance and physical device live.
         let device_extensions = unsafe { instance.enumerate_device_extension_properties(physical) }
@@ -495,6 +544,7 @@ impl Device {
         let device_info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queue_info)
             .enabled_extension_names(&device_extension_names)
+            .enabled_features(&enabled_features)
             .push_next(&mut vulkan13);
         // SAFETY: category 2: instance/physical live; all referenced
         // arrays outlive the call; ledger outlives the device.
@@ -555,6 +605,11 @@ impl Device {
                 uniform_set_layout,
                 uniform_offset_alignment,
                 max_image_dimension_2d,
+                caps,
+                upload: core::cell::RefCell::new(None),
+                serial: Cell::new(0),
+                pipeline_cache: Cell::new(vk::PipelineCache::null()),
+                pending_uploads: core::cell::RefCell::default(),
                 lost: PoisonFlag::default(),
                 validation: validation_counters,
                 ledger,

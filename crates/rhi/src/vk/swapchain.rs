@@ -203,6 +203,35 @@ pub struct WindowTarget {
     dormant: bool,
     /// The slot the next frame records into; advances after each submit.
     frame: usize,
+    /// The general frame path's bookkeeping, one per frame slot, reused
+    /// frame after frame.
+    general: [crate::vk::frame::FrameState; FRAMES_IN_FLIGHT],
+    /// The present mode asked for; every chain is built with it, or with
+    /// FIFO where the surface does not offer it.
+    wanted_present_mode: crate::config::PresentMode,
+    /// The present mode the current chain was built with.
+    present_mode: crate::config::PresentMode,
+    /// Whether chains are built with transfer-source usage, so a frame
+    /// can be read back. Off until the first capture asks for it.
+    capture_usage: bool,
+    /// Whether the current chain's images can be read back.
+    chain_readable: bool,
+    /// The host-visible buffer a captured frame is copied into, created
+    /// on first use.
+    capture: Option<Capture>,
+    /// This target's liveness, by which per-frame buffers know their
+    /// owner: not an address, so the target may be moved between frames,
+    /// and not a serial, so a buffer passes to the next target once this
+    /// one is dropped (a window target restored after a lost surface).
+    life: crate::vk::buffer::TargetLife,
+}
+
+/// The readback buffer of the capture path.
+struct Capture {
+    buffer: vk::Buffer,
+    memory: vk::DeviceMemory,
+    mapped: *const u8,
+    capacity: u64,
 }
 
 impl Device {
@@ -419,6 +448,13 @@ impl Device {
             retained: std::array::from_fn(|_| std::array::from_fn(|_| None)),
             dormant: false,
             frame: 0,
+            general: std::array::from_fn(|_| crate::vk::frame::FrameState::default()),
+            wanted_present_mode: crate::config::PresentMode::Vsync,
+            present_mode: crate::config::PresentMode::Vsync,
+            capture_usage: false,
+            chain_readable: false,
+            capture: None,
+            life: crate::vk::buffer::TargetLife::default(),
         };
         // Build the initial chain; zero extents stay dormant. From here
         // the target's Drop owns cleanup on failure.
@@ -744,7 +780,7 @@ impl WindowTarget {
                     crate::vk::buffer::write_uniform_blocks(
                         item,
                         &self.shared,
-                        std::ptr::from_ref::<Self>(self) as usize,
+                        &self.life,
                         frame,
                         &mut blocks_written,
                     );
@@ -756,15 +792,12 @@ impl WindowTarget {
                         Rc::ptr_eq(&inner.shared, &self.shared),
                         "buffer and target come from different devices"
                     );
-                    let me = std::ptr::from_ref::<Self>(self) as usize;
-                    match inner.owner.get() {
-                        None => inner.owner.set(Some(me)),
-                        Some(owner) => debug_assert!(
-                            owner == me,
-                            "a per-frame buffer belongs to one target: its slot regions are \
-                             owned by whichever target last submitted against them"
-                        ),
-                    }
+                    let claimed = inner.claim(&self.life);
+                    debug_assert!(
+                        claimed,
+                        "a per-frame buffer belongs to one live target: its slot regions are \
+                         owned by whichever target last submitted against them"
+                    );
                     // Retained in release: this length bounds the copy
                     // below, which makes it a memory-safety boundary,
                     // not a contract nicety.
@@ -1079,7 +1112,7 @@ impl WindowTarget {
                             cmd,
                             mesh.inner.buffer,
                             mesh.inner.index_offset,
-                            vk::IndexType::UINT32,
+                            mesh.inner.index_type,
                         );
                     }
                     let instances = match &item.frame_data {
@@ -1254,6 +1287,9 @@ impl WindowTarget {
                 *slot = None;
             }
         }
+        for state in &mut self.general {
+            state.release();
+        }
         for slot in 0..FRAMES_IN_FLIGHT {
             if self.pending[slot] {
                 // SAFETY: category 2: fence live; nothing outstanding
@@ -1351,6 +1387,20 @@ impl WindowTarget {
         if caps.max_image_count > 0 {
             image_count = image_count.min(caps.max_image_count);
         }
+        // Readable images only once a capture has asked for them, and
+        // only where the surface allows the usage.
+        let readable = self.capture_usage
+            && caps
+                .supported_usage_flags
+                .contains(vk::ImageUsageFlags::TRANSFER_SRC);
+        let usage = if readable {
+            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC
+        } else {
+            vk::ImageUsageFlags::COLOR_ATTACHMENT
+        };
+        // FIFO is the one mode every surface has; anything else is used
+        // only where the surface lists it.
+        let (vk_present_mode, present_mode) = self.choose_present_mode();
         let composite = [
             vk::CompositeAlphaFlagsKHR::OPAQUE,
             vk::CompositeAlphaFlagsKHR::PRE_MULTIPLIED,
@@ -1371,11 +1421,11 @@ impl WindowTarget {
                 height: chosen.height,
             })
             .image_array_layers(1)
-            .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT)
+            .image_usage(usage)
             .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
             .pre_transform(caps.current_transform)
             .composite_alpha(composite)
-            .present_mode(vk::PresentModeKHR::FIFO)
+            .present_mode(vk_present_mode)
             .clipped(true);
         // SAFETY: category 2: surface live; info local; callbacks'
         // ledger outlives the swapchain.
@@ -1402,6 +1452,8 @@ impl WindowTarget {
             return Err(error);
         }
         self.chain = Some(chain);
+        self.chain_readable = readable;
+        self.present_mode = present_mode;
         Ok(())
     }
 
@@ -1507,6 +1559,570 @@ impl WindowTarget {
 /// formats a surface offers is a property of the machine, so testing
 /// the CHOICE through a real driver only ever proves what this one
 /// machine happens to report. Given the list, the answer is fixed.
+impl WindowTarget {
+    /// The surface's colour format as a general
+    /// [`Format`](crate::Format): what a pipeline drawing to
+    /// [`Target::Surface`](crate::Target::Surface) declares. Always one
+    /// of the two 8-bit sRGB formats.
+    #[must_use]
+    pub fn surface_format(&self) -> crate::Format {
+        crate::vk::format::Format::from_vk_color(self.vk_format)
+            .unwrap_or(crate::vk::format::Format::Bgra8Srgb)
+    }
+
+    /// The present mode in effect: the one the current swapchain was
+    /// built with.
+    #[must_use]
+    pub fn present_mode(&self) -> crate::config::PresentMode {
+        self.present_mode
+    }
+
+    /// Choose how finished frames reach the display, and rebuild the
+    /// swapchain with it. A mode the surface does not offer falls back
+    /// to [`PresentMode::Vsync`](crate::PresentMode::Vsync), which every
+    /// surface has; the mode in effect is returned and kept across later
+    /// resizes.
+    ///
+    /// # Errors
+    ///
+    /// As [`resize`](Self::resize): the rebuild waits for the GPU.
+    pub fn set_present_mode(
+        &mut self,
+        mode: crate::config::PresentMode,
+    ) -> Result<crate::config::PresentMode, TargetError> {
+        self.wanted_present_mode = mode;
+        if self.chain.is_some() && !self.dormant {
+            if self.choose_present_mode().1 != self.present_mode {
+                let extent = self.extent();
+                self.resize(extent)?;
+            }
+        } else {
+            // No chain to rebuild: the next one is built with the mode.
+            self.present_mode = self.choose_present_mode().1;
+        }
+        Ok(self.present_mode)
+    }
+
+    /// The Vulkan present mode for the wanted one, falling back to FIFO
+    /// where the surface does not list it (or cannot be asked).
+    fn choose_present_mode(&self) -> (vk::PresentModeKHR, crate::config::PresentMode) {
+        use crate::config::PresentMode;
+        let wanted = match self.wanted_present_mode {
+            PresentMode::Mailbox => vk::PresentModeKHR::MAILBOX,
+            PresentMode::Immediate => vk::PresentModeKHR::IMMEDIATE,
+            // `Vsync`, and any mode added later, until it is mapped here.
+            _ => return (vk::PresentModeKHR::FIFO, PresentMode::Vsync),
+        };
+        // SAFETY: category 2 (ash dispatch): physical device and surface
+        // live for the target's whole life.
+        let offered = unsafe {
+            self.surface_loader
+                .get_physical_device_surface_present_modes(self.shared.physical, self.surface)
+        };
+        if offered.is_ok_and(|modes| modes.contains(&wanted)) {
+            (wanted, self.wanted_present_mode)
+        } else {
+            (vk::PresentModeKHR::FIFO, PresentMode::Vsync)
+        }
+    }
+
+    /// Record a general [`Frame`](crate::Frame), submit it and present
+    /// the surface. The protocol and outcomes are
+    /// [`render`](Self::render)'s: `Presented`, or `NeedsResize` when the
+    /// surface is stale, minimized or dormant (nothing is drawn then).
+    ///
+    /// The surface holds nothing at the start of a frame: its first pass
+    /// clears it. Per-frame buffers are written into this frame's slot
+    /// after that slot's previous frame has provably ended.
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError::InvalidFrame`] for a frame that breaks one of its
+    /// contracts, refused whole before anything is done with it (see
+    /// [`OffscreenTarget::render_frame`](crate::OffscreenTarget::render_frame));
+    /// otherwise as [`render`](Self::render).
+    pub fn render_frame(
+        &mut self,
+        frame: &crate::Frame<'_>,
+    ) -> Result<PresentOutcome, TargetError> {
+        self.general_frame(frame, None)
+    }
+
+    /// Render and present `frame` like [`render_frame`](Self::render_frame)
+    /// and also return what was rendered: `out` is resized to
+    /// `extent().width * extent().height * 4` bytes of tightly packed
+    /// RGBA8 rows, top row first, exactly as stored in the surface
+    /// (display-encoded sRGB). `out` is left empty when nothing was
+    /// rendered — the `NeedsResize` outcomes that return before a frame
+    /// is recorded.
+    ///
+    /// A screenshot path: it waits for the GPU to finish the frame, and
+    /// the first call rebuilds the swapchain so its images can be read.
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError::Unsupported`] when the surface's images cannot be
+    /// read back; otherwise as [`render_frame`](Self::render_frame).
+    pub fn render_frame_captured(
+        &mut self,
+        frame: &crate::Frame<'_>,
+        out: &mut Vec<u8>,
+    ) -> Result<PresentOutcome, TargetError> {
+        out.clear();
+        if self.shared.lost.poisoned() {
+            return Err(TargetError::DeviceLost);
+        }
+        if self.dormant || self.chain.is_none() {
+            return Ok(PresentOutcome::NeedsResize);
+        }
+        if !self.capture_usage {
+            // Rebuild once with readable images; `resize` waits for the
+            // GPU first.
+            self.capture_usage = true;
+            let extent = self.extent();
+            self.resize(extent)?;
+            if self.chain.is_none() {
+                return Ok(PresentOutcome::NeedsResize);
+            }
+        }
+        if !self.chain_readable {
+            return Err(TargetError::Unsupported {
+                what: "this surface cannot be read back",
+            });
+        }
+        self.general_frame(frame, Some(out))
+    }
+
+    /// Make the capture buffer at least `bytes` long. Any earlier one is
+    /// idle: a captured frame is waited for before its call returns.
+    fn ensure_capture(&mut self, bytes: u64) -> Result<(), TargetError> {
+        if self
+            .capture
+            .as_ref()
+            .is_some_and(|capture| capture.capacity >= bytes)
+        {
+            return Ok(());
+        }
+        self.destroy_capture();
+        let shared = &self.shared;
+        let device = &shared.device;
+        let info = vk::BufferCreateInfo::default()
+            .size(bytes)
+            .usage(vk::BufferUsageFlags::TRANSFER_DST)
+            .sharing_mode(vk::SharingMode::EXCLUSIVE);
+        // SAFETY: category 2 (ash dispatch) for every call below: device,
+        // instance and physical device live via the spine; infos are
+        // locals; each handle created here is destroyed on the failure
+        // paths before returning.
+        unsafe {
+            let buffer = device
+                .create_buffer(&info, Some(&shared.alloc_cbs()))
+                .map_err(|code| creation("vkCreateBuffer(capture)", code))?;
+            let requirements = device.get_buffer_memory_requirements(buffer);
+            let memory_properties = shared
+                .instance
+                .get_physical_device_memory_properties(shared.physical);
+            let memory_type = crate::vk::offscreen::pick_memory_type(
+                &memory_properties,
+                requirements.memory_type_bits,
+                vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+            );
+            let Some(memory_type) = memory_type else {
+                device.destroy_buffer(buffer, Some(&shared.alloc_cbs()));
+                return Err(TargetError::Creation {
+                    call: "capture memory type",
+                    code: 0,
+                });
+            };
+            let alloc = vk::MemoryAllocateInfo::default()
+                .allocation_size(requirements.size)
+                .memory_type_index(memory_type);
+            let memory = match device.allocate_memory(&alloc, Some(&shared.alloc_cbs())) {
+                Ok(memory) => memory,
+                Err(code) => {
+                    device.destroy_buffer(buffer, Some(&shared.alloc_cbs()));
+                    return Err(creation("vkAllocateMemory(capture)", code));
+                }
+            };
+            let mapped = device.bind_buffer_memory(buffer, memory, 0).and_then(|()| {
+                device.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
+            });
+            match mapped {
+                Ok(mapped) => {
+                    self.capture = Some(Capture {
+                        buffer,
+                        memory,
+                        mapped: mapped.cast::<u8>().cast_const(),
+                        capacity: bytes,
+                    });
+                    Ok(())
+                }
+                Err(code) => {
+                    device.destroy_buffer(buffer, Some(&shared.alloc_cbs()));
+                    device.free_memory(memory, Some(&shared.alloc_cbs()));
+                    Err(creation("vkMapMemory(capture)", code))
+                }
+            }
+        }
+    }
+
+    fn destroy_capture(&mut self) {
+        if let Some(capture) = self.capture.take() {
+            // SAFETY: category 2: both handles were created by
+            // `ensure_capture` with these callbacks; no submit references
+            // the buffer (a captured frame is waited for before its call
+            // returns, and teardown quiesces first); freeing the memory
+            // releases the mapping.
+            unsafe {
+                self.shared
+                    .device
+                    .destroy_buffer(capture.buffer, Some(&self.shared.alloc_cbs()));
+                self.shared
+                    .device
+                    .free_memory(capture.memory, Some(&self.shared.alloc_cbs()));
+            }
+        }
+    }
+
+    /// The general path's frame: [`render`](Self::render)'s wait,
+    /// acquire, submit and present protocol around the shared recorder,
+    /// with an optional copy of the finished surface into `capture`.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one recorded frame; wait, acquire, record, submit, present read top to bottom"
+    )]
+    fn general_frame(
+        &mut self,
+        frame_desc: &crate::vk::frame::Frame<'_>,
+        capture: Option<&mut Vec<u8>>,
+    ) -> Result<PresentOutcome, TargetError> {
+        if self.shared.lost.poisoned() {
+            return Err(TargetError::DeviceLost);
+        }
+        // A dormant target's ring state is frozen mid-flight; only
+        // `resize` may thaw it.
+        if self.dormant {
+            return Ok(PresentOutcome::NeedsResize);
+        }
+        let frame = self.frame;
+        let Some(surface_extent) = self.chain.as_ref().map(|chain| chain.extent) else {
+            return Ok(PresentOutcome::NeedsResize);
+        };
+        // A frame that unwound part-way left its layout claims behind;
+        // they never reached the GPU.
+        self.general[frame].roll_back();
+        // The whole frame is checked before anything is done with it:
+        // before the fence wait, the buffer writes and the acquire.
+        crate::vk::frame::check_frame(
+            &self.shared,
+            frame_desc,
+            surface_extent,
+            self.surface_format(),
+            &self.life,
+        )
+        .map_err(|reason| TargetError::InvalidFrame { reason })?;
+        // SAFETY: category 2 (ash dispatch): device and this slot's fence
+        // are live and owned by this target.
+        unsafe {
+            if self.pending[frame] {
+                match self.shared.device.wait_for_fences(
+                    &[self.fences[frame]],
+                    true,
+                    FENCE_TIMEOUT_NS,
+                ) {
+                    Ok(()) => {}
+                    Err(vk::Result::TIMEOUT) => {
+                        return Err(TargetError::Timeout {
+                            call: "vkWaitForFences",
+                        });
+                    }
+                    Err(code) => {
+                        self.shared.note_result(code);
+                        return Err(if code == vk::Result::ERROR_DEVICE_LOST {
+                            TargetError::DeviceLost
+                        } else {
+                            creation("vkWaitForFences", code)
+                        });
+                    }
+                }
+                if let Err(code) = self.shared.device.reset_fences(&[self.fences[frame]]) {
+                    return Err(creation("vkResetFences", code));
+                }
+                self.pending[frame] = false;
+            }
+        }
+        let Some(chain) = self.chain.as_ref() else {
+            return Ok(PresentOutcome::NeedsResize);
+        };
+        let chain_extent = chain.extent;
+        let swapchain = chain.swapchain;
+        let image_available = chain.image_available[frame];
+        // The slot's previous work has provably ended — its fence was
+        // waited above, or it never submitted (`pending` false means the
+        // fence is unsignaled with nothing outstanding) — so what either
+        // path held for it may be released and its regions rewritten.
+        for slot in &mut self.retained[frame] {
+            *slot = None;
+        }
+        self.general[frame].release();
+
+        let capture_bytes = u64::from(chain_extent.width) * u64::from(chain_extent.height) * 4;
+        if capture.is_some() {
+            self.ensure_capture(capture_bytes)?;
+        }
+        let capture_buffer = self.capture.as_ref().map(|held| (held.buffer, held.mapped));
+
+        let at = crate::vk::frame::FrameSlot {
+            slot: frame,
+            owner: &self.life,
+            stamp: self.shared.next_serial(),
+        };
+        crate::vk::frame::write_buffers(&self.shared, frame_desc, at, &mut self.general[frame]);
+
+        // SAFETY: category 2 (ash dispatch) for every call below: all
+        // handles live and owned by this target or its chain;
+        // single-threaded by the crate contract; every info struct is a
+        // local outliving its call. The recorder's contract holds: the
+        // command buffer is recording, the surface handles are the
+        // acquired image's, and this slot's previous frame ended above.
+        unsafe {
+            let acquired = self.swapchain_loader.acquire_next_image(
+                swapchain,
+                FENCE_TIMEOUT_NS,
+                image_available,
+                vk::Fence::null(),
+            );
+            let (index, suboptimal) = match acquired {
+                Ok(pair) => pair,
+                // No semaphore signal is queued on any of these returns,
+                // so the chain stays consistent.
+                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
+                    return Ok(PresentOutcome::NeedsResize);
+                }
+                Err(vk::Result::TIMEOUT | vk::Result::NOT_READY) => {
+                    return Err(TargetError::Timeout {
+                        call: "vkAcquireNextImageKHR",
+                    });
+                }
+                Err(code) => {
+                    self.shared.note_result(code);
+                    return Err(if code == vk::Result::ERROR_DEVICE_LOST {
+                        TargetError::DeviceLost
+                    } else {
+                        creation("vkAcquireNextImageKHR", code)
+                    });
+                }
+            };
+            // From here to the submit, `image_available` carries a
+            // pending signal only the submit retires: any failure tears
+            // the chain down through `abort_frame`, never merely returns.
+            let image_index = index as usize;
+            let handles = self.chain.as_ref().and_then(|chain| {
+                Some((
+                    *chain.images.get(image_index)?,
+                    *chain.views.get(image_index)?,
+                    *chain.render_finished.get(image_index)?,
+                ))
+            });
+            let Some((image, view, finished)) = handles else {
+                return Err(self.abort_frame(TargetError::Creation {
+                    call: "vkAcquireNextImageKHR(index)",
+                    code: 0,
+                }));
+            };
+            let cmd = self.cmds[frame];
+            if let Err(code) = self
+                .shared
+                .device
+                .reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())
+            {
+                return Err(self.abort_frame(creation("vkResetCommandBuffer", code)));
+            }
+            if let Err(code) = self.shared.device.begin_command_buffer(
+                cmd,
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+            ) {
+                return Err(self.abort_frame(creation("vkBeginCommandBuffer", code)));
+            }
+
+            let capturing = capture.is_some();
+            let surface = crate::vk::frame::SurfaceInfo {
+                image,
+                view,
+                extent: chain_extent,
+                format: self.surface_format(),
+                final_layout: if capturing {
+                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL
+                } else {
+                    vk::ImageLayout::PRESENT_SRC_KHR
+                },
+            };
+            // The recorder emits every barrier, the surface's included:
+            // its first-use transition chains on the colour-output stage,
+            // the stage the acquire semaphore wait below is scoped to.
+            crate::vk::frame::record(
+                &self.shared,
+                cmd,
+                frame_desc,
+                &surface,
+                at,
+                &mut self.general[frame],
+            );
+            let device = &self.shared.device;
+            if let (true, Some((buffer, _))) = (capturing, capture_buffer) {
+                let region = vk::BufferImageCopy::default()
+                    .image_subresource(
+                        vk::ImageSubresourceLayers::default()
+                            .aspect_mask(vk::ImageAspectFlags::COLOR)
+                            .mip_level(0)
+                            .base_array_layer(0)
+                            .layer_count(1),
+                    )
+                    .image_extent(vk::Extent3D {
+                        width: chain_extent.width,
+                        height: chain_extent.height,
+                        depth: 1,
+                    });
+                device.cmd_copy_image_to_buffer(
+                    cmd,
+                    image,
+                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                    buffer,
+                    &[region],
+                );
+                let masks = transition::host_readback();
+                let buffer_barriers = [vk::BufferMemoryBarrier2::default()
+                    .src_stage_mask(masks.src_stage)
+                    .src_access_mask(masks.src_access)
+                    .dst_stage_mask(masks.dst_stage)
+                    .dst_access_mask(masks.dst_access)
+                    .buffer(buffer)
+                    .offset(0)
+                    .size(vk::WHOLE_SIZE)];
+                // The copy read the image; presentation follows the
+                // signal semaphore, so no destination stage.
+                let image_barriers = [vk::ImageMemoryBarrier2::default()
+                    .src_stage_mask(vk::PipelineStageFlags2::ALL_TRANSFER)
+                    .src_access_mask(vk::AccessFlags2::TRANSFER_READ)
+                    .dst_stage_mask(vk::PipelineStageFlags2::NONE)
+                    .dst_access_mask(vk::AccessFlags2::NONE)
+                    .old_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+                    .new_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+                    .image(image)
+                    .subresource_range(color_range())];
+                device.cmd_pipeline_barrier2(
+                    cmd,
+                    &vk::DependencyInfo::default()
+                        .buffer_memory_barriers(&buffer_barriers)
+                        .image_memory_barriers(&image_barriers),
+                );
+            }
+
+            if let Err(code) = device.end_command_buffer(cmd) {
+                self.general[frame].roll_back();
+                return Err(self.abort_frame(creation("vkEndCommandBuffer", code)));
+            }
+            let wait_infos = [vk::SemaphoreSubmitInfo::default()
+                .semaphore(image_available)
+                .stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)];
+            let cmd_infos = [vk::CommandBufferSubmitInfo::default().command_buffer(cmd)];
+            let signal_infos = [vk::SemaphoreSubmitInfo::default()
+                .semaphore(finished)
+                .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)];
+            let submit = vk::SubmitInfo2::default()
+                .wait_semaphore_infos(&wait_infos)
+                .command_buffer_infos(&cmd_infos)
+                .signal_semaphore_infos(&signal_infos);
+            if let Err(code) =
+                device.queue_submit2(self.shared.queue, &[submit], self.fences[frame])
+            {
+                self.shared.note_result(code);
+                let error = if code == vk::Result::ERROR_DEVICE_LOST {
+                    TargetError::DeviceLost
+                } else {
+                    creation("vkQueueSubmit2", code)
+                };
+                self.general[frame].roll_back();
+                return Err(self.abort_frame(error));
+            }
+            // Submitted: the layouts this frame claimed are now facts.
+            self.general[frame].commit(&self.shared);
+            self.pending[frame] = true;
+            // Advance only after a successful submit, as `render` does.
+            self.frame = (self.frame + 1) % FRAMES_IN_FLIGHT;
+
+            let swapchains = [swapchain];
+            let indices = [index];
+            let wait = [finished];
+            let present_info = vk::PresentInfoKHR::default()
+                .wait_semaphores(&wait)
+                .swapchains(&swapchains)
+                .image_indices(&indices);
+            let presented = self
+                .swapchain_loader
+                .queue_present(self.shared.queue, &present_info);
+            let outcome = match presented {
+                Ok(false) if !suboptimal => PresentOutcome::Presented,
+                Ok(_) | Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => PresentOutcome::NeedsResize,
+                Err(code) => {
+                    self.shared.note_result(code);
+                    let error = if code == vk::Result::ERROR_DEVICE_LOST {
+                        TargetError::DeviceLost
+                    } else {
+                        creation("vkQueuePresentKHR", code)
+                    };
+                    return Err(self.abort_frame(error));
+                }
+            };
+
+            if let (Some(out), Some((_, mapped))) = (capture, capture_buffer) {
+                // The frame was submitted whatever the present outcome,
+                // so its copy completes: wait for it. The fence stays
+                // signaled and `pending` set; the next use of this slot
+                // retires both as usual.
+                match self.shared.device.wait_for_fences(
+                    &[self.fences[frame]],
+                    true,
+                    FENCE_TIMEOUT_NS,
+                ) {
+                    Ok(()) => {}
+                    Err(vk::Result::TIMEOUT) => {
+                        return Err(TargetError::Timeout {
+                            call: "vkWaitForFences(capture)",
+                        });
+                    }
+                    Err(code) => {
+                        self.shared.note_result(code);
+                        return Err(if code == vk::Result::ERROR_DEVICE_LOST {
+                            TargetError::DeviceLost
+                        } else {
+                            creation("vkWaitForFences(capture)", code)
+                        });
+                    }
+                }
+                let len = usize::try_from(capture_bytes).unwrap_or(usize::MAX);
+                out.resize(len, 0);
+                // The buffer was created (or already was) at least
+                // `capture_bytes` long by `ensure_capture`; the wait
+                // above proved the copy finished and the recorded barrier
+                // made it host-visible; `out` is exactly `len` bytes; the
+                // regions cannot overlap (device mapping vs host vector).
+                core::ptr::copy_nonoverlapping(mapped, out.as_mut_ptr(), len);
+                if matches!(
+                    self.vk_format,
+                    vk::Format::B8G8R8A8_SRGB | vk::Format::B8G8R8A8_UNORM
+                ) {
+                    for texel in out.as_chunks_mut::<4>().0 {
+                        texel.swap(0, 2);
+                    }
+                }
+            }
+            Ok(outcome)
+        }
+    }
+}
+
 fn choose_surface_format(
     formats: &[vk::SurfaceFormatKHR],
 ) -> Option<(vk::SurfaceFormatKHR, TargetFormat)> {
@@ -1556,6 +2172,12 @@ impl Drop for WindowTarget {
         // best-effort wait above is the same one every cold teardown
         // path in this crate already accepts.
         self.retire_fence_after_idle();
+        // The general path's holds die with the ring too, on the same
+        // footing.
+        for state in &mut self.general {
+            state.release();
+        }
+        self.destroy_capture();
         self.destroy_chain();
         // SAFETY: as above.
         unsafe {

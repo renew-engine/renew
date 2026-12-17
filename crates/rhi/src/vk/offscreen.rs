@@ -11,7 +11,7 @@ use crate::error::TargetError;
 use crate::vk::depth::{self, DepthResources};
 use crate::vk::device::{Device, DeviceShared, FENCE_TIMEOUT_NS};
 use crate::vk::pass::{self, MAX_RETAINED_RESOURCES, RenderDesc, Retained};
-use crate::vk::pipeline::{INSTANCE_BINDING, TargetFormat, VERTEX_BINDING};
+use crate::vk::pipeline::{INSTANCE_BINDING, VERTEX_BINDING};
 use crate::vk::transition;
 
 /// Bytes per pixel of the fixed RGBA8 format.
@@ -142,11 +142,14 @@ impl Partial {
     }
 }
 
-/// A fixed-size RGBA8 render target with synchronous CPU readback.
+/// A fixed-size render target with synchronous CPU readback: RGBA8
+/// sRGB by default, or any colour format through
+/// [`Device::create_offscreen_target_with`].
 ///
-/// Pixels are tightly packed, row-major, RGBA byte order. Before the
-/// first [`render`](Self::render), the readback contents are
-/// unspecified.
+/// Pixels are tightly packed, row-major, in the surface format's own
+/// layout (RGBA byte order for the default). Before the first
+/// [`render`](Self::render) or [`render_frame`](Self::render_frame),
+/// the readback contents are unspecified.
 pub struct OffscreenTarget {
     shared: Rc<DeviceShared>,
     extent: Extent,
@@ -172,6 +175,16 @@ pub struct OffscreenTarget {
     /// still be reading them, and the wedged flag keeps every later
     /// call from touching this table until Drop's quiesce.
     retained: [Option<Retained>; MAX_RETAINED_RESOURCES],
+    /// The surface's format; `Rgba8Srgb` unless the target was created
+    /// with another.
+    format: crate::vk::format::Format,
+    /// The general frame path's bookkeeping, reused frame after frame.
+    general: crate::vk::frame::FrameState,
+    /// This target's liveness, by which per-frame buffers know their
+    /// owner: not an address, so the target may be moved between frames,
+    /// and not a serial, so a buffer passes to the next target once this
+    /// one is dropped.
+    life: crate::vk::buffer::TargetLife,
     /// Set when a submitted frame never provably completed (a fence
     /// wait timed out or failed): GPU work may still be writing the
     /// readback buffer, so reading it would be a data race, and the
@@ -202,7 +215,54 @@ impl Device {
         }
         let shared = &self.shared;
         let mut partial = Partial::default();
-        let result = build(shared, extent, &mut partial);
+        let result = build(
+            shared,
+            extent,
+            crate::vk::format::Format::Rgba8Srgb,
+            vk::Format::R8G8B8A8_SRGB,
+            &mut partial,
+        );
+        if result.is_err() {
+            partial.destroy(shared);
+        }
+        result
+    }
+
+    /// Create an offscreen target whose surface has the given colour
+    /// format — a float format to read back HDR values, for example.
+    /// [`OffscreenTarget::read_back_into`] then yields
+    /// [`Format::texel_bytes`](crate::Format::texel_bytes) bytes per
+    /// pixel.
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError::FormatUnsupported`] when the adapter cannot render
+    /// to `format` (or it is a depth or compressed format),
+    /// [`TargetError::Unsupported`] for an extent that is zero or past
+    /// the adapter's limit, and otherwise as
+    /// [`create_offscreen_target`](Self::create_offscreen_target).
+    pub fn create_offscreen_target_with(
+        &self,
+        extent: Extent,
+        format: crate::vk::format::Format,
+    ) -> Result<OffscreenTarget, TargetError> {
+        if check_extent(extent, self.shared.max_image_dimension_2d).is_err() {
+            return Err(TargetError::Unsupported {
+                what: "offscreen extent is zero or past the adapter's limit",
+            });
+        }
+        if self.shared.lost.poisoned() {
+            return Err(TargetError::DeviceLost);
+        }
+        let vk_format = (!format.is_depth())
+            .then(|| crate::vk::image::format_features(&self.shared, format, true, 1))
+            .flatten()
+            .ok_or(TargetError::FormatUnsupported {
+                format: format.name(),
+            })?;
+        let shared = &self.shared;
+        let mut partial = Partial::default();
+        let result = build(shared, extent, format, vk_format, &mut partial);
         if result.is_err() {
             partial.destroy(shared);
         }
@@ -219,15 +279,16 @@ impl Device {
 fn build(
     shared: &Rc<DeviceShared>,
     extent: Extent,
+    format: crate::vk::format::Format,
+    vk_format: vk::Format,
     partial: &mut Partial,
 ) -> Result<OffscreenTarget, TargetError> {
     let image_info = vk::ImageCreateInfo::default()
         .image_type(vk::ImageType::TYPE_2D)
-        // TargetFormat::Rgba8Srgb's one Vulkan spelling — the offscreen
-        // target's format is a static fact of this module, and the pipeline
-        // assertion further down is what keeps it one fact rather than two
-        // that can drift into a draw the validation layer rejects.
-        .format(vk::Format::R8G8B8A8_SRGB)
+        // The surface's one Vulkan spelling, carried beside the public
+        // `Format` it was derived from; the pipeline assertions in the
+        // render paths are what keep a draw's format equal to it.
+        .format(vk_format)
         .extent(vk::Extent3D {
             width: extent.width,
             height: extent.height,
@@ -284,11 +345,7 @@ fn build(
     let view_info = vk::ImageViewCreateInfo::default()
         .image(image)
         .view_type(vk::ImageViewType::TYPE_2D)
-        // TargetFormat::Rgba8Srgb's one Vulkan spelling — the offscreen
-        // target's format is a static fact of this module, and the pipeline
-        // assertion further down is what keeps it one fact rather than two
-        // that can drift into a draw the validation layer rejects.
-        .format(vk::Format::R8G8B8A8_SRGB)
+        .format(vk_format)
         .subresource_range(color_range());
     // SAFETY: image live and bound.
     let view = unsafe {
@@ -299,7 +356,8 @@ fn build(
     .map_err(|code| creation("vkCreateImageView", code))?;
     partial.view = Some(view);
 
-    let byte_len = u64::from(extent.width) * u64::from(extent.height) * BPP;
+    let byte_len =
+        u64::from(extent.width) * u64::from(extent.height) * u64::from(format.texel_bytes());
     let buffer_info = vk::BufferCreateInfo::default()
         .size(byte_len)
         .usage(vk::BufferUsageFlags::TRANSFER_DST)
@@ -418,6 +476,9 @@ fn build(
         fence,
         depth,
         retained: [const { None }; MAX_RETAINED_RESOURCES],
+        format,
+        general: crate::vk::frame::FrameState::default(),
+        life: crate::vk::buffer::TargetLife::default(),
         wedged: false,
     })
 }
@@ -438,11 +499,24 @@ impl OffscreenTarget {
         self.extent
     }
 
-    /// The size of one full readback: `width * height * 4` bytes.
+    /// The size of one full readback: `width * height` pixels of the
+    /// surface format's texel size — four bytes each for the default
+    /// `Rgba8Srgb` surface.
     #[must_use]
     pub fn byte_len(&self) -> usize {
-        usize::try_from(u64::from(self.extent.width) * u64::from(self.extent.height) * BPP)
-            .unwrap_or(usize::MAX)
+        usize::try_from(
+            u64::from(self.extent.width)
+                * u64::from(self.extent.height)
+                * u64::from(self.format.texel_bytes()),
+        )
+        .unwrap_or(usize::MAX)
+    }
+
+    /// The surface's colour format: what a pipeline drawing to
+    /// [`Target::Surface`](crate::Target::Surface) declares.
+    #[must_use]
+    pub fn surface_format(&self) -> crate::Format {
+        self.format
     }
 
     /// Record the frame's passes, submit once, and wait for completion.
@@ -450,8 +524,9 @@ impl OffscreenTarget {
     /// [`read_back_into`](Self::read_back_into).
     ///
     /// Every item's pipeline must come from this target's device and
-    /// target [`TargetFormat::Rgba8Srgb`] — contract violations,
-    /// checked in dev builds.
+    /// target the surface's format (`TargetFormat::Rgba8Srgb` unless the
+    /// target was created with another) — contract violations, checked
+    /// in dev builds.
     ///
     /// # Panics
     ///
@@ -529,9 +604,10 @@ impl OffscreenTarget {
                 // in the contract; the surface's own format is this
                 // target's to assert.
                 debug_assert!(
-                    !surface_pass || item.pipeline.format == TargetFormat::Rgba8Srgb,
-                    "pipeline targets {:?}, offscreen is Rgba8Srgb",
-                    item.pipeline.format
+                    !surface_pass || item.pipeline.format.format() == Some(self.format),
+                    "pipeline targets {:?}, offscreen is {:?}",
+                    item.pipeline.format,
+                    self.format
                 );
             }
         }
@@ -604,7 +680,7 @@ impl OffscreenTarget {
                     crate::vk::buffer::write_uniform_blocks(
                         item,
                         &self.shared,
-                        std::ptr::from_ref::<Self>(self) as usize,
+                        &self.life,
                         0,
                         &mut blocks_written,
                     );
@@ -617,15 +693,12 @@ impl OffscreenTarget {
                     Rc::ptr_eq(&inner.shared, &self.shared),
                     "buffer and target come from different devices"
                 );
-                let me = std::ptr::from_ref::<Self>(self) as usize;
-                match inner.owner.get() {
-                    None => inner.owner.set(Some(me)),
-                    Some(owner) => debug_assert!(
-                        owner == me,
-                        "a per-frame buffer belongs to one target: its slot regions are \
-                         owned by whichever target last submitted against them"
-                    ),
-                }
+                let claimed = inner.claim(&self.life);
+                debug_assert!(
+                    claimed,
+                    "a per-frame buffer belongs to one live target: its slot regions are \
+                     owned by whichever target last submitted against them"
+                );
                 // Retained in release: this length bounds the copy
                 // below, which makes it a memory-safety boundary, not a
                 // contract nicety.
@@ -867,7 +940,7 @@ impl OffscreenTarget {
                             self.cmd,
                             mesh.inner.buffer,
                             mesh.inner.index_offset,
-                            vk::IndexType::UINT32,
+                            mesh.inner.index_type,
                         );
                     }
                     let instances = match &item.frame_data {
@@ -1023,6 +1096,178 @@ impl OffscreenTarget {
         Ok(())
     }
 
+    /// Record a general [`Frame`](crate::Frame), submit once, and wait
+    /// for completion. On return the surface's pixels are readable via
+    /// [`read_back_into`](Self::read_back_into) (unspecified when no pass
+    /// rendered to the surface), and every image the frame rendered holds
+    /// its result.
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError::InvalidFrame`] when the frame breaks one of its
+    /// contracts — a pipeline's formats and sample count equal to its
+    /// pass's, targets that exist and agree in size, a bind group for
+    /// every declared set, vertex slots fed, every range inside the
+    /// buffer it reads, no pass sampling a subresource it renders into,
+    /// finite viewports. The whole frame is checked first, in every
+    /// build profile: a refused frame wrote nothing, consumed nothing
+    /// and reached no GPU call, and the next frame is unaffected.
+    /// Otherwise as [`render`](Self::render): [`TargetError::Timeout`]
+    /// wedges the target; [`TargetError::DeviceLost`] poisons the device.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one recorded command stream: record, copy out, submit, wait"
+    )]
+    pub fn render_frame(&mut self, frame: &crate::Frame<'_>) -> Result<(), TargetError> {
+        if self.wedged {
+            return Err(TargetError::Timeout {
+                call: "target wedged by an earlier incomplete frame",
+            });
+        }
+        if self.shared.lost.poisoned() {
+            return Err(TargetError::DeviceLost);
+        }
+        // A frame that unwound part-way left its layout claims behind;
+        // they never reached the GPU.
+        self.general.roll_back();
+        // The whole frame is checked before anything is done with it.
+        crate::vk::frame::check_frame(&self.shared, frame, self.extent, self.format, &self.life)
+            .map_err(|reason| TargetError::InvalidFrame { reason })?;
+        // The previous frame's tail wait proved its work ended, so what
+        // it referenced may be released and slot zero rewritten.
+        self.general.release();
+        let at = crate::vk::frame::FrameSlot {
+            slot: 0,
+            owner: &self.life,
+            stamp: self.shared.next_serial(),
+        };
+        crate::vk::frame::write_buffers(&self.shared, frame, at, &mut self.general);
+        let surface = crate::vk::frame::SurfaceInfo {
+            image: self.image,
+            view: self.view,
+            extent: self.extent,
+            format: self.format,
+            final_layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+        };
+        let device = &self.shared.device;
+        // SAFETY: category 2 (ash dispatch) for every call in this block:
+        // device, image, buffer, pool, command buffer and fence are live
+        // and owned by this target; single-threaded by the crate
+        // contract; every info struct is a local outliving its call. The
+        // recorder's own contract holds: the command buffer is recording,
+        // the surface handles are this target's, and slot zero's previous
+        // frame ended at the previous call's tail wait.
+        let recorded = unsafe {
+            device
+                .reset_command_buffer(self.cmd, vk::CommandBufferResetFlags::empty())
+                .map_err(|code| creation("vkResetCommandBuffer", code))
+                .and_then(|()| {
+                    device
+                        .begin_command_buffer(
+                            self.cmd,
+                            &vk::CommandBufferBeginInfo::default()
+                                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                        )
+                        .map_err(|code| creation("vkBeginCommandBuffer", code))
+                })
+                .and_then(|()| {
+                    crate::vk::frame::record(
+                        &self.shared,
+                        self.cmd,
+                        frame,
+                        &surface,
+                        at,
+                        &mut self.general,
+                    );
+                    let region = vk::BufferImageCopy::default()
+                        .image_subresource(
+                            vk::ImageSubresourceLayers::default()
+                                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                                .mip_level(0)
+                                .base_array_layer(0)
+                                .layer_count(1),
+                        )
+                        .image_extent(vk::Extent3D {
+                            width: self.extent.width,
+                            height: self.extent.height,
+                            depth: 1,
+                        });
+                    device.cmd_copy_image_to_buffer(
+                        self.cmd,
+                        self.image,
+                        vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                        self.buffer,
+                        &[region],
+                    );
+                    let masks = transition::host_readback();
+                    let buffer_barriers = [vk::BufferMemoryBarrier2::default()
+                        .src_stage_mask(masks.src_stage)
+                        .src_access_mask(masks.src_access)
+                        .dst_stage_mask(masks.dst_stage)
+                        .dst_access_mask(masks.dst_access)
+                        .buffer(self.buffer)
+                        .offset(0)
+                        .size(vk::WHOLE_SIZE)];
+                    device.cmd_pipeline_barrier2(
+                        self.cmd,
+                        &vk::DependencyInfo::default().buffer_memory_barriers(&buffer_barriers),
+                    );
+                    device
+                        .end_command_buffer(self.cmd)
+                        .map_err(|code| creation("vkEndCommandBuffer", code))
+                })
+                .and_then(|()| {
+                    let cmd_infos =
+                        [vk::CommandBufferSubmitInfo::default().command_buffer(self.cmd)];
+                    let submit = vk::SubmitInfo2::default().command_buffer_infos(&cmd_infos);
+                    device
+                        .queue_submit2(self.shared.queue, &[submit], self.fence)
+                        .map_err(|code| {
+                            self.shared.note_result(code);
+                            if code == vk::Result::ERROR_DEVICE_LOST {
+                                TargetError::DeviceLost
+                            } else {
+                                creation("vkQueueSubmit2", code)
+                            }
+                        })
+                })
+        };
+        if let Err(error) = recorded {
+            // Nothing reached the queue: the layouts this frame claimed
+            // never came to be.
+            self.general.roll_back();
+            return Err(error);
+        }
+        self.general.commit(&self.shared);
+        // SAFETY: category 2: device and fence live and owned by this
+        // target.
+        unsafe {
+            match device.wait_for_fences(&[self.fence], true, FENCE_TIMEOUT_NS) {
+                Ok(()) => {}
+                Err(vk::Result::TIMEOUT) => {
+                    self.wedged = true;
+                    return Err(TargetError::Timeout {
+                        call: "vkWaitForFences",
+                    });
+                }
+                Err(code) => {
+                    self.shared.note_result(code);
+                    self.wedged = true;
+                    return Err(if code == vk::Result::ERROR_DEVICE_LOST {
+                        TargetError::DeviceLost
+                    } else {
+                        creation("vkWaitForFences", code)
+                    });
+                }
+            }
+            if let Err(code) = device.reset_fences(&[self.fence]) {
+                self.wedged = true;
+                return Err(creation("vkResetFences", code));
+            }
+        }
+        Ok(())
+    }
+
     /// Copy the last rendered pixels into `out`, whose length must be
     /// exactly [`byte_len`](Self::byte_len). Both checks below are
     /// retained in release builds — each is a memory-safety boundary,
@@ -1078,6 +1323,7 @@ impl Drop for OffscreenTarget {
             for slot in &mut self.retained {
                 *slot = None;
             }
+            self.general.release();
             if let Some(depth) = self.depth.take() {
                 depth.destroy(&self.shared);
             }
