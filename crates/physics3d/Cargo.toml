@@ -35,8 +35,8 @@ default = ["world"]
 world = ["dep:renew-ecs"]
 
 [dependencies]
-renew-ecs = { version = "0.1.1", path = "../ecs", optional = true }
-renew-fixed = { version = "0.1.1", path = "../fixed" }
+renew-ecs = { version = "0.2.0", path = "../ecs", optional = true }
+renew-fixed = { version = "0.2.0", path = "../fixed" }
 
 [dev-dependencies]
 proptest = "1.11"

@@ -35,7 +35,7 @@ workspace = true
 # tree uses. Nothing else: a crate with one dependency, and that one
 # having none itself, is a determinism promise the graph can check.
 [dependencies]
-renew-frame = { version = "0.1.1", path = "../frame" }
+renew-frame = { version = "0.2.0", path = "../frame" }
 
 # Property tests for the session's invariants, and the counting allocator
 # behind the zero-allocation gate, which ships with the crate's first

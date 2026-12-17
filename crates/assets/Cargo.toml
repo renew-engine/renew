@@ -20,13 +20,13 @@ extension_points = []
 simulation = false
 
 [dependencies]
-renew-asset = { version = "0.1.1", path = "../asset" }
+renew-asset = { version = "0.2.0", path = "../asset" }
 # default-features = false: only the file and thread seams are used, and
 # platform defaults would compile the windowing stack into every headless
 # consumer of the asset system (tools, servers, tests).
-renew-platform = { version = "0.1.1", path = "../core/platform", default-features = false }
-renew-jobs = { version = "0.1.1", path = "../jobs" }
-renew-diag = { version = "0.1.1", path = "../core/diag" }
+renew-platform = { version = "0.2.0", path = "../core/platform", default-features = false }
+renew-jobs = { version = "0.2.0", path = "../jobs" }
+renew-diag = { version = "0.2.0", path = "../core/diag" }
 
 [lints]
 workspace = true

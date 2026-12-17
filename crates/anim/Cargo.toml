@@ -20,7 +20,7 @@ extension_points = []
 simulation = true
 
 [dependencies]
-renew-fixed = { version = "0.1.1", path = "../fixed" }
+renew-fixed = { version = "0.2.0", path = "../fixed" }
 
 [lints]
 workspace = true

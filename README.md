@@ -31,7 +31,7 @@ Apache-2.0.
 | Features | rendering, physics, animation, navigation, UI, audio, input, assets, saves, procedural geometry |
 | Tooling | the `renew` CLI (`--json` on every command), the `renew-mcp` MCP server, project templates with `AGENTS.md` |
 | Platforms | Windows, Linux and macOS; the simulation also runs on Android and iOS |
-| Status | early development, version 0.1.1, no editor |
+| Status | early development, version 0.2.0, no editor |
 
 > [!IMPORTANT]
 > **Early development.** The published crates are at 0.1.1, APIs change without notice, and no
