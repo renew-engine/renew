@@ -365,11 +365,10 @@ Model credits and licences are in [samples/showcase/README.md](samples/showcase/
 
 ## The engine
 
-There are 49 engine crates, five of them core. Everything outside the core is optional and
-removable, and CI proves it *one crate at a time*: twenty-six configurations, each excluding one
+Forty-nine engine crates, five of them core. Everything outside the core is optional and
+removable, and CI proves it *one crate at a time*: forty-four configurations, each excluding one
 optional crate and everything that depends on it, each one built and tested.
-A twenty-seventh builds the minimal core alone and checks that no optional crate reached its graph.
-The eighteen crates marked *new* below are not yet part of that matrix.
+A forty-fifth builds the minimal core alone and checks that no optional crate reached its graph.
 
 | Group | Crates |
 |---|---|
