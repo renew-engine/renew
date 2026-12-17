@@ -92,9 +92,8 @@ impl<T> Store<T> {
             self.sparse.resize(needed, ABSENT);
         }
         let position = u32::try_from(self.dense.len()).ok()?;
-        if let Some(entry) = self.sparse.get_mut(slot as usize) {
-            *entry = position;
-        }
+        let entry = self.sparse.get_mut(slot as usize);
+        let _ = entry.map(|entry| *entry = position);
         self.dense.push(slot);
         self.values.push(value);
         None
@@ -120,9 +119,8 @@ impl<T> Store<T> {
         {
             *entry = u32::try_from(position).unwrap_or(ABSENT);
         }
-        if let Some(entry) = self.sparse.get_mut(slot as usize) {
-            *entry = ABSENT;
-        }
+        let entry = self.sparse.get_mut(slot as usize);
+        let _ = entry.map(|entry| *entry = ABSENT);
         self.dense.pop();
         self.values.pop()
     }
@@ -174,9 +172,8 @@ impl<T> Store<T> {
             .filter_map(|(slot, position)| Some((u32::try_from(slot).ok()?, *position)))
             .collect();
         for (slot, position) in order {
-            if let Some(value) = self.values.get_mut(position as usize) {
-                visit(slot, value);
-            }
+            let value = self.values.get_mut(position as usize);
+            let _ = value.map(|value| visit(slot, value));
         }
     }
 
@@ -238,9 +235,7 @@ mod tests {
     fn get_mut_edits_in_place() {
         let mut store = Store::new();
         store.insert(2, 5);
-        if let Some(value) = store.get_mut(2) {
-            *value += 1;
-        }
+        let _ = store.get_mut(2).map(|value| *value += 1);
         assert_eq!(store.get(2), Some(&6));
         assert!(store.get_mut(9).is_none());
     }
