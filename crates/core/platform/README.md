@@ -1,8 +1,8 @@
 # renew-platform
 
-The engine's only doorway to the operating system: a monotonic clock,
-whole-file I/O, named threads, the window, audio output, and UDP
-datagrams — each a thin, explicit seam.
+The engine's only interface to the operating system: a monotonic clock,
+whole-file I/O, named threads, the window, game controllers, audio
+output and UDP datagrams, each behind a thin, explicit API.
 
 - `Clock` — a value the caller owns, anchored at `start()`, reporting
   integer nanoseconds (`elapsed_nanos`, saturating at ~584 years). No
@@ -70,6 +70,52 @@ datagrams — each a thin, explicit seam.
   repeats itself gets one `suspended` per interruption rather than one
   per message. All three are defaulted, so an application that does not
   care writes nothing.
+  **The cursor** can be held for mouse look (`hold_cursor`, with raw
+  `PointerMotion` arriving whether or not it is held), hidden without
+  being held (`set_cursor_visible`), and given one of seventeen system
+  shapes (`set_cursor_shape`) — all three on `LoopControl` between
+  events and on `WindowRef` at bring-up.
+  **Events outside the recorded vocabulary** arrive through a second,
+  defaulted callback, `WindowApp::extended_event`: a scroll in the unit
+  the device reported (lines or pixels), the cursor entering or leaving,
+  the window being covered. The recorded `WindowEvent` is exhaustive and
+  its recorders match every shape, so it does not grow; a scroll is
+  delivered in both.
+  **The clipboard**, as text, is `window::clipboard::{get_text,
+  set_text}`. Windows only: the other desktops keep theirs behind the
+  windowing connection, and there both functions answer `Unsupported`.
+  Each call opens the clipboard for a message-only window it makes and
+  destroys (opening it for no window leaves a following write without an
+  owner, which the system documents as failing), and waits up to about
+  20 ms while another program holds the clipboard before answering
+  `Busy`.
+  **Keys held when focus returns** are not reported: the window system
+  replays a press for each on focus gain, and those synthetic presses are
+  dropped (synthetic releases on focus loss are kept), so a key held
+  while the window regains focus fires nothing until pressed again.
+- `gamepad` (default-on feature, no dependency) — game controllers in
+  the standard layout, polled: `Gamepads::poll` appends connect,
+  disconnect, button and axis events since the last call, and the same
+  value answers state, capabilities and battery and takes rumble
+  requests that expire by themselves. It needs no window. No third-party
+  code: on **Windows** the system's `XInput` library is loaded at run
+  time (`xinput1_4.dll`, then `xinput9_1_0.dll`, from the system
+  directory only) — four pads, rumble, and battery on 1.4. The guide
+  button is read through `xinput1_4.dll`'s unnamed export 100, the
+  extended state reader: widely relied on but not a documented contract,
+  so a future system library could drop it, in which case the guide
+  button reads as never pressed and everything else works through the
+  documented reader. On **Linux**
+  the kernel's joystick devices (`/dev/input/js*`) are read as files and
+  mapped from the capability bitmaps in sysfs — four pads, battery where
+  sysfs has it, and **no rumble**, which needs device-control calls. A
+  pad plugged in on Linux takes the lowest free slot.
+  **macOS and every other platform are unsupported**: `Gamepads::new`
+  succeeds, `backend()` answers `Unsupported`, and polling reports
+  nothing, exactly as a machine with no controller does. Not there:
+  controllers that speak neither interface (on Windows, pads without an
+  `XInput` driver), per-device names, gyroscopes, touchpads, trigger
+  motors.
 - `audio` (default-**off** `audio-out` feature) — the default output
   device, a negotiated stream shape, and a fill callback the OS audio
   thread drives. Bring-up is two phases because the shape has to be
@@ -173,8 +219,30 @@ grow when a consumer needs them (streaming I/O arrives with the asset
 pipeline; dynamic-library loading stays deferred until something loads
 one) — examples and a performance narrative are still to come. The
 `[package.metadata.renew]` table in [Cargo.toml](https://github.com/renew-engine/renew/blob/main/crates/core/platform/Cargo.toml) is
-authoritative for maturity and manifest metadata. This crate contains
-no `unsafe` code.
+authoritative for maturity and manifest metadata.
+
+**`unsafe` lives in exactly two modules**, each calling the operating
+system directly because nothing else can: `gamepad_xinput.rs` (loading
+the controller library and calling its four entry points) and the
+`clipboard` module inside `window.rs` (the Windows clipboard). Each
+allows the lint at module level, argues every block in a `SAFETY:`
+comment, and exposes only safe functions. The Linux controller backend
+and everything else in the crate is safe code.
+
+**What was run where.** The controller seam's polling logic —
+connection, change, disconnection, the one-slot-per-interval scan and
+rumble expiry — is driven by a scripted backend on every platform, and
+so is the backend of a platform that has none. On Windows the tests
+also run against the real system library, including every path a
+machine with no controller takes; **no physical controller has been
+part of any test run**. The Linux backend's logic — rebuilding the kernel's
+numbering, decoding records, seating a device — is driven by the same
+tests against a directory of ordinary files on any platform; opening a
+real device node without blocking is the one part only a Linux machine
+exercises. The clipboard's read path runs in the suite; its write path
+changes the user's clipboard, so that test runs only when
+`RENEW_TEST_CLIPBOARD` is set and only when the clipboard holds nothing
+but text.
 
 ## Key decisions
 

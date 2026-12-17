@@ -26,7 +26,7 @@
 //! let text = write(&trace);
 //! assert_eq!(
 //!     text,
-//!     "renew-trace 3 sample=input_echo ticks=10 timestep_ns=16666667 budget=5 seed=0\n\
+//!     "renew-trace 4 sample=input_echo ticks=10 timestep_ns=16666667 budget=5 seed=0\n\
 //!      e 5 key arrow-right down\n\
 //!      e 10 close\n"
 //! );
@@ -139,6 +139,7 @@
 //! e <tick> redraw
 //! e <tick> close
 //! e <tick> touch <u64> <start|move|end|cancel> <hex-f64> <hex-f64>
+//! e <tick> leave
 //! ```
 //!
 //! (The `motion` and `text` lines were each missing from this block for

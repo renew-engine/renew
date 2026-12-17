@@ -224,6 +224,53 @@ pub enum TraceKey {
     Slash,
     Backslash,
     Backquote,
+    /// The numeric keypad's digits, operators, decimal point, enter and equals.
+    ///
+    /// Named from version 4; earlier versions could write these only as
+    /// [`TraceKey::Unidentified`].
+    Numpad0,
+    Numpad1,
+    Numpad2,
+    Numpad3,
+    Numpad4,
+    Numpad5,
+    Numpad6,
+    Numpad7,
+    Numpad8,
+    Numpad9,
+    NumpadAdd,
+    NumpadSubtract,
+    NumpadMultiply,
+    NumpadDivide,
+    NumpadDecimal,
+    NumpadEnter,
+    NumpadEqual,
+    /// The lock keys, print screen, pause, the platform (Windows / Command)
+    /// keys, the context-menu key, F13 to F24 and the international keys.
+    /// Named from version 4.
+    NumLock,
+    CapsLock,
+    ScrollLock,
+    PrintScreen,
+    Pause,
+    SuperLeft,
+    SuperRight,
+    ContextMenu,
+    F13,
+    F14,
+    F15,
+    F16,
+    F17,
+    F18,
+    F19,
+    F20,
+    F21,
+    F22,
+    F23,
+    F24,
+    IntlBackslash,
+    IntlRo,
+    IntlYen,
     /// A physical key outside the mapped set. Encodable, replayable, and
     /// honest about what it does not know.
     Unidentified,
@@ -318,6 +365,46 @@ impl TraceKey {
         Self::Slash,
         Self::Backslash,
         Self::Backquote,
+        Self::Numpad0,
+        Self::Numpad1,
+        Self::Numpad2,
+        Self::Numpad3,
+        Self::Numpad4,
+        Self::Numpad5,
+        Self::Numpad6,
+        Self::Numpad7,
+        Self::Numpad8,
+        Self::Numpad9,
+        Self::NumpadAdd,
+        Self::NumpadSubtract,
+        Self::NumpadMultiply,
+        Self::NumpadDivide,
+        Self::NumpadDecimal,
+        Self::NumpadEnter,
+        Self::NumpadEqual,
+        Self::NumLock,
+        Self::CapsLock,
+        Self::ScrollLock,
+        Self::PrintScreen,
+        Self::Pause,
+        Self::SuperLeft,
+        Self::SuperRight,
+        Self::ContextMenu,
+        Self::F13,
+        Self::F14,
+        Self::F15,
+        Self::F16,
+        Self::F17,
+        Self::F18,
+        Self::F19,
+        Self::F20,
+        Self::F21,
+        Self::F22,
+        Self::F23,
+        Self::F24,
+        Self::IntlBackslash,
+        Self::IntlRo,
+        Self::IntlYen,
         Self::Unidentified,
     ];
 
@@ -325,6 +412,10 @@ impl TraceKey {
     /// a bare `up` or `down`, which are the words a key line already uses
     /// for its state.
     #[must_use]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one arm per key in the vocabulary: an exhaustive table reads best as one match"
+    )]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Escape => "escape",
@@ -407,6 +498,46 @@ impl TraceKey {
             Self::Slash => "slash",
             Self::Backslash => "backslash",
             Self::Backquote => "backquote",
+            Self::Numpad0 => "numpad-0",
+            Self::Numpad1 => "numpad-1",
+            Self::Numpad2 => "numpad-2",
+            Self::Numpad3 => "numpad-3",
+            Self::Numpad4 => "numpad-4",
+            Self::Numpad5 => "numpad-5",
+            Self::Numpad6 => "numpad-6",
+            Self::Numpad7 => "numpad-7",
+            Self::Numpad8 => "numpad-8",
+            Self::Numpad9 => "numpad-9",
+            Self::NumpadAdd => "numpad-add",
+            Self::NumpadSubtract => "numpad-subtract",
+            Self::NumpadMultiply => "numpad-multiply",
+            Self::NumpadDivide => "numpad-divide",
+            Self::NumpadDecimal => "numpad-decimal",
+            Self::NumpadEnter => "numpad-enter",
+            Self::NumpadEqual => "numpad-equal",
+            Self::NumLock => "num-lock",
+            Self::CapsLock => "caps-lock",
+            Self::ScrollLock => "scroll-lock",
+            Self::PrintScreen => "print-screen",
+            Self::Pause => "pause",
+            Self::SuperLeft => "super-left",
+            Self::SuperRight => "super-right",
+            Self::ContextMenu => "context-menu",
+            Self::F13 => "f13",
+            Self::F14 => "f14",
+            Self::F15 => "f15",
+            Self::F16 => "f16",
+            Self::F17 => "f17",
+            Self::F18 => "f18",
+            Self::F19 => "f19",
+            Self::F20 => "f20",
+            Self::F21 => "f21",
+            Self::F22 => "f22",
+            Self::F23 => "f23",
+            Self::F24 => "f24",
+            Self::IntlBackslash => "intl-backslash",
+            Self::IntlRo => "intl-ro",
+            Self::IntlYen => "intl-yen",
             Self::Unidentified => "unidentified",
         }
     }
@@ -443,6 +574,51 @@ impl TraceKey {
             | Self::KeyS
             | Self::KeyD
             | Self::Unidentified => 1,
+            Self::Numpad0
+            | Self::Numpad1
+            | Self::Numpad2
+            | Self::Numpad3
+            | Self::Numpad4
+            | Self::Numpad5
+            | Self::Numpad6
+            | Self::Numpad7
+            | Self::Numpad8
+            | Self::Numpad9
+            | Self::NumpadAdd
+            | Self::NumpadSubtract
+            | Self::NumpadMultiply
+            | Self::NumpadDivide
+            | Self::NumpadDecimal
+            | Self::NumpadEnter
+            | Self::NumpadEqual
+            | Self::NumLock
+            | Self::CapsLock
+            | Self::ScrollLock
+            | Self::PrintScreen
+            | Self::Pause
+            | Self::SuperLeft
+            | Self::SuperRight
+            | Self::ContextMenu
+            | Self::F13
+            | Self::F14
+            | Self::F15
+            | Self::F16
+            | Self::F17
+            | Self::F18
+            | Self::F19
+            | Self::F20
+            | Self::F21
+            | Self::F22
+            | Self::F23
+            | Self::F24
+            | Self::IntlBackslash
+            | Self::IntlRo
+            | Self::IntlYen => 4,
+            // Every other name is the version-3 widening. Listed by what
+            // it is not, because the two lists above are the short ones;
+            // a key added later belongs in a list of its own version, and
+            // `every_key_is_held_to_the_version_that_named_it` stops at it
+            // until it has one.
             _ => 3,
         }
     }
@@ -577,6 +753,9 @@ pub enum TraceEvent {
         x: FiniteF64,
         y: FiniteF64,
     },
+    /// The pointer left the window, so its last position no longer says
+    /// where it is. Written `leave`, from format version 4.
+    CursorLeft,
 }
 
 /// Where in its life a touch is, by the word the format writes it under.
@@ -687,7 +866,7 @@ mod tests {
     /// emits, and this is what says so.
     #[test]
     fn every_key_has_a_unique_name_that_reads_back() {
-        assert_eq!(TraceKey::ALL.len(), 81);
+        assert_eq!(TraceKey::ALL.len(), 121);
         for key in TraceKey::ALL {
             assert_eq!(TraceKey::from_name(key.name()), Some(*key));
         }
@@ -698,6 +877,33 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), TraceKey::ALL.len(), "two keys share a name");
+    }
+
+    /// The per-version counts are the tripwire behind `introduced`'s
+    /// fallback arm: a key added later and left to fall into it would be
+    /// accepted under a version-3 claim — the laundering the gate exists
+    /// to stop — and this count is what notices.
+    #[test]
+    fn every_key_is_held_to_the_version_that_named_it() {
+        let count = |version| {
+            TraceKey::ALL
+                .iter()
+                .filter(|key| key.introduced() == version)
+                .count()
+        };
+        assert_eq!(count(1), 17);
+        assert_eq!(count(3), 64);
+        assert_eq!(count(4), 40);
+        assert_eq!(TraceKey::Numpad0.introduced(), 4);
+        assert_eq!(TraceKey::IntlYen.introduced(), 4);
+        assert_eq!(TraceKey::Backquote.introduced(), 3);
+        assert_eq!(TraceKey::Unidentified.introduced(), 1);
+        assert!(
+            TraceKey::ALL
+                .iter()
+                .all(|key| key.introduced() <= crate::FORMAT_VERSION),
+            "a key newer than the format that names it"
+        );
     }
 
     #[test]

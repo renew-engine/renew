@@ -29,12 +29,14 @@ that, on its own side of the boundary.
 
 ## What is here
 
-- `convert` — `to_trace` / `from_trace` between the event vocabulary and
+- `convert` — `to_trace` / `from_trace` between the window vocabulary and
   trace events, with `Unencodable` carrying the shape index a refusal
-  names.
-- `events(name, text)` — a stored trace's event lines as
-  `(tick, WindowEvent)` pairs; the header is provenance and is not read
-  here.
+  names; `extended_to_trace` for the one extended event recorded (the
+  cursor leaving, `leave`); `decode` into either vocabulary (`Decoded`).
+  `from_trace` is `None` for a `leave` line, which is not a window event.
+- `events(name, text)` — a stored trace's window events as
+  `(tick, WindowEvent)` pairs (`leave` lines left out); the header is
+  provenance and is not read here.
 - `Recorder` — collects events against the tick they were delivered
   before, refusing once, at `finish`, so a recording failure does not
   abandon a run in progress.

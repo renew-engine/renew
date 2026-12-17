@@ -1,6 +1,6 @@
 [package]
 name = "renew-input"
-description = "Raw window events to named actions: bindings, per-tick edges, and no clock"
+description = "Devices to named actions: bindings, processors, contexts, players, rebinding and a per-tick command, with no clock"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,7 +12,7 @@ readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "Maps physical keys and pointer buttons to caller-named actions, with press and release edges that live on the tick rather than on the event."
+purpose = "Maps keyboard, mouse and controller input to named actions — buttons, axes and vectors — through prioritised maps, per player, in integer arithmetic, with state that moves on the tick rather than on the event."
 maturity = "bootstrap"
 core = false
 extension_points = []

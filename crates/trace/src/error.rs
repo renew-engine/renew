@@ -208,7 +208,7 @@ impl fmt::Display for TraceErrorKind {
             ),
             Self::UnknownEventKind { kind } => write!(
                 f,
-                "unknown event kind `{kind}`; this reader knows key, pointer, motion, button, wheel, focus, text, resize, scale, redraw, close and touch. The line is refused rather than skipped: if this file really is a version this reader accepts, then this reader's table is the thing that is incomplete",
+                "unknown event kind `{kind}`; this reader knows key, pointer, motion, button, wheel, focus, text, resize, scale, redraw, close, touch and leave. The line is refused rather than skipped: if this file really is a version this reader accepts, then this reader's table is the thing that is incomplete",
                 kind = shown(kind),
             ),
             Self::EventFromANewerFormat {
@@ -436,7 +436,7 @@ mod tests {
                     TraceErrorKind::UnknownEventKind {
                         kind: "gamepad".to_string(),
                     },
-                    "unknown event kind `gamepad`; this reader knows key, pointer, motion, button, wheel, focus, text, resize, scale, redraw, close and touch. The line is refused rather than skipped: if this file really is a version this reader accepts, then this reader's table is the thing that is incomplete",
+                    "unknown event kind `gamepad`; this reader knows key, pointer, motion, button, wheel, focus, text, resize, scale, redraw, close, touch and leave. The line is refused rather than skipped: if this file really is a version this reader accepts, then this reader's table is the thing that is incomplete",
                 ),
                 (
                     TraceErrorKind::EventFromANewerFormat {
@@ -527,7 +527,7 @@ mod tests {
                     TraceErrorKind::UnknownKey {
                         name: "meta".to_string(),
                     },
-                    "unknown key name `meta`; this reader knows escape, space, enter, tab, backspace, delete, home, end, arrow-up, arrow-down, arrow-left, arrow-right, key-w, key-a, key-s, key-d, key-b, key-c, key-e, key-f, key-g, key-h, key-i, key-j, key-k, key-l, key-m, key-n, key-o, key-p, key-q, key-r, key-t, key-u, key-v, key-x, key-y, key-z, digit-0, digit-1, digit-2, digit-3, digit-4, digit-5, digit-6, digit-7, digit-8, digit-9, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, shift-left, shift-right, control-left, control-right, alt-left, alt-right, page-up, page-down, insert, minus, equal, bracket-left, bracket-right, semicolon, quote, comma, period, slash, backslash, backquote, unidentified",
+                    "unknown key name `meta`; this reader knows escape, space, enter, tab, backspace, delete, home, end, arrow-up, arrow-down, arrow-left, arrow-right, key-w, key-a, key-s, key-d, key-b, key-c, key-e, key-f, key-g, key-h, key-i, key-j, key-k, key-l, key-m, key-n, key-o, key-p, key-q, key-r, key-t, key-u, key-v, key-x, key-y, key-z, digit-0, digit-1, digit-2, digit-3, digit-4, digit-5, digit-6, digit-7, digit-8, digit-9, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, shift-left, shift-right, control-left, control-right, alt-left, alt-right, page-up, page-down, insert, minus, equal, bracket-left, bracket-right, semicolon, quote, comma, period, slash, backslash, backquote, numpad-0, numpad-1, numpad-2, numpad-3, numpad-4, numpad-5, numpad-6, numpad-7, numpad-8, numpad-9, numpad-add, numpad-subtract, numpad-multiply, numpad-divide, numpad-decimal, numpad-enter, numpad-equal, num-lock, caps-lock, scroll-lock, print-screen, pause, super-left, super-right, context-menu, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, intl-backslash, intl-ro, intl-yen, unidentified",
                 ),
                 (
                     TraceErrorKind::UnknownButton {

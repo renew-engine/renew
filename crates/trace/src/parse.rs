@@ -20,9 +20,9 @@ use crate::error::{TraceError, TraceErrorKind};
 use crate::event::{FiniteF32, FiniteF64, TraceButton, TraceEvent, TraceKey, TraceTouchPhase};
 use crate::grammar::{
     ASSIGN, BUDGET, BUTTON, CLOSE, DOWN, EVENT, FIRST_EVENT_LINE, FOCUS, FOCUS_IN, FOCUS_OUT,
-    FORMAT_VERSION, HEADER_LINE, HEX_PREFIX, KEY, MAGIC, MOTION, OTHER_BUTTON, POINTER, REDRAW,
-    REPEAT, RESIZE, SAMPLE, SCALE, SEPARATOR, TEXT, TICKS, TIMESTEP_NS, TOUCH, TOUCH_VERSION, UP,
-    WHEEL,
+    FORMAT_VERSION, HEADER_LINE, HEX_PREFIX, KEY, LEAVE, LEAVE_VERSION, MAGIC, MOTION,
+    OTHER_BUTTON, POINTER, REDRAW, REPEAT, RESIZE, SAMPLE, SCALE, SEPARATOR, TEXT, TICKS,
+    TIMESTEP_NS, TOUCH, TOUCH_VERSION, UP, WHEEL,
 };
 use crate::trace::{Trace, TraceHeader};
 
@@ -153,43 +153,7 @@ fn parse_event(number: usize, line: &str, version: u64) -> Result<(u64, TraceEve
     let tick = cursor.decimal_u64("the tick")?;
     let kind = cursor.expect("the kind of event")?;
     let event = match kind {
-        KEY => {
-            let name = cursor.expect("the key name")?;
-            let code = TraceKey::from_name(name).ok_or_else(|| {
-                cursor.error(TraceErrorKind::UnknownKey {
-                    name: name.to_string(),
-                })
-            })?;
-            // A name newer than the file's own claim: the file is lying
-            // to every reader of the version it names — the same refusal
-            // the touch words established, applied per name.
-            if version < u64::from(code.introduced()) {
-                return Err(cursor.error(TraceErrorKind::EventFromANewerFormat {
-                    kind: format!("key name `{name}`"),
-                    introduced: code.introduced(),
-                    declared: version,
-                }));
-            }
-            let pressed = cursor.pressed()?;
-            // The repeat flag is present or absent, never written as a
-            // word meaning "no": an absent flag and a flag that says
-            // nothing happened are two spellings of one fact.
-            let repeat = match cursor.optional() {
-                None => false,
-                Some(REPEAT) => true,
-                Some("") => return Err(cursor.error(TraceErrorKind::BlankField)),
-                Some(other) => {
-                    return Err(cursor.error(TraceErrorKind::NotTheRepeatFlag {
-                        text: other.to_string(),
-                    }));
-                }
-            };
-            TraceEvent::Key {
-                code,
-                pressed,
-                repeat,
-            }
-        }
+        KEY => cursor.key(version)?,
         POINTER => TraceEvent::PointerMoved {
             x: cursor.hex_f64("the pointer's x coordinate")?,
             y: cursor.hex_f64("the pointer's y coordinate")?,
@@ -242,6 +206,17 @@ fn parse_event(number: usize, line: &str, version: u64) -> Result<(u64, TraceEve
                 y: cursor.hex_f64("the touch's y coordinate")?,
             }
         }
+        LEAVE => {
+            // Held to its introduction version, like `touch`.
+            if version < u64::from(LEAVE_VERSION) {
+                return Err(cursor.error(TraceErrorKind::EventFromANewerFormat {
+                    kind: LEAVE.to_string(),
+                    introduced: LEAVE_VERSION,
+                    declared: version,
+                }));
+            }
+            TraceEvent::CursorLeft
+        }
         other => {
             return Err(cursor.error(TraceErrorKind::UnknownEventKind {
                 kind: other.to_string(),
@@ -265,6 +240,45 @@ impl<'a> Cursor<'a> {
             number,
             fields: line.split(SEPARATOR),
         }
+    }
+
+    /// The rest of a key line, in a file claiming `version`.
+    fn key(&mut self, version: u64) -> Result<TraceEvent, TraceError> {
+        let name = self.expect("the key name")?;
+        let code = TraceKey::from_name(name).ok_or_else(|| {
+            self.error(TraceErrorKind::UnknownKey {
+                name: name.to_string(),
+            })
+        })?;
+        // A name newer than the file's own claim: the file is lying
+        // to every reader of the version it names — the same refusal
+        // the touch words established, applied per name.
+        if version < u64::from(code.introduced()) {
+            return Err(self.error(TraceErrorKind::EventFromANewerFormat {
+                kind: format!("key name `{name}`"),
+                introduced: code.introduced(),
+                declared: version,
+            }));
+        }
+        let pressed = self.pressed()?;
+        // The repeat flag is present or absent, never written as a
+        // word meaning "no": an absent flag and a flag that says
+        // nothing happened are two spellings of one fact.
+        let repeat = match self.optional() {
+            None => false,
+            Some(REPEAT) => true,
+            Some("") => return Err(self.error(TraceErrorKind::BlankField)),
+            Some(other) => {
+                return Err(self.error(TraceErrorKind::NotTheRepeatFlag {
+                    text: other.to_string(),
+                }));
+            }
+        };
+        Ok(TraceEvent::Key {
+            code,
+            pressed,
+            repeat,
+        })
     }
 
     fn error(&self, kind: TraceErrorKind) -> TraceError {
@@ -524,7 +538,7 @@ mod tests {
     use super::parse;
     use crate::event::{FiniteF32, FiniteF64, TraceButton, TraceEvent, TraceKey, TraceTouchPhase};
 
-    const HEADER: &str = "renew-trace 3 sample=input_echo ticks=30 timestep_ns=16666667 budget=5";
+    const HEADER: &str = "renew-trace 4 sample=input_echo ticks=30 timestep_ns=16666667 budget=5";
 
     /// A one-event trace, so a test can name the shape it cares about and
     /// nothing else.
@@ -680,6 +694,20 @@ mod tests {
         }
     }
 
+    /// The version-4 words read back as what they name.
+    #[test]
+    fn the_version_4_words_read_back() {
+        assert_eq!(one("e 0 leave"), TraceEvent::CursorLeft);
+        assert_eq!(
+            one("e 0 key numpad-0 down"),
+            TraceEvent::Key {
+                code: TraceKey::Numpad0,
+                pressed: true,
+                repeat: false,
+            }
+        );
+    }
+
     /// A phase word outside the four is refused by name, and the refusal
     /// says what would have been legal there.
     #[test]
@@ -790,6 +818,74 @@ mod tests {
         assert!(
             parse(old).is_ok(),
             "an original name under version 2 was refused; the gate orphans old files"
+        );
+    }
+
+    /// **The version-4 words are held to version 4.** A keypad key or a
+    /// `leave` line in a file claiming 3 is refused by name — the file
+    /// would be lying to every version-3 reader — while everything a
+    /// version-3 file could say still reads, and reads as it always did:
+    /// `unidentified` stays unidentified, because a version-3 recording
+    /// could not tell which key it was and this reader must not guess.
+    ///
+    /// Probed red by deleting the `leave` gate: the second assertion
+    /// then parses.
+    #[test]
+    fn the_version_4_words_are_refused_under_an_older_claim() {
+        use crate::error::TraceErrorKind;
+        let v3 = "renew-trace 3 sample=input_echo ticks=30 timestep_ns=16666667 budget=5";
+        let error = parse(&format!("{v3}\ne 0 key numpad-0 down\n")).unwrap_err();
+        assert_eq!(
+            *error.kind(),
+            TraceErrorKind::EventFromANewerFormat {
+                kind: "key name `numpad-0`".to_string(),
+                introduced: 4,
+                declared: 3,
+            }
+        );
+        let error = parse(&format!("{v3}\ne 0 leave\n")).unwrap_err();
+        assert_eq!(
+            *error.kind(),
+            TraceErrorKind::EventFromANewerFormat {
+                kind: "leave".to_string(),
+                introduced: 4,
+                declared: 3,
+            }
+        );
+        assert_eq!(error.line(), 2);
+
+        let old = parse(&format!(
+            "{v3}\ne 0 key unidentified down\ne 1 key key-z down\ne 2 key arrow-up up\n"
+        ))
+        .unwrap();
+        assert_eq!(
+            old.events(),
+            [
+                (
+                    0,
+                    TraceEvent::Key {
+                        code: TraceKey::Unidentified,
+                        pressed: true,
+                        repeat: false,
+                    }
+                ),
+                (
+                    1,
+                    TraceEvent::Key {
+                        code: TraceKey::KeyZ,
+                        pressed: true,
+                        repeat: false,
+                    }
+                ),
+                (
+                    2,
+                    TraceEvent::Key {
+                        code: TraceKey::ArrowUp,
+                        pressed: false,
+                        repeat: false,
+                    }
+                ),
+            ]
         );
     }
 

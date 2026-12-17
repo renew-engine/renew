@@ -67,7 +67,7 @@ fn button() -> impl Strategy<Value = TraceButton> {
 /// a `prop_oneof` is a list, not a match, so a new variant cannot break
 /// the build here, and for as long as `PointerMotion` had existed it
 /// was exactly that — defined, written, and never once generated.
-const EVENT_STRATEGY_ARMS: usize = 12;
+const EVENT_STRATEGY_ARMS: usize = 13;
 
 fn event() -> impl Strategy<Value = TraceEvent> {
     prop_oneof![
@@ -104,6 +104,7 @@ fn event() -> impl Strategy<Value = TraceEvent> {
                 y,
             }
         ),
+        Just(TraceEvent::CursorLeft),
     ]
 }
 
@@ -134,6 +135,7 @@ fn the_event_strategy_has_an_arm_for_every_variant() {
             TraceEvent::RedrawRequested => 9,
             TraceEvent::CloseRequested => 10,
             TraceEvent::Touch { .. } => 11,
+            TraceEvent::CursorLeft => 12,
         }
     }
     // The match above is the real tripwire — a new variant refuses to
@@ -148,7 +150,11 @@ fn the_event_strategy_has_an_arm_for_every_variant() {
             phase: TraceTouchPhase::Started,
             x: FiniteF64::from_bits(0).expect("zero is finite"),
             y: FiniteF64::from_bits(0).expect("zero is finite"),
-        }) + 1,
+        }),
+        11
+    );
+    assert_eq!(
+        arm_of(&TraceEvent::CursorLeft) + 1,
         EVENT_STRATEGY_ARMS,
         "a newer variant updates the strategy list, the constant, and this match"
     );
@@ -250,7 +256,7 @@ proptest! {
         version in "[0-9]{0,3}",
         ticks in "[0-9a-z]{0,6}",
         tail in "( ?[a-z]{0,4}(=[a-z0-9=]{0,6})?){0,3}",
-        line in "e [0-9]{0,4} (key|pointer|motion|button|wheel|focus|text|resize|scale|redraw|close|touch|gamepad)( [0-9a-fx:-]{0,18}){0,4}",
+        line in "e [0-9]{0,4} (key|pointer|motion|button|wheel|focus|text|resize|scale|redraw|close|touch|leave|gamepad)( [0-9a-fx:-]{0,18}){0,4}",
     ) {
         let text = format!(
             "renew-trace {version} sample=s ticks={ticks} timestep_ns=1 budget=1{tail}\n{line}\n"
@@ -273,7 +279,7 @@ proptest! {
 /// same thing.
 #[test]
 fn a_header_field_is_split_at_its_first_equals_sign() {
-    let text = "renew-trace 3 sample=s ticks=1 timestep_ns=1 budget=1 k=v=w\n";
+    let text = "renew-trace 4 sample=s ticks=1 timestep_ns=1 budget=1 k=v=w\n";
     let trace = parse(text).expect("a value may carry an equals sign");
     assert_eq!(
         trace.header().keys(),
@@ -285,7 +291,7 @@ fn a_header_field_is_split_at_its_first_equals_sign() {
 
     // The positional field is a value in the same sense, which is why
     // the no-equals rule binds keys only and cannot bind both halves.
-    let odd = "renew-trace 3 sample=a=b ticks=1 timestep_ns=1 budget=1\n";
+    let odd = "renew-trace 4 sample=a=b ticks=1 timestep_ns=1 budget=1\n";
     let trace = parse(odd).expect("the sample name is a value too");
     assert_eq!(trace.header().sample(), "a=b");
     assert_eq!(write(&trace), odd);

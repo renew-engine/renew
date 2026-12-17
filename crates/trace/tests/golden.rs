@@ -25,10 +25,11 @@ use renew_trace::{
 /// up, the wheel turns half a notch back, a key is held with one
 /// auto-repeat and an `a` is typed on its release tick, a native button
 /// goes down while a finger lands at the pointer's spot, the window is
-/// resized and rescaled, a redraw is served, and the window is closed
-/// after the final step.
+/// resized and rescaled, a redraw is served, a keypad key goes down and
+/// the pointer leaves the window, and the window is closed after the
+/// final step.
 const GOLDEN: &str = "\
-renew-trace 3 sample=input_echo ticks=12 timestep_ns=16666667 budget=5 seed=3 extent=640x480
+renew-trace 4 sample=input_echo ticks=12 timestep_ns=16666667 budget=5 seed=3 extent=640x480
 e 0 focus in
 e 1 pointer 0x3ff8000000000000 0xc000000000000000
 e 1 motion 0x3ff8000000000000 0xc000000000000000
@@ -44,6 +45,8 @@ e 6 touch 7 start 0x3ff8000000000000 0xc000000000000000
 e 7 resize 1280 720
 e 7 scale 0x4000000000000000
 e 8 redraw
+e 9 key numpad-enter down
+e 9 leave
 e 12 close
 ";
 
@@ -141,6 +144,15 @@ fn golden_trace() -> Trace {
                 },
             ),
             (8, TraceEvent::RedrawRequested),
+            (
+                9,
+                TraceEvent::Key {
+                    code: TraceKey::NumpadEnter,
+                    pressed: true,
+                    repeat: false,
+                },
+            ),
+            (9, TraceEvent::CursorLeft),
             (12, TraceEvent::CloseRequested),
         ],
     )
@@ -178,6 +190,7 @@ fn the_golden_text_exercises_every_line_shape() {
         " redraw",
         " close",
         " touch ",
+        " leave",
     ] {
         assert!(GOLDEN.contains(shape), "no {shape} line in the golden text");
     }
@@ -262,7 +275,7 @@ fn shifting_the_tick_column_produces_a_different_trace() {
 fn shifting_the_last_event_past_the_end_is_refused() {
     let past_end = GOLDEN.replace("e 12 close", "e 13 close");
     let error = parse(&past_end).unwrap_err();
-    assert_eq!(error.line(), 17);
+    assert_eq!(error.line(), 19);
     assert_eq!(
         error.kind(),
         &renew_trace::TraceErrorKind::TickBeyondHeader {

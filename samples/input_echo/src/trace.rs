@@ -202,8 +202,13 @@ mod tests {
     #[test]
     fn every_committed_trace_file_parses() {
         for scripted in SCRIPTED {
-            load(scripted)
-                .unwrap_or_else(|error| panic!("`{}` does not parse: {error}", scripted.name));
+            let loaded = load(scripted);
+            assert!(
+                loaded.is_ok(),
+                "`{}` does not parse: {:?}",
+                scripted.name,
+                loaded.err()
+            );
         }
     }
 

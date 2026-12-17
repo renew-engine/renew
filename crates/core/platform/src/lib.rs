@@ -11,7 +11,9 @@
 //!   and neither lets its third-party vocabulary out.
 //! - **No ambient state.** A [`Clock`] is a value the caller owns and
 //!   passes; there is no global "current time", and nothing here reads
-//!   configuration from the environment.
+//!   configuration from the environment, with one stated exception:
+//!   `locale::preferred_locales` asks it (off Windows) which languages
+//!   the user reads, because that is how those systems say so.
 //! - **Errors carry context.** Every filesystem error names its path;
 //!   every thread error names its thread. Crate-local enums only.
 //! - **Nothing here is simulation state.** The clock feeds frame pacing
@@ -45,6 +47,7 @@ pub use renew_event as event;
 /// to log and where.
 pub mod diag;
 pub mod fs;
+pub mod locale;
 pub mod thread;
 
 /// Audio output: the default device, a negotiated stream shape, and a
@@ -53,6 +56,13 @@ pub mod thread;
 /// nothing compiles no audio stack at all.
 #[cfg(feature = "audio-out")]
 pub mod audio;
+
+// Game controllers in the standard layout: polling, connection changes,
+// rumble and battery, with no third-party code. Behind the `gamepad`
+// feature, which is on by default and resolves no crate. Documented in
+// the module itself, so its links resolve where its items are.
+#[cfg(feature = "gamepad")]
+pub mod gamepad;
 
 #[cfg(feature = "window")]
 pub mod window;

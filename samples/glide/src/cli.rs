@@ -342,6 +342,22 @@ mod tests {
         );
     }
 
+    /// A value flag at the end of the line has nothing to read: the
+    /// refusal names the flag rather than reading past the end.
+    #[test]
+    fn a_flag_without_its_value_says_which_flag() {
+        for flag in ["--seed", "--frames", "--input-trace"] {
+            let refused = parse(&[flag]);
+            assert!(
+                matches!(
+                    &refused,
+                    Err(SampleError::Usage(message)) if *message == format!("{flag} needs a value")
+                ),
+                "{flag} alone must be a usage error naming it: {refused:?}"
+            );
+        }
+    }
+
     #[test]
     fn a_number_that_is_not_one_is_refused_by_flag_name() {
         let refused = parse(&["--seed", "seven"]);

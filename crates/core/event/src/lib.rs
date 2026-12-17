@@ -43,6 +43,15 @@
 // here is a float.
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::float_arithmetic)]
 
+mod extended;
+mod gamepad;
+
+pub use extended::{CursorShape, ExtendedEvent, ScrollDelta};
+pub use gamepad::{
+    BatteryLevel, GamepadAxis, GamepadButton, GamepadEvent, GamepadId, GamepadInfo, GamepadPower,
+    RumbleRequest,
+};
+
 /// The engine's event vocabulary, translated from the OS.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WindowEvent {
@@ -96,6 +105,9 @@ pub enum WindowEvent {
         button: PointerButton,
         pressed: bool,
     },
+    /// The wheel or touchpad scrolled; `dy` is positive when the wheel
+    /// turns away from the user. One line of a stepped wheel (one notch)
+    /// is 16; a pixel delta is passed through as pixels.
     Wheel {
         dx: f32,
         dy: f32,
@@ -154,7 +166,7 @@ pub enum WindowEvent {
 }
 
 /// Where in its life a touch is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TouchPhase {
     /// The finger arrived.
     Started,
@@ -173,15 +185,17 @@ pub enum TouchPhase {
 /// unmapped key arrives as [`KeyCode::Unidentified`], which replays
 /// fine but has forgotten *which* key it was, so any key a binding
 /// could plausibly claim belongs here before somebody records with it.
-/// The numpad is deliberately still out; adding it later is one more
-/// trace-format version. Unmapped keys lose nothing silently and
+/// The numeric keypad, the lock and system keys, F13 to F24 and the
+/// three international keys are in it; what remains unmapped (media
+/// keys, language-switch keys, F25 and beyond) arrives as
+/// [`KeyCode::Unidentified`]. Unmapped keys lose nothing silently and
 /// nothing panics.
 // `Ord` so a consumer can keep these in a sorted table and binary
 // search it. The order is declaration order, which is arbitrary but
 // stable within a build — which is all a lookup key needs, and is
 // what a hash map cannot offer, since its iteration order varies
 // between runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum KeyCode {
     Escape,
     Space,
@@ -267,10 +281,76 @@ pub enum KeyCode {
     Slash,
     Backslash,
     Backquote,
+    /// Numeric keypad 0.
+    Numpad0,
+    /// Numeric keypad 1.
+    Numpad1,
+    /// Numeric keypad 2.
+    Numpad2,
+    /// Numeric keypad 3.
+    Numpad3,
+    /// Numeric keypad 4.
+    Numpad4,
+    /// Numeric keypad 5.
+    Numpad5,
+    /// Numeric keypad 6.
+    Numpad6,
+    /// Numeric keypad 7.
+    Numpad7,
+    /// Numeric keypad 8.
+    Numpad8,
+    /// Numeric keypad 9.
+    Numpad9,
+    /// Numeric keypad `+`.
+    NumpadAdd,
+    /// Numeric keypad `-`.
+    NumpadSubtract,
+    /// Numeric keypad `*`.
+    NumpadMultiply,
+    /// Numeric keypad `/`.
+    NumpadDivide,
+    /// Numeric keypad decimal point (`.` or `,` by layout).
+    NumpadDecimal,
+    /// Numeric keypad Enter.
+    NumpadEnter,
+    /// Numeric keypad `=` (present on some boards only).
+    NumpadEqual,
+    NumLock,
+    CapsLock,
+    ScrollLock,
+    PrintScreen,
+    Pause,
+    /// The left platform key (Windows, Command, Super).
+    SuperLeft,
+    /// The right platform key (Windows, Command, Super).
+    SuperRight,
+    /// The context-menu key.
+    ContextMenu,
+    F13,
+    F14,
+    F15,
+    F16,
+    F17,
+    F18,
+    F19,
+    F20,
+    F21,
+    F22,
+    F23,
+    F24,
+    /// The extra key beside left shift on ISO boards.
+    IntlBackslash,
+    /// The extra key beside right shift on Japanese and Brazilian boards.
+    IntlRo,
+    /// The extra key beside backspace on Japanese boards.
+    IntlYen,
+    /// A key outside this vocabulary. Every such key arrives as this one
+    /// value, so it says that *a* key moved, never *which*: it is not a
+    /// key a binding can sensibly name.
     Unidentified,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PointerButton {
     Left,
     Right,

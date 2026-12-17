@@ -1,11 +1,42 @@
 # renew-event
 
 The engine's event vocabulary: what happened, as plain data. The
-enums — `WindowEvent`, `KeyCode`, `PointerButton`, `TouchPhase` — plus
-`EVERY_EVENT_SHAPE` and `shape_index` over it. (Enumerated, not
-counted: a count here went stale once already.)
+enums (`WindowEvent`, `KeyCode`, `PointerButton`, `TouchPhase`) plus
+`EVERY_EVENT_SHAPE` and `shape_index` over them. (This list names the
+enums instead of counting them, because a count here went stale once.)
 
 No dependencies. Nothing here can make anything happen.
+
+## What is here
+
+- **The recorded window vocabulary** — `WindowEvent`, `KeyCode`,
+  `PointerButton`, `TouchPhase`. Exhaustive on purpose: the formats that
+  record it match every shape, so it changes only with them. `KeyCode`
+  covers the standard board including the numeric keypad, Caps/Num/
+  Scroll Lock, Print Screen, Pause, the platform keys, the context-menu
+  key, F1 to F24 and the three international keys; everything else
+  arrives as `KeyCode::Unidentified`, which names no one key and is not
+  something a binding can mean.
+- **The extended window vocabulary** — `ExtendedEvent` (a scroll as
+  `ScrollDelta` in lines or pixels, the cursor entering and leaving,
+  the window being covered) and `CursorShape`. Non-exhaustive, so it can
+  grow without breaking a consumer; the trace format records only the
+  cursor leaving.
+- **The gamepad vocabulary** — the standard layout as `GamepadButton`
+  (four face buttons named by position, bumpers, stick clicks, d-pad,
+  start, select, guide) and `GamepadAxis` (two sticks from -1 to 1 with
+  +Y up, two triggers from 0 to 1), `GamepadEvent` (connected,
+  disconnected, button, axis), `GamepadId` for the slot, `GamepadInfo`
+  and `GamepadPower` for what a pad can do and how it is powered, and
+  `RumbleRequest` (two motor strengths and a duration, so a request
+  cannot outlive whoever made it).
+
+Not here: media and language keys or F25 and beyond in `KeyCode`,
+gyroscopes and touchpads on controllers, pen pressure, file drops, text
+composition. Every `KeyCode` has a name in the trace format from its
+version 4; a recording in an older version wrote the keypad, lock,
+system, F13–F24 and international keys as unidentified, and replays them
+that way.
 
 ## Contract
 
