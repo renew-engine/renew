@@ -1,0 +1,41 @@
+[package]
+name = "renew-sample-showcase"
+description = "Showcase scenes rendered headless through the app framework: an animated glTF character, a PBR showroom, an atrium by day and by night with particle effects, a generated landscape, a physics collapse and a HUD"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[package.metadata.renew]
+purpose = "Renders the engine's showcase pictures: each scene puts several subsystems to work together, offscreen, through the app framework's capture mode."
+maturity = "bootstrap"
+core = false
+simulation = false
+extension_points = []
+
+[[bin]]
+name = "showcase"
+path = "src/main.rs"
+
+# Capture mode needs the GPU and nothing else from the desktop: no
+# window, no sound card, no controllers.
+[dependencies]
+renew-app = { path = "../../crates/app", default-features = false, features = ["render", "canvas"] }
+renew-render = { path = "../../crates/render", default-features = false }
+renew-post = { path = "../../crates/post" }
+renew-mesh = { path = "../../crates/mesh" }
+renew-math = { path = "../../crates/core/math" }
+renew-canvas = { path = "../../crates/canvas" }
+renew-geom = { path = "../../crates/geom" }
+renew-rigid = { path = "../../crates/rigid" }
+renew-fixed = { path = "../../crates/fixed" }
+renew-model = { path = "../../crates/model" }
+renew-anim = { path = "../../crates/anim" }
+renew-particles = { path = "../../crates/particles", features = ["render"] }
+renew-camera = { path = "../../crates/camera" }
+renew-curve = { path = "../../crates/curve" }
+
+[lints]
+workspace = true

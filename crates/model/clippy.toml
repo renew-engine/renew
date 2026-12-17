@@ -1,0 +1,30 @@
+# Crate-local lint configuration (a crate-local file fully replaces the
+# workspace one, so the test allowances are repeated). Contract
+# tripwires: this crate turns an imported scene into renderer resources,
+# a skeleton and clips: it never reads a clock, never touches the filesystem,
+# never spawns a thread. Reading the model file is the caller's business,
+# which is what keeps this crate testable without one.
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "this crate never reads a clock; a model is a pure function of its scene" },
+    { path = "std::time::SystemTime::now", reason = "this crate never reads a clock; a model is a pure function of its scene" },
+    { path = "std::fs::read", reason = "this crate never touches the filesystem; the caller reads the model file" },
+    { path = "std::fs::read_to_string", reason = "this crate never touches the filesystem; the caller reads the model file" },
+    { path = "std::fs::write", reason = "this crate never touches the filesystem; the caller reads the model file" },
+    { path = "std::fs::File::open", reason = "this crate never touches the filesystem; the caller reads the model file" },
+    { path = "std::fs::File::create", reason = "this crate never touches the filesystem; the caller reads the model file" },
+    { path = "std::thread::spawn", reason = "this crate never spawns; parallelism belongs to the job system" },
+    { path = "std::thread::Builder::spawn", reason = "the named-thread spelling of the same act" },
+    { path = "std::fs::copy", reason = "this crate never touches the filesystem; the caller reads the model file" },
+    { path = "std::fs::metadata", reason = "this crate never touches the filesystem; the caller reads the model file" },
+    { path = "std::fs::read_dir", reason = "this crate never touches the filesystem; the caller reads the model file" },
+    { path = "std::io::Read::read_to_string", reason = "the whole-file road the fs bans would otherwise leave open" },
+    { path = "std::io::Read::read_to_end", reason = "the whole-file road the fs bans would otherwise leave open" },
+]
+
+accept-comment-above-statement = true
+accept-comment-above-attributes = true

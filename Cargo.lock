@@ -1823,6 +1823,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-model"
+version = "0.1.1"
+dependencies = [
+ "renew-anim",
+ "renew-fixed",
+ "renew-image",
+ "renew-math",
+ "renew-mesh",
+ "renew-render",
+ "renew-rhi",
+]
+
+[[package]]
 name = "renew-nav"
 version = "0.1.1"
 dependencies = [
@@ -2084,6 +2097,26 @@ dependencies = [
  "renew-frame",
  "renew-physics2d",
  "renew-scene",
+]
+
+[[package]]
+name = "renew-sample-showcase"
+version = "0.1.1"
+dependencies = [
+ "renew-anim",
+ "renew-app",
+ "renew-camera",
+ "renew-canvas",
+ "renew-curve",
+ "renew-fixed",
+ "renew-geom",
+ "renew-math",
+ "renew-mesh",
+ "renew-model",
+ "renew-particles",
+ "renew-post",
+ "renew-render",
+ "renew-rigid",
 ]
 
 [[package]]

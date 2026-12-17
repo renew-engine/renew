@@ -1,0 +1,23 @@
+# glTF sample models for the showcase. They are not committed; fetch-assets.sh or
+# fetch-assets.ps1 downloads them into assets/ and checks every hash.
+# Source: https://github.com/KhronosGroup/glTF-Sample-Assets (folder Models/)
+# commit 6927e3f720516e33929f0361d564a2c075f4b3d2
+# Line format: <sha256>  <size in bytes>  <path under Models/>
+# Each model's LICENSE.md is listed with it and states its licence and credits.
+0fbb151acb88aadda72f05c54c05429bfae2c8af0b0f1ddc0c636be3a55da4c0  770  BoomBox/LICENSE.md
+f8b918445ebdd006768232205a62f5182d2208ca57f84c6ccc084943c0bc8f15  10614184  BoomBox/glTF-Binary/BoomBox.glb
+9f92c99298f4bb0fa9840cf475a5ad4a90f905d5b5617161fdfb50703fee9644  768  Corset/LICENSE.md
+9582c0dc0dee813be77f60e6ddf7213987c7e11497bf3cc66fd7b18957ae0d26  13491364  Corset/glTF-Binary/Corset.glb
+9ddaa2edd6a8f72117eec9709d38cd7d284f61f77752d342c32c828e61f78eae  1061  Fox/LICENSE.md
+d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7  162852  Fox/glTF-Binary/Fox.glb
+59fcd6131454dd17312ff9671094bfe9139f3b301d0c3e3b1a5a7e4ee1b0c75a  911  Lantern/LICENSE.md
+a79458c4b02d695187a952f23a63b8bf278e7bc3d316a3c2a314f2d6974181f1  9564264  Lantern/glTF-Binary/Lantern.glb
+a0b16736890a481ffdbfb1c9a10c7e24130edc6a370dd1d8d7baf4e5078e5e28  916  SciFiHelmet/LICENSE.md
+6a7af42896359f8e0d9ba65260cbb7b1a1d36aa787439d3775a48aba1f9a25ba  3643848  SciFiHelmet/glTF/SciFiHelmet.bin
+4b9e64c5337ddaba5b44821d76786bcad3b5b78f877cf034ec6163dc8baca35a  4461  SciFiHelmet/glTF/SciFiHelmet.gltf
+95823e77b0a6e45308b53be4fdf1b7a7b6ac085c190dc1c5ef47097d0e35eb2f  3919556  SciFiHelmet/glTF/SciFiHelmet_AmbientOcclusion.png
+bda08dd029775ea0964d5721b779a639da091222eaa750233ba34e01e3eeace2  7841138  SciFiHelmet/glTF/SciFiHelmet_BaseColor.png
+f38f025af3201697679e2a04ba4cf01b4506e68ce4e0e0f09c268a7dfb80b2c3  9488811  SciFiHelmet/glTF/SciFiHelmet_MetallicRoughness.png
+437c034b60900b503bb41be3328011ab3b7602c8454f8eebcab98929ea25fe99  5389165  SciFiHelmet/glTF/SciFiHelmet_Normal.png
+6e7c41dba03a561a67197a5aba92219bcc462806d69d13d8aba1c0ccbe183253  911  ToyCar/LICENSE.md
+01a60862de55cd4b9f3acfab0b0def86451800f9c42467fcd61052c16cb9838c  5422412  ToyCar/glTF-Binary/ToyCar.glb
