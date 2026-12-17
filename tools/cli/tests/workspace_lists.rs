@@ -1002,6 +1002,10 @@ fn engine_crates(root: &Path) -> Result<Vec<String>, String> {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one walk over the README's three counts, each held against the tree it describes"
+)]
 fn the_readme_counts_what_the_workspace_actually_holds() {
     // The front page states three numbers a reader is invited to trust:
     // how many removability configurations CI runs, which one builds the
@@ -1064,6 +1068,30 @@ fn the_readme_counts_what_the_workspace_actually_holds() {
         "thirty-three",
         "thirty-four",
         "thirty-five",
+        "thirty-six",
+        "thirty-seven",
+        "thirty-eight",
+        "thirty-nine",
+        "forty",
+        "forty-one",
+        "forty-two",
+        "forty-three",
+        "forty-four",
+        "forty-five",
+        "forty-six",
+        "forty-seven",
+        "forty-eight",
+        "forty-nine",
+        "fifty",
+        "fifty-one",
+        "fifty-two",
+        "fifty-three",
+        "fifty-four",
+        "fifty-five",
+        "fifty-six",
+        "fifty-seven",
+        "fifty-eight",
+        "fifty-nine",
     ];
     let word = |n: usize| -> String {
         spelled
@@ -1119,17 +1147,24 @@ fn the_readme_counts_what_the_workspace_actually_holds() {
 }
 
 /// The ordinal the README spells, for the cell that follows the removals.
+///
+/// Spelled from twenty to fifty-nine, where the matrix has lived and is
+/// going; anything else falls back to digits, which the README would not
+/// write, so the phrase check fails loudly rather than passing on a guess.
 fn ordinal(n: usize) -> String {
-    match n {
-        21 => "twenty-first".to_owned(),
-        22 => "twenty-second".to_owned(),
-        23 => "twenty-third".to_owned(),
-        24 => "twenty-fourth".to_owned(),
-        25 => "twenty-fifth".to_owned(),
-        26 => "twenty-sixth".to_owned(),
-        27 => "twenty-seventh".to_owned(),
-        28 => "twenty-eighth".to_owned(),
-        other => format!("{other}th"),
+    const TENS: [&str; 4] = ["twenty", "thirty", "forty", "fifty"];
+    const UNITS: [&str; 10] = [
+        "", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
+    ];
+    const ROUND: [&str; 4] = ["twentieth", "thirtieth", "fortieth", "fiftieth"];
+    if !(20..60).contains(&n) {
+        return format!("{n}th");
+    }
+    let (ten, unit) = (n / 10 - 2, n % 10);
+    if unit == 0 {
+        ROUND[ten].to_owned()
+    } else {
+        format!("{}-{}", TENS[ten], UNITS[unit])
     }
 }
 
