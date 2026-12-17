@@ -44,12 +44,14 @@ impl Wide {
     /// serialises one. An unused constructor is a promise to keep working
     /// that nobody asked for.
     #[must_use]
+    #[inline]
     pub const fn to_bits(self) -> i128 {
         self.0
     }
 
     /// −1, 0 or 1.
     #[must_use]
+    #[inline]
     pub const fn signum(self) -> i32 {
         self.0.signum() as i32
     }
@@ -69,6 +71,7 @@ impl Wide {
     ///
     /// If negative. See [`Wide::checked_sqrt`].
     #[must_use]
+    #[inline]
     pub fn sqrt(self) -> Fixed {
         assert!(self.0 >= 0, "Wide::sqrt of a negative value");
         self.checked_sqrt().unwrap_or(Fixed::ZERO)
@@ -77,9 +80,15 @@ impl Wide {
     /// The square root, or `None` if negative — which a discriminant is,
     /// routinely, and which is a miss rather than a mistake.
     #[must_use]
+    #[inline]
     pub fn checked_sqrt(self) -> Option<Fixed> {
         if self.0 < 0 {
             return None;
+        }
+        // A squared length below 2^64 — anything shorter than 65 536 units —
+        // takes a 64-bit root: the same floor, several times cheaper.
+        if let Ok(small) = u64::try_from(self.0) {
+            return Some(Fixed::from_bits(small.isqrt().cast_signed()));
         }
         #[expect(clippy::cast_sign_loss, reason = "non-negative by the check above")]
         let root = (self.0 as u128).isqrt();
@@ -108,6 +117,7 @@ impl Wide {
 
     /// Back to a [`Fixed`], or `None` if it will not fit.
     #[must_use]
+    #[inline]
     pub const fn checked_narrow(self) -> Option<Fixed> {
         let rounded = round_shift(self.0);
         if rounded > i64::MAX as i128 || rounded < i64::MIN as i128 {
@@ -121,18 +131,75 @@ impl Wide {
             Some(Fixed::from_bits(narrowed))
         }
     }
+
+    /// Back to a [`Fixed`], saturating (and counting) if it will not fit.
+    /// Rounds like [`Wide::checked_narrow`].
+    #[must_use]
+    #[inline]
+    pub fn saturating_narrow(self) -> Fixed {
+        Fixed::from_bits(crate::scalar::narrow(round_shift(self.0)))
+    }
+
+    /// From a [`Fixed`], exactly: the same value at the wider scale.
+    #[must_use]
+    #[inline]
+    pub const fn from_fixed(value: Fixed) -> Self {
+        Self((value.to_bits() as i128) << FRAC_BITS)
+    }
+
+    /// Whether the value is below zero.
+    #[must_use]
+    #[inline]
+    pub const fn is_negative(self) -> bool {
+        self.0 < 0
+    }
+
+    /// The ratio of two products, as a [`Fixed`]: `self / denominator`,
+    /// rounded to nearest. `None` for a zero denominator; a quotient that
+    /// does not fit saturates and is counted.
+    ///
+    /// The way a projection parameter or a time of impact is formed without
+    /// narrowing either product first — `a.dot_wide(b).ratio(b.dot_wide(b))`.
+    #[must_use]
+    pub fn ratio(self, denominator: Self) -> Option<Fixed> {
+        if denominator.0 == 0 {
+            return None;
+        }
+        Some(crate::raw::fixed(crate::raw::ratio_q16(
+            self.0,
+            denominator.0,
+        )))
+    }
+
+    /// Divided by a [`Fixed`], rounded to nearest. `None` for a zero divisor;
+    /// a quotient that does not fit saturates and is counted.
+    #[must_use]
+    pub fn div_fixed(self, divisor: Fixed) -> Option<Fixed> {
+        if divisor.to_bits() == 0 {
+            return None;
+        }
+        Some(crate::raw::fixed(crate::raw::ratio_shifted(
+            self.0,
+            i128::from(divisor.to_bits()),
+            0,
+        )))
+    }
 }
 
 /// Shift a Q95.32 value down to Q47.16, rounding to nearest, ties away from
 /// zero — the same rule the scalar multiply uses, so a value that travels the
 /// wide path and one that does not agree.
+///
+/// The adds saturate: a `Wide` that has itself saturated sits at the very end
+/// of the 128-bit range, where adding the rounding half would otherwise
+/// overflow — a panic in a debug build and a wrap in a release one, on the
+/// path that exists to report an overflow cleanly.
+#[inline]
 const fn round_shift(value: i128) -> i128 {
+    // Half for the rounding, less one raw unit for a negative value so that
+    // its ties go away from zero too; see the scalar multiply's rounding.
     let half = 1i128 << (FRAC_BITS - 1);
-    if value >= 0 {
-        (value + half) >> FRAC_BITS
-    } else {
-        -((-value + half) >> FRAC_BITS)
-    }
+    value.saturating_add(half + (value >> 127)) >> FRAC_BITS
 }
 
 impl Fixed {
@@ -142,6 +209,7 @@ impl Fixed {
     /// summed with other products, or only compared — which covers most of
     /// what collision detection does with a multiply.
     #[must_use]
+    #[inline]
     pub const fn wide_mul(self, other: Self) -> Wide {
         Wide(self.to_bits() as i128 * other.to_bits() as i128)
     }
@@ -149,14 +217,14 @@ impl Fixed {
 
 /// Saturate, and count it — the same contract the narrow arithmetic has.
 ///
-/// **These counted nothing until a review pointed it out.** A `Wide` sum that
-/// overflowed clamped in silence, which matters more here than anywhere else:
-/// this type exists so geometry can stop worrying about overflow, and a
-/// caller asserting the saturation count is zero across a step would have
-/// been told nothing about the path it was told to use.
+/// A `Wide` sum that overflowed and clamped in silence would matter more here
+/// than anywhere else: this type exists so geometry can stop worrying about
+/// overflow, and a caller asserting the saturation count is zero across a
+/// step would be told nothing about the path it was told to use.
 ///
 /// Reachable rather than theoretical: three squared full-range products
 /// summed is 3·2¹²⁶, which an `i128` does not hold.
+#[inline]
 fn counted(value: i128, saturated: bool) -> Wide {
     if saturated {
         crate::saturation::record();
@@ -166,6 +234,7 @@ fn counted(value: i128, saturated: bool) -> Wide {
 
 impl core::ops::Add for Wide {
     type Output = Self;
+    #[inline]
     fn add(self, other: Self) -> Self {
         match self.0.checked_add(other.0) {
             Some(value) => counted(value, false),
@@ -176,6 +245,7 @@ impl core::ops::Add for Wide {
 
 impl core::ops::Sub for Wide {
     type Output = Self;
+    #[inline]
     fn sub(self, other: Self) -> Self {
         match self.0.checked_sub(other.0) {
             Some(value) => counted(value, false),
@@ -186,6 +256,7 @@ impl core::ops::Sub for Wide {
 
 impl core::ops::Neg for Wide {
     type Output = Self;
+    #[inline]
     fn neg(self) -> Self {
         match self.0.checked_neg() {
             Some(value) => counted(value, false),
@@ -251,7 +322,6 @@ mod tests {
 
     /// The counter must see a wide saturation, or a caller's assertion about
     /// a step's saturation count is blind to the path this type provides.
-    /// It counted nothing at all until a review asked.
     #[test]
     fn a_wide_overflow_is_counted_like_a_narrow_one() {
         let huge = Fixed::MAX.wide_mul(Fixed::MAX);

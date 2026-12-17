@@ -106,7 +106,7 @@ impl World {
                 Exclude::bodies(&excluded),
             ) else {
                 // Nothing in the way: spend what is left and finish.
-                position = position + remaining;
+                position += remaining;
                 end = SlideEnd::Displaced;
                 break;
             };

@@ -168,7 +168,7 @@ impl World {
             iterations += 1;
             // The direction runs from this body toward what it is too close
             // to, so getting away from it means going the other way.
-            position = position - direction * deficit;
+            position -= direction * deficit;
         };
 
         self.set_transform(handle, Transform::at(position));

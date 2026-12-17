@@ -252,7 +252,7 @@ impl Solve<'_> {
         let mut child = self.slots[index as usize].first_child;
         while child != crate::NIL {
             let outer = self.outer_wanted(child, style.direction);
-            main_sum = main_sum + outer.0;
+            main_sum += outer.0;
             cross_max = cross_max.max(outer.1);
             count += 1;
             child = self.slots[child as usize].next_sibling;
@@ -263,7 +263,7 @@ impl Solve<'_> {
             // memory; the saturation is the type conversion's honesty,
             // not a reachable path.
             let gaps = i32::try_from(count - 1).unwrap_or(i32::MAX);
-            main_sum = main_sum + style.gap * Fixed::from_int(gaps);
+            main_sum += style.gap * Fixed::from_int(gaps);
         }
         (main_sum, cross_max)
     }
