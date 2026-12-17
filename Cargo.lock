@@ -1810,6 +1810,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-rigid"
+version = "0.1.1"
+dependencies = [
+ "renew-fixed",
+ "renew-physics3d",
+]
+
+[[package]]
 name = "renew-rng"
 version = "0.1.1"
 dependencies = [

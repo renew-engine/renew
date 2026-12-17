@@ -7,9 +7,13 @@ no impulses.
 
 **Axis-aligned only, deliberately.** `Transform` here carries a translation and nothing else. That
 is not an oversight and not a stub: a rotation in fixed point needs an orientation type that
-composes without drifting, and that type does not exist yet. A `Transform` with a rotation field
-nothing respected would be worse than one that does not offer it, because callers would set it and
-be quietly ignored.
+composes without drifting, and this crate was written before the engine had one. A `Transform`
+with a rotation field nothing respected would be worse than one that does not offer it, because
+callers would set it and be quietly ignored.
+
+**For rotated shapes and dynamics, use `renew-rigid`.** It builds oriented bodies with mass,
+contacts and joints on `renew-fixed`'s quaternion, and reuses this crate's `Aabb` and `Filter`.
+This crate stays the axis-aligned layer: enough for voxel worlds and kinematic movers.
 
 ## What it does
 

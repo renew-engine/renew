@@ -445,6 +445,36 @@ impl World {
         Some(highest.map_or(0, |index| u32::try_from(index).unwrap_or(u32::MAX) + 1))
     }
 
+    /// Every live collider with its shape, world transform, filter and body
+    /// kind, in the same order as [`World::colliders`].
+    pub(crate) fn placed(
+        &self,
+    ) -> impl Iterator<Item = (Collider, Shape, Transform, Filter, BodyKind)> + '_ {
+        self.bodies
+            .iter()
+            .filter_map(Option::as_ref)
+            .filter(|body| body.live)
+            .flat_map(|body| {
+                body.shapes
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(position, cell)| {
+                        let slot = cell.occupied.as_ref()?;
+                        let collider = Collider {
+                            handle: body.entity,
+                            index: ShapeIndex(u32::try_from(position).unwrap_or(u32::MAX)),
+                        };
+                        Some((
+                            collider,
+                            slot.shape,
+                            slot.local.compose(body.transform),
+                            slot.filter,
+                            body.kind,
+                        ))
+                    })
+            })
+    }
+
     /// Every live collider, **in ascending (handle, shape index) order**.
     ///
     /// The order is part of the contract rather than an accident of the
