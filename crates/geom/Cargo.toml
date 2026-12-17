@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "procedural", "mesh", "geometry", "terrain"]
 categories = ["game-development", "graphics", "mathematics"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-geom"
 homepage.workspace = true
 
 [package.metadata.renew]

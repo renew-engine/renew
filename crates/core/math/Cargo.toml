@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["math", "linear-algebra", "vector", "matrix", "gamedev"]
 categories = ["mathematics", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-math"
 homepage.workspace = true
 
 [package.metadata.renew]

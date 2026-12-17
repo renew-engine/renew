@@ -1,8 +1,12 @@
 # renew-jobs
 
-The engine's parallelism seam: a fixed-size pool of named worker threads
-with a blocking, chunk-granular `parallel_for` — every parallel workload
-in the engine routes through it.
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+[API reference](https://docs.rs/renew-jobs) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
+The engine's parallelism layer: a fixed-size pool of named worker threads
+with a blocking, chunk-granular `parallel_for`. Every parallel workload
+in the engine goes through it.
 
 - `JobPool` — a passed context object (never a global), built from
   `PoolConfig` with an explicit worker count; the pool never inspects

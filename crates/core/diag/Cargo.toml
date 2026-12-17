@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["logging", "diagnostics", "gamedev", "engine", "no-std"]
 categories = ["development-tools::debugging", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-diag"
 homepage.workspace = true
 
 [package.metadata.renew]

@@ -1,5 +1,9 @@
 # renew-input
 
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+[API reference](https://docs.rs/renew-input) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
 Keyboard, mouse and gamepad input mapped to named actions, so a game
 asks "is the player jumping" and "which way are they steering" and this
 crate answers from whatever device is bound.

@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["rng", "pcg32", "deterministic", "random", "gamedev"]
 categories = ["algorithms", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-rng"
 homepage.workspace = true
 
 [package.metadata.renew]

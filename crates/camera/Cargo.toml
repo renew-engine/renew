@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "camera", "projection", "graphics", "engine"]
 categories = ["game-development", "rendering"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-camera"
 homepage.workspace = true
 
 [package.metadata.renew]

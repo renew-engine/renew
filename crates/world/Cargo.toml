@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "ecs", "entity-component", "deterministic", "engine"]
 categories = ["game-development", "data-structures", "simulation"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-world"
 homepage.workspace = true
 
 [package.metadata.renew]

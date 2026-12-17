@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["input-trace", "replay", "deterministic", "codec", "gamedev"]
 categories = ["encoding", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-trace"
 homepage.workspace = true
 
 [package.metadata.renew]

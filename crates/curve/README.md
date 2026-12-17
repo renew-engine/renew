@@ -1,5 +1,9 @@
 # renew-curve
 
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+API reference: `cargo doc -p renew-curve --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
 Motion over time: the functions and small state machines that make a
 value move the way a designer wants. Easing, keyframed curves,
 gradients, springs, tweens, timers and noise, all in `f32` on the

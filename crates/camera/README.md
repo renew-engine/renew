@@ -1,5 +1,9 @@
 # renew-camera
 
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+[API reference](https://docs.rs/renew-camera) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
 The presentation-side camera: where the eye stands, what it looks at,
 the matrix that follows from it, and the rigs that move the eye from
 one frame to the next. It is pure functions and small state structs

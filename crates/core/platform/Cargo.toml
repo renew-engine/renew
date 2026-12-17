@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["platform", "windowing", "gamedev", "engine", "os"]
 categories = ["os", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-platform"
 homepage.workspace = true
 
 [package.metadata.renew]

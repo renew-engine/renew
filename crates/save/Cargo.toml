@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "save-game", "serialization", "lz4", "checksum"]
 categories = ["game-development", "encoding", "compression"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-save"
 homepage.workspace = true
 
 [package.metadata.renew]

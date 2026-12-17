@@ -1,5 +1,9 @@
 # renew-canvas
 
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+API reference: `cargo doc -p renew-canvas --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
 The engine's 2D vector drawing layer: what interfaces, HUDs, tool and
 debug overlays and world-anchored labels are drawn with. Shapes, paint,
 images, text and clipping are recorded in painter's order and reach the

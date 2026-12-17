@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["jobs", "thread-pool", "parallel", "gamedev", "engine"]
 categories = ["concurrency", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-jobs"
 homepage.workspace = true
 
 [package.metadata.renew]

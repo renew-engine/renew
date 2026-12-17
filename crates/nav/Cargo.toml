@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "pathfinding", "navmesh", "crowd", "deterministic"]
 categories = ["game-development", "algorithms", "simulation"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-nav"
 homepage.workspace = true
 
 [package.metadata.renew]

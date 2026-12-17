@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["physics", "collision", "2d", "deterministic", "gamedev"]
 categories = ["game-development", "simulation"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-physics2d"
 homepage.workspace = true
 
 [package.metadata.renew]

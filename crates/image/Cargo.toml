@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["image", "decoder", "texture", "webp", "gamedev"]
 categories = ["multimedia::images", "encoding", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-image"
 homepage.workspace = true
 
 [package.metadata.renew]

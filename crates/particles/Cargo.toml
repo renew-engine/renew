@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "particles", "vfx", "deterministic", "engine"]
 categories = ["game-development", "rendering"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-particles"
 homepage.workspace = true
 
 [package.metadata.renew]

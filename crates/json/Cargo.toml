@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["json", "parser", "no-dependencies", "gltf", "gamedev"]
 categories = ["encoding", "parser-implementations", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-json"
 homepage.workspace = true
 
 [package.metadata.renew]

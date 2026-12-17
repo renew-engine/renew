@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["font", "truetype", "opentype", "sdf", "text-layout"]
 categories = ["text-processing", "rendering", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-font"
 homepage.workspace = true
 
 [package.metadata.renew]

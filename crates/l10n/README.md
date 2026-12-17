@@ -1,5 +1,9 @@
 # renew-l10n
 
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+API reference: `cargo doc -p renew-l10n --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
 Localised text: string tables, fallback chains, plurals and argument
 formatting. It looks up and formats the text a player reads, in their
 language.

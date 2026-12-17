@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "netcode", "lockstep", "deterministic", "engine"]
 categories = ["game-development", "network-programming"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-net"
 homepage.workspace = true
 
 [package.metadata.renew]

@@ -1,8 +1,8 @@
 # renew-sample-glide
 
-A small complete game, headless-first: the glide world driven by
-scripted traces or a recorded replay — and, behind the `window`
-feature, playable in a window with the score in the title. Behind
+A small complete game for the renew game engine, headless first: the
+glide world driven by scripted traces or a recorded replay, and, behind
+the `window` feature, playable in a window with the score in the title. Behind
 `audio`, it makes sounds while you play.
 
 ## What it looks like
@@ -13,10 +13,10 @@ feature, playable in a window with the score in the title. Behind
 
 ![The moment after a crash: the grey corpse on the floor at the left of the frame with a spray of cream-white sparks flying up out of it, each one turning, brightening the blue sky they cross without hiding any of it; a few paler sparks of the trail linger to its left; two green pipes stand well away to the right](crash-114.png)
 
-The bird tilts with its velocity — nose-down as it falls, up on a flap
-— and its orange beak shows which way, because a square turned by an
+The bird tilts with its velocity (nose-down as it falls, up on a flap),
+and its orange beak shows which way, because a square turned by an
 angle and by its negative looks the same. The corpse keeps the tilt
-death left it with, and is drawn in grey — the same sprite desaturated
+death left it with, and is drawn in grey: the same sprite desaturated
 to its own luminance, so it keeps its shape and its brightness and loses
 only its colour.
 
@@ -31,11 +31,11 @@ from the goldens whenever they are refreshed. `dive-361.png` is the same
 trace as `soar-600.png`, at an earlier tick; `sink-240.png` and
 `crash-114.png` come from a second trace, one that never flaps. In `dive-361.png` the bird
 is falling as fast as the rules allow, and while it dives a short
-vertical ghost trails it along its fall — the sprite drawn as the
+vertical ghost trails it along its fall: the sprite drawn as the
 average of itself over the last eight ticks of its motion, which is what
 a camera records of anything moving during an exposure. In
 `sink-240.png` the bird has hit the floor, and the corpse lies nose-down
-at a full eighth turn — the tilt its terminal fall left it with — with
+at a full eighth turn (the tilt its terminal fall left it with), with
 no ghost at all, because a corpse is not going anywhere.
 
 **The trail is visible in both of the living frames, and it is paler
@@ -44,13 +44,13 @@ it, and the sky is blue-most: adding the trail's warm light to a sky
 that already has most of its brightness in the blue channel lands on a
 cool near-white rather than on an ember. The crash's sparks are brighter
 at the same point of their life and saturate to cream instead. Both are
-the same mechanism and the same pipeline — the difference is only how
+the same mechanism and the same pipeline; they differ only in how
 much light each carries. In `soar-600.png` the trail scatters behind
 the climbing bird; in `dive-361.png` it sits *above* it, because the
 bird is falling as fast as the rules allow and has dropped past the
 sparks it shed a few ticks earlier. **`sink-240.png` has none**: the
 trail stops on the tick the bird dies, and by that checkpoint every
-spark of it has long expired — which is why that one picture is
+spark of it has long expired, which is why that one picture is
 byte-identical to the one committed before the trail existed.
 
 `crash-114.png` is that same fall six ticks after it ended, drawn from
@@ -58,7 +58,7 @@ the `sink` trace at tick 114. Two dozen sparks are thrown up out of the
 corpse and fall back under a gravity of their own, each turning at its
 own rate. **They are light, not paint:** every spark carries a
 premultiplied colour with an alpha of zero, which the sprite renderer
-adds to what is already there rather than compositing over it — so a
+adds to what is already there rather than compositing over it, so a
 spark brightens whatever it crosses and hides none of it, out of the
 same single pipeline every other sprite in the frame goes through. In
 this particular frame what they cross is only sky: the corpse lies at
@@ -69,14 +69,14 @@ picture is a function of the run, not of when it was rendered.
 
 **A spark trail follows the living bird**, shed backwards off its
 trailing edge for as long as it is flying and stopping on the tick it
-dies. It is the same kind of light as the crash — added to the sky,
-hiding nothing — out of the same one pipeline, but it is its own effect
+dies. It is the same kind of light as the crash (added to the sky,
+hiding nothing), out of the same one pipeline, but it is its own effect
 rather than the crash's aimed sideways: an explosion throws hard and
 wide and falls fast, a trail is dropped gently and lags behind, and one
 set of numbers cannot be both. It is also its own pool. Sharing the
 crash's would have let a trail that happened to be full on the tick the
 bird died silently shorten the burst, because a pool that is out of room
-drops what it cannot fit without saying so — and the crash is the one
+drops what it cannot fit without saying so, and the crash is the one
 moment in this game that has to look right.
 
 ## Running it
@@ -95,8 +95,8 @@ test suite holds that.
 
 The library also exposes `world_at(trace, tick)` and its sibling
 `drawn_at(trace, tick)`, which returns the presentation effects beside
-the world — the same replay loop the runs use, promoted so image
-oracles need not copy it — and a pure `scene` module that turns a
+the world (the same replay loop the runs use, promoted so image
+oracles need not copy it), and a pure `scene` module that turns a
 world into draw-order rectangles with no GPU crate in the normal
 graph. The frame-capture test consumes both: committed traces
 replayed to a checkpoint, drawn through the
@@ -113,15 +113,14 @@ renew --features window run glide -- --window
 cargo run -p renew-sample-glide --features window --bin glide -- --window
 ```
 
-The feature is not on by default, and that is the point rather than an
-oversight: the build matrix proves the game builds and runs with no
+The feature is off by default on purpose: the build matrix proves the game builds and runs with no
 graphics crate in its graph at all, which stops being true the moment
 the window is always compiled in.
 
 Space or the primary mouse button flaps, the score lives in the
 title, and the digest line prints at close marked `source=window` so
 nothing ever compares a wall-clock run against a scripted one. Flap
-edges ride a saturating counter consumed one per fixed step — a press
+edges ride a saturating counter consumed one per fixed step: a press
 on a frame that plans no steps survives to the next, and two presses
 with two due steps deliver two flaps.
 
@@ -130,8 +129,8 @@ tone per pipe cleared, a buzz on death. The feature requires `window`
 structurally, because sound is wired into the windowed driver and a
 headless run is the one whose bytes are compared. What is played is
 derived per simulation tick rather than per frame, so a frame that
-catches up several ticks keeps their order — clear a pipe and die in
-the same frame, and that is the order you hear — and a press buffered
+catches up several ticks keeps their order (clear a pipe and die in
+the same frame, and that is the order you hear), and a press buffered
 before a crash stays silent, because the world could not consume it.
 
 The three sounds live in `sounds/` and the generator that wrote them
@@ -140,8 +139,8 @@ in one commit, and `sounds/README.md` carries the record. A machine
 with no sound card plays the game in silence and says so once at
 close, which is not a failed run.
 
-`--replay-trace` owns the whole run — the header carries the seed and
-the length — so the flags it would contradict are refused by name
+`--replay-trace` owns the whole run (the header carries the seed and
+the length), so the flags it would contradict are refused by name
 rather than silently ignored.
 
 ## When something goes wrong
@@ -170,34 +169,34 @@ line, both ways round. Validation is a separate switch:
 RENEW_LOG=run.log RENEW_VALIDATION=1 glide --window
 ```
 
-They are separate deliberately. The validation layer reports faults
-inside the driver that nothing else here can see — and it changes
+They are separate on purpose. The validation layer reports faults
+inside the driver that nothing else here can see, and it changes
 timing, so a fault that depends on timing can behave differently, or
 vanish, when it is on. The first capture worth having is of the run that
-actually failed, unperturbed; validation is the second look, taken
+failed, unperturbed; validation is the second look, taken
 knowingly. A log that did not say which kind of run it recorded would be
 impossible to compare against another.
 
 The file is appended to, never truncated, so several runs at one path
 accumulate. It is created as soon as logging starts, so an **empty file
-means logging was on and nothing was reported** — which is a different
+means logging was on and nothing was reported**, which is a different
 thing from no file, meaning it was never on. A path that cannot be
 written is said once on the error stream and the run continues; a broken
 log must not become a broken run.
 
 **What it cannot catch:** a driver that takes the process down leaves
 nothing to write with. A log that ends mid-run, with a nonzero exit and
-no failure line, is itself the finding — it says the fault was below the
+no failure line, is itself the finding: it says the fault was below the
 engine rather than in it.
 
 ## The pause menu, and why the digest moved
 
-Escape pauses. The menu is a real retained widget tree — the same
-arena, solver, and hit-tester every document uses — and it IS a
+Escape pauses. The menu is a real retained widget tree (the same
+arena, solver, and hit-tester every document uses), and it is a
 document now: `menu.ui` beside this crate is the authored form,
 `menu.uib` the compiled blob the game embeds, held byte-identical by
 the compiler's fidelity gate. The document owns the boxes and the
-hover and pressed dress the buttons wear — resolved into state
+hover and pressed dress the buttons wear, resolved into state
 tables at compile time, worn at runtime as one lookup and one swap,
 with a colour-only flip provoking no layout walk (a counter assert,
 not a promise). What the buttons say stays in code, beside what
@@ -208,9 +207,9 @@ counting: events index by session tick, so every trace recorded
 before the menu existed replays unchanged, and a trace that pauses
 carries events at ticks the world never stepped.
 
-The reported digest is the session's, not just the world's: the
-world's own fold first, then whether the menu is open — a bit that
-decides if the world steps at all — then every decision the tree
+The reported digest covers the session as well as the world: the
+world's own fold first, then whether the menu is open (a bit that
+decides if the world steps at all), then every decision the tree
 made, in order. A menu that can restart the run is gameplay, and a
 digest that ignored it would call two different sessions the same.
 That is why the reported hash changed when the menu landed: not a
@@ -228,7 +227,7 @@ flaps.
 
 ## Shape
 
-Two crates. `world/` is the simulation — a pure fixed-step function of
+Two crates. `world/` is the simulation: a pure fixed-step function of
 seed and per-tick input, forbidden by the workspace structure rules
 from reaching a clock, a file or a window at any dependency depth.
 This crate is the driver: it maps input to the world's one action
@@ -243,7 +242,7 @@ picture interpolates: two particle pools seeded from the tick and
 advanced once per executed step, one watching the world for the moment
 liveness falls and one shedding for as long as it has not. They read the
 world and never write it, so the digest is the same whether or not
-anything is drawing — which the driver's tests assert either side of a
+anything is drawing, which the driver's tests assert either side of a
 burst rather than leave to inspection. Seeding from the tick is what
 makes the sparks a function of the replay, so the same trace draws the
 same sparks on any machine; the two pools draw from separate streams, so
@@ -254,15 +253,15 @@ rendering crate in sight.
 
 Because the trail is accumulated over a whole flight rather than implied
 by the world's final state, an image oracle cannot rebuild it from a
-finished world — so `drawn_at(trace, tick)` returns the pools the run
-actually accumulated beside the world, out of the same replay loop the
+finished world, so `drawn_at(trace, tick)` returns the pools the run
+accumulated beside the world, out of the same replay loop the
 runs use. That is the same reason `world_at` was promoted rather than
 copied: one loop, however many consumers.
 
 The picture is drawn on a 320x240 canvas, and the window presents that
 canvas stretched to whatever size the window is. A turn is isotropic on
-the canvas — the rendering crate maps corners to the screen after the
-turn, not before — so the tilted bird stays square there whatever the
+the canvas (the rendering crate maps corners to the screen after the
+turn), so the tilted bird stays square there whatever the
 canvas shape; on screen it stays square only while the window keeps the
 canvas's four-to-three. The canvas, not the surface, is where that
 guarantee lives.

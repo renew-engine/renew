@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["ecs", "gamedev", "entity-component", "deterministic", "engine"]
 categories = ["game-development", "data-structures"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-ecs"
 homepage.workspace = true
 
 [package.metadata.renew]

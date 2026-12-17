@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["png", "encoding", "decoding", "image", "gamedev"]
 categories = ["multimedia::images", "encoding", "parser-implementations"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-png"
 homepage.workspace = true
 
 [package.metadata.renew]

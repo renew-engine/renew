@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["allocator", "arena", "memory", "gamedev", "no-std"]
 categories = ["memory-management", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-memory"
 homepage.workspace = true
 
 [package.metadata.renew]

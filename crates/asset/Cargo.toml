@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "assets", "deterministic", "engine", "content-addressed"]
 categories = ["game-development", "encoding"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-asset"
 homepage.workspace = true
 
 [package.metadata.renew]

@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["localization", "i18n", "plurals", "icu", "gamedev"]
 categories = ["localization", "internationalization", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-l10n"
 homepage.workspace = true
 
 [package.metadata.renew]

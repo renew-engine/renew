@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["vulkan", "rendering", "gpu", "graphics", "gamedev"]
 categories = ["rendering::graphics-api", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-rhi"
 homepage.workspace = true
 
 [package.metadata.renew]
