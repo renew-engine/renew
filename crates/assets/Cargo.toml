@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "assets", "hot-reload", "vfs", "engine"]
 categories = ["game-development", "filesystem"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-assets"
 homepage.workspace = true
 
 [package.metadata.renew]

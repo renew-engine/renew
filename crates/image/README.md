@@ -1,5 +1,9 @@
 # renew-image
 
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+API reference: `cargo doc -p renew-image --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
 Images in memory: decoding, encoding, conversion, resizing and mip chains,
 the image half of a texture pipeline. Bytes in, pixels or bytes out; nothing
 here touches the filesystem, reads a clock or keeps state between calls.

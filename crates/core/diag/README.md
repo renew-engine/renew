@@ -1,5 +1,9 @@
 # renew-diag
 
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+[API reference](https://docs.rs/renew-diag) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
 Diagnostics core: log records, severity levels, and the sink interface the
 rest of the engine reports through. Code emits records via the level
 macros; one `Sink`, installed at startup, receives them. Concrete sinks

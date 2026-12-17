@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "post-processing", "bloom", "tonemapping", "vulkan"]
 categories = ["game-development", "rendering", "graphics"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-post"
 homepage.workspace = true
 
 [package.metadata.renew]

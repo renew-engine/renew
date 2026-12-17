@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "interpolation", "snapshot", "deterministic", "engine"]
 categories = ["game-development", "simulation"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-snapshot"
 homepage.workspace = true
 
 [package.metadata.renew]

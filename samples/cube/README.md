@@ -1,8 +1,8 @@
 # renew-sample-cube
 
-The three-dimensional sample: a voxel world with a walking, jumping,
-block-breaking player in a closed arena, run headless from a named
-script and answered with one digest line. `--show` draws the world
+The three-dimensional sample of the renew game engine: a voxel world
+with a walking, jumping, block-breaking player in a closed arena, run
+headless from a named script and answered with one digest line. `--show` draws the world
 it left behind as two slices of text.
 
 ## Running it
@@ -19,8 +19,8 @@ From a fresh clone the invocations above are spelled
 `cargo run --bin renew -- run cube -- <arguments>`, or
 `cargo run -p renew-sample-cube --bin cube -- <arguments>` to skip
 the wrapper. `--help` lists every flag the parser accepts, and a test
-holds it to that: a flag a reader cannot discover is a flag that does
-not exist as far as anyone but its author is concerned.
+checks that it does, because a flag a reader cannot discover is of no
+use to anyone but its author.
 
 Every run prints one line last:
 
@@ -29,8 +29,8 @@ $ cube --script build --ticks 900
 cube script=build source=script ticks=900 digest=0xce632722e5698fa1 solids=5020 broken=2 placed=10 grounded=false
 ```
 
-Two runs of the same script and tick count print identical lines —
-in one process and in separate ones. That is what the binary is for.
+Two runs of the same script and tick count print identical lines, in
+one process and in separate ones. The binary exists to show this.
 The world is a pure function and its own tests assert its digest,
 which proves it reproduces on **one** machine; the obligation is
 across machines, and comparing this line is how that gets checked.
@@ -42,8 +42,8 @@ the next tick on.
 `schema_version` from its first release so a consumer can tell a shape it
 understands from one it does not. Version 2 added `source`: a scripted run
 is a pure function of its inputs and a played one is driven by a person
-against a wall clock, so their digests are not comparable — and machines
-are what compare digests.
+against a wall clock, so their digests are not comparable, and
+comparing digests is a job for machines.
 
 ```console
 $ cube --script build --ticks 900 --json
@@ -79,16 +79,16 @@ picture drawn the other way is still a correct slice and an
 unreadable one. The pictures come before the summary line: a reader
 scanning a terminal wants the summary nearest the prompt.
 
-Two limits worth stating. `--show` draws nothing under `--json` — the
+Two limits. `--show` draws nothing under `--json`, because the
 machine-readable output is one document and a picture is not part of
-it — and the flag is accepted rather than refused there. And the
+it; the flag is accepted rather than refused there. And the
 drawing is text: there is no renderer in this sample's dependency
 graph at all.
 
 ## The arena
 
-Forty-one cells across, twelve high and forty-one deep — x and z from
-−20 to 20, y from 0 to 11 — and it is a **closed box, solid on every
+Forty-one cells across, twelve high and forty-one deep (x and z from
+−20 to 20, y from 0 to 11), and it is a **closed box, solid on every
 face**.
 
 That is not decoration. Outside the grid is neither solid nor air:
@@ -101,16 +101,16 @@ leave by. Weaker enclosures were tried first and are recorded in
 
 Drawing the world is what exposed the problem. The first picture of it
 showed the player twenty-five blocks below a floor at y = 0 after a
-four-hundred-tick run — the building script had dug through the floor
+four-hundred-tick run: the building script had dug through the floor
 and spent most of its run outside the world, and its digest described
 a fall. Every test passed, because they all asked whether the run
 reproduced rather than whether it made sense. `tests/view.rs` now runs
 every script at six lengths and asserts the player is still inside the
 grid, which is the assertion that was missing.
 
-Closing the box also made the floor unbreakable, which quietly turned
+Closing the box also made the floor unbreakable, which turned
 the digging script into a script that reaches for the shell and is
-refused. So the arena has a mound — x 2 to 6, y 1 to 2, z −2 to 2 —
+refused. So the arena has a mound (x 2 to 6, y 1 to 2, z −2 to 2)
 sitting in front of the start along the direction the player looks,
 and a test keeps it there.
 
@@ -121,7 +121,7 @@ Over nine hundred ticks it breaks two blocks and places ten, all
 within the first four hundred and fifty; after that it has walked into
 a corner where the only thing in reach is shell. It also ends most
 runs with `grounded=false`, which is a jump in progress rather than a
-fall — a jump clears about five blocks, and the script presses jump
+fall: a jump clears about five blocks, and the script presses jump
 every seventeenth tick.
 
 ## Meshing the world
@@ -135,7 +135,7 @@ the platformer's `scene` module occupies, for the same reason.
 is not solid".** Those sound identical and differ by more than half the
 mesh.
 
-`Grid::is_solid` answers `false` for cells outside the grid, deliberately:
+`Grid::is_solid` answers `false` for cells outside the grid, on purpose:
 a player who walks out of the world should fall, so the void is not
 something to stand on. But a mesher written against that answer emits a
 face wherever the neighbour is not solid -- including every cell of the
@@ -192,7 +192,7 @@ above, and the byte before. Those are what a rendered picture is made of.
 A 256x256 flat image comes out at about **two kilobytes** against 256 KiB
 raw. Data with no such structure comes out slightly *larger* than raw,
 because fixed Huffman spends nine bits on half the byte values -- an
-honest trade for an encoder meant for renders rather than photographs.
+reasonable trade for an encoder meant for renders rather than photographs.
 
 That matters because these pictures are committed: an uncompressed render
 would add a quarter of a megabyte to the repository's history every time
@@ -211,7 +211,7 @@ so every match of eleven bytes or more encoded as the wrong symbol. The
 file was still small, still structurally a PNG, still had a valid header,
 and every test in the crate passed. Only a decoder refused it.
 
-## The picture is compared, not just produced
+## The picture is compared with a committed reference
 
 Everything above asks structural questions about a render: is it a PNG,
 is it the right size, did more than one colour appear. Those catch a
@@ -239,7 +239,7 @@ repository.
 committed image is missing the test writes `*.candidate.rgba` and a
 viewable `.ppm` beside it, records what drew them in a provenance
 sidecar, and fails. Someone looks at the picture and renames it. The
-refresh ritual is the same path run deliberately: delete the committed
+refresh ritual is the same path run on purpose: delete the committed
 image, re-render on the pinned lane, inspect, commit.
 
 ## Playing it
@@ -247,7 +247,7 @@ image, re-render on the pinned lane, inspect, commit.
 ![From the player's eyes, mid-build: the crosshair centred on a lit floor tile about to be dug, a placed reddish-brown block in the foreground, the flagstone floor running to the arena wall](playing.png)
 
 The picture is a still from the build script, at the tick where the
-player's aim rests on the block the next tick digs — which is why that
+player's aim rests on the block the next tick digs, which is why that
 tile is lit:
 
 ```
@@ -256,7 +256,7 @@ renew --features render run cube -- --script build --ticks 230 --view player --r
 
 A crosshair marks where you are pointing, and the block you are aiming at
 is lit. Both are needed and neither replaces the other: the highlight says
-*which block*, and says nothing at all when nothing is in reach — which is
+*which block*, and says nothing at all when nothing is in reach, which is
 most of the time in an open room, and exactly when you are trying to line
 a shot up. The crosshair is where the aim ray goes whether or not it hits
 anything.
@@ -280,13 +280,13 @@ cargo run -p renew-sample-cube --features window --bin cube -- --window
 whole steps on its own axes, clamped to -1, 0 or +1, so the driver
 rotates the key you pressed into a world direction and rounds it to the
 nearest step the world can express. Press forward while facing north-east
-and you walk north-east. It is steppy, and honest: a smoother walk needs a
+and you walk north-east. It is steppy: a smoother walk needs a
 fixed-point vector in the world's own vocabulary, which is a change to the
 simulation rather than to the driver.
 
 **Every one of the eight directions is the same speed.** Scaling each
 axis by the walk speed independently would make a diagonal `sqrt(2)` times
-faster — about forty per cent — so both axes are scaled by `1/sqrt(2)`
+faster (about forty per cent), so both axes are scaled by `1/sqrt(2)`
 when both are moving. The world does this rather than the driver, because
 it is the world that decides what a step covers.
 
@@ -296,7 +296,7 @@ and the result reaches the world as a direction. A float here would make
 the world's digest depend on the platform's maths library, and the world's
 whole claim is that it depends on nothing but its inputs. A turn and its
 opposite return the view *exactly* where it began, which a test asserts
-and a float would quietly lose.
+and a float would lose without notice.
 
 **The digest line says `source=window`.** A played run is driven by a
 person against a wall clock; a scripted one is a pure function of its
@@ -312,15 +312,15 @@ when the aim crosses from one block to another, not every time you turn.
 **A named script can drive it instead of you.** `--window --script
 build` watches the world build itself, with the camera on the player's
 head; `--script` alone with no window runs the same script headless and
-prints its digest. `stand` is genuinely idle, so it is both the default
-and the way to say "no script, I am playing" — which is why watching does
-not need a flag of its own.
+prints its digest. `stand` is idle, so it is both the default and the
+way to say "no script, I am playing", and watching needs no flag of its
+own.
 
 **Look with the mouse, or with the arrows.** The cursor is held inside
 the window so a turn does not stop when the pointer reaches the edge of
-the screen. Where a platform will not hold it — cursor confinement is one
-of the places the three desktops genuinely differ — the mouse simply does
-not turn the view, the arrows still do, and nothing is lost.
+the screen. Where a platform will not hold it (cursor confinement is one
+of the places the three desktops differ), the mouse does not turn the
+view, the arrows still do, and nothing is lost.
 
 **Escape stops the game, and the window takes the cursor with it.** Tab
 away and the cursor is freed too, by the same event that drops whatever
@@ -330,7 +330,7 @@ keys were held.
 they are scaled into hundredths of a degree, accumulated in an integer,
 and only whole degrees are handed to the angle. The remainder stays for
 the next movement, so a slow drag turns the view rather than rounding
-away to nothing — and a played run's digest stays a function of its
+away to nothing, and a played run's digest stays a function of its
 inputs rather than of the platform's floating-point behaviour.
 
 **Pitch stops short of vertical.** At exactly straight up the look
@@ -355,19 +355,19 @@ renew --features render run cube -- --script build --ticks 30 --view player --re
 Breaking a block throws a one-shot burst of dust, coloured from the
 stone palette and blended as media rather than light: overlapping quads
 converge to the stone's own colour instead of summing toward a white
-orb. The dust falls gently, deliberately: a plume has to climb out of a
+orb. The dust falls gently, on purpose: a plume has to climb out of a
 one-unit hole before its lifetime ends, and an early, earth-weighted
-tuning never cleared the rim — every burst died inside the hole its
-block left, where nobody ever sees it.
+tuning never cleared the rim: every burst died inside the hole its
+block left, where nobody sees it.
 
 The world never learns any of this happened. The driver watches the
 aimed cell before each step and the broken-block count after it; when
 the count rises, the pool bursts at the watched cell. The pool reads
 the world and never writes it, so the digest of a watched run is
-bit-identical to an unwatched one — a test holds the two side by side.
+bit-identical to an unwatched one, and a test compares the two.
 The still's dust comes from the very run its report counts: one world,
 watched from outside. The window runs the same watch on its own play,
-so a windowed dig bursts the same way — a test breaks a block through
+so a windowed dig bursts the same way: a test breaks a block through
 the keys and finds the dust alive.
 
 ## Seeing it from inside
@@ -389,7 +389,7 @@ a subtly different image of the same room.
 
 **`--view player` is not the default, and the reason is the picture it
 draws.** The player spawns a step from the mound, so a still from their
-eyes is one grey filling the frame — it would pass a check that geometry
+eyes is one grey filling the frame. It would pass a check that geometry
 drew while showing nothing a reader could compare against the world. The
 view from inside is worth having; it is worth asking for, from a
 viewpoint that shows something. The picture above is `--eye`/`--look-at`
@@ -398,16 +398,16 @@ for exactly that reason.
 **The matrix goes to the GPU as a push-constant block.** It rode the
 per-instance channel first, when that was the only route a matrix could
 take; the engine grew a vertex-stage push-constant range since, built
-for exactly this kind of per-draw constant, and the camera moved onto
-it — sixty-four bytes recorded into the command stream each draw,
+for this kind of per-draw constant, and the camera moved onto it:
+sixty-four bytes recorded into the command stream each draw,
 costing no buffer and freeing the instance channel for things that
-genuinely come in instances.
+come in instances.
 
 Either way the transform belongs on the GPU. `gl_Position` carries a real `w`,
 so the hardware performs the perspective divide and the clipper handles
 geometry behind the eye. Transforming vertices on the way in would mean
 **clipping polygons against the near plane in this sample**, because a
-triangle crossing `w = 0` cannot be divided at all — and inside a room,
+triangle crossing `w = 0` cannot be divided at all, and inside a room,
 with walls behind you, that is not a corner case. It also means the mesh
 never re-uploads when the camera moves.
 
@@ -425,7 +425,7 @@ invisible: a block put back into a mound of the same stone is
 indistinguishable from the mound, so the world knew something had changed
 and the player could not see it.
 
-It is a *placed* block rather than a chosen material — there is no
+It is a *placed* block rather than a chosen material: there is no
 inventory and nothing to choose between. When there is, this becomes one
 of several.
 
@@ -468,19 +468,19 @@ pattern on it, which is flat again.
 reasoning was that a flat tile reads as synthetic. Rendered and compared,
 it was worse on both counts that matter: at the size a block is drawn a
 sixteen-texel tile is minified, so the speckle became high-frequency noise
-competing with the edges it was meant to complement — and the room render
+competing with the edges it was meant to complement, and the room render
 went from 208 kB to 592 kB, because noise is exactly what a deflate stream
 cannot compress and these pictures are committed. The tiles are flat
 colours with a bevelled joint.
 
 **Coordinates are inset half a texel.** Sampling exactly at a tile's
 boundary lets the filter reach into its neighbour, which shows as a
-one-pixel fringe of the wrong tile along every block edge — and only at
+one-pixel fringe of the wrong tile along every block edge, and only at
 some distances, so a still can look perfect while the game does not.
 
 **Corners darken where blocks enclose them.** Two walls of the same colour
-meeting at an inner corner are indistinguishable from one flat wall —
-face-direction shading cannot help, because it varies between faces that
+meeting at an inner corner are indistinguishable from one flat wall.
+Face-direction shading cannot help, because it varies between faces that
 point *differently* and an inner corner is where two same-facing walls
 meet a third. Each corner of each face is dimmed by how many of the three
 blocks touching it are solid, which is a property of the geometry rather
@@ -498,8 +498,8 @@ a far one are the same grey and the space reads as a paper cut-out: no
 per-vertex shading can tell them apart, because they are the same geometry
 at different distances. It is computed from clip `w`, not from depth: after a
 perspective projection `w` is the distance along the view direction while
-depth spends nearly its whole value range within the first few blocks — it
-is hyperbolic in distance under either depth convention — so a fade driven
+depth spends nearly its whole value range within the first few blocks (it
+is hyperbolic in distance under either depth convention), so a fade driven
 by it saturates almost immediately and turns the whole room to fog. That is
 not a hypothetical; it was the first picture.
 
@@ -509,7 +509,7 @@ moved their hand could not be compared, and these pictures are committed.
 
 ## Drawing it
 
-Every world-space picture — and the windowed game itself — is lit by
+Every world-space picture, and the windowed game itself, is lit by
 the arena's sun: a fixed directional light, tilted so every cast
 shadow leans the same way. The arena is a closed box, so the one thing
 that makes this work is that **the roof does not cast**: the shadow
@@ -528,8 +528,8 @@ reproducible byte for byte.
 
 The map is a single 2048-texel depth image sampled once per fragment,
 with no filtering: clean at block scale, and still stepped where the
-light grazes a surface. The size was chosen by comparing pictures —
-half of it stepped visibly in `digging.png` — and filtering rather
+light grazes a surface. The size was chosen by comparing pictures
+(half of it stepped visibly in `digging.png`), and filtering rather
 than a bigger map is what would fix the rest.
 
 ![The arena, drawn isometrically: the floor and two inner walls, with the mound at the centre](arena.png)
@@ -578,24 +578,24 @@ point up and take the brightest shade. The two darker bands are the inner
 faces of the east and north walls. The small notch at the centre is the
 mound -- its top is the same shade as the floor, because both point up
 and nothing lights the scene, so only its two side faces separate it.
-That is the honest limit of flat shading, and what a texture atlas or a
+That is the limit of flat shading, and what a texture atlas or a
 light would change.
 
 ## Shape
 
 Two crates. `world/` is the simulation: a fixed-step pure function of
-terrain and per-tick intent, with no clock, no file and no randomness
-— see [`world/README.md`](world/README.md). This crate is the driver.
+terrain and per-tick intent, with no clock, no file and no randomness;
+see [`world/README.md`](world/README.md). This crate is the driver.
 It builds the arena, owns the scripts, runs the loop, and owns
 everything printed.
 
 The scripts are built in and named rather than read from a file,
-because the point of the binary is to be run identically on three
+because the binary exists to be run identically on three
 platforms and compared, and a file is one more thing that can differ
 between them.
 
-Everything the binary does — parsing, running, drawing, choosing the
-exit code — lives in the library, so it can be driven by a test
+Everything the binary does (parsing, running, drawing, choosing the
+exit code) lives in the library, so it can be driven by a test
 without spawning a process; the parts most worth testing are the
 refusals, and a spawned process is what makes those hardest to
 inspect. `tests/binary.rs` spawns one anyway, because the process
@@ -605,7 +605,7 @@ a caller meets them.
 Exit codes: `0` for a completed run and for `--help`, `1` for a
 command line this sample cannot honour. A refusal goes to the error
 stream, prints nothing on the output stream, and names the thing at
-fault — an unknown script also lists the real ones.
+fault; an unknown script also lists the real ones.
 
 ## Manifest
 

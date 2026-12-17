@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["ui", "layout", "gamedev", "retained-mode", "engine"]
 categories = ["gui", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-ui"
 homepage.workspace = true
 
 [package.metadata.renew]

@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "audio", "mixer", "dsp", "engine"]
 categories = ["multimedia::audio", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-audio"
 homepage.workspace = true
 
 [package.metadata.renew]

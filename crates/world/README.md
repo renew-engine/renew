@@ -1,5 +1,9 @@
 # renew-world
 
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+API reference: `cargo doc -p renew-world --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
 The gameplay object layer: the container a game's simulation is written
 against. Entities carry components, systems are plain functions that query
 them, events and deferred commands connect systems, a 3D hierarchy places

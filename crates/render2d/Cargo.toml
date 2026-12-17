@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "2d", "sprites", "rendering", "vulkan"]
 categories = ["rendering", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-render2d"
 homepage.workspace = true
 
 [package.metadata.renew]

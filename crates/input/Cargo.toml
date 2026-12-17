@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "input", "bindings", "deterministic", "engine"]
 categories = ["game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-input"
 homepage.workspace = true
 
 [package.metadata.renew]

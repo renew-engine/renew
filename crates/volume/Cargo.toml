@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["voxel", "gamedev", "deterministic", "grid", "engine"]
 categories = ["game-development", "data-structures"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-volume"
 homepage.workspace = true
 
 [package.metadata.renew]

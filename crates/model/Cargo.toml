@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "gltf", "skinning", "animation", "model"]
 categories = ["game-development", "rendering::engine"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-model"
 homepage.workspace = true
 
 [package.metadata.renew]

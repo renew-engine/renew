@@ -1,91 +1,71 @@
 # Contributing to renew
 
-Thank you for your interest in renew.
-
-The project is young and moving quickly, and much of it is explicitly not
-settled yet. Before building on a module, check what it claims to be:
+renew is a free, open-source game engine in Rust, licensed under Apache-2.0. It is young and much
+of it is not settled yet. Before you build on a crate, check its maturity:
 
 ```sh
 cargo run --bin renew -- modules
 ```
 
-Nothing at `bootstrap` should be treated as stable, and today that is most
-of the tree. That is stated up front because it decides what kind of
-contribution is likely to land.
+Most of the tree is at `bootstrap`, which means its API can still change at any time. Keep that in
+mind when you plan a contribution.
 
 ## Issues
 
-**Issues are welcome and are the most useful thing you can send.** Bug
-reports, questions about why something is the way it is, and cases where
-the documentation and the code disagree are all valuable — the last of
-those especially, since a document that misdescribes the code is treated
-here as a defect rather than as tidying owed later.
+Issues are the most useful thing you can send: bug reports, questions about why something works
+the way it does, and places where the documentation and the code disagree. The project treats a
+document that misdescribes the code as a bug, so reports of that kind get fixed.
 
-A report that lets someone reproduce the problem is worth several that
-describe it. Where you can, include:
+A report someone can reproduce is worth several that only describe the problem. Where you can,
+include:
 
-- what you ran, exactly — the command line, not a paraphrase;
-- what happened, and what you expected instead;
+- the exact command you ran;
+- what happened, and what you expected;
 - your platform and `rustc --version`;
 - for anything involving the GPU, your adapter and driver version.
 
-If a run printed a state digest, include it verbatim. Simulation runs are
-reproducible from their inputs, so a digest that differs from the expected
-one is often the whole diagnosis.
+If a run printed a state digest, paste it as printed. Simulation runs are reproducible from their
+inputs, so a digest that differs from the expected one often identifies the problem on its own.
 
 ## Pull requests
 
-Small, focused changes are welcome. **For anything larger than a bug fix,
-please open an issue first** — not as a formality, but because the shape
-of a module is usually already decided, and a pull request that cuts
-across that decision is work nobody enjoys discarding.
+Small, focused changes are welcome. For anything larger than a bug fix, open an issue first: the
+shape of a crate is usually already decided, and an issue settles the design before you write
+code.
 
-Every pull request also needs its author to have agreed to the
-[Contributor License Agreement](CLA.md) — once, not per change. It is
-worth reading before you write code rather than after, because it says
-what the project may do with your contribution. The short version is in
-[License and the CLA](#license-and-the-cla) below.
+Every pull request author must agree to the [Contributor License Agreement](CLA.md), once for all
+future contributions. Read it before you write code, because it says what the project may do with
+your contribution. [License and the CLA](#license-and-the-cla) below summarises it.
 
-Expect review to be slow. The project has one maintainer.
+Review is slow: the project has one maintainer.
 
-## The bar a change is held to
+## What a change needs
 
-This is the bar every change already in the tree was held to:
+Every change in the tree meets these rules:
 
-- **Every change arrives with its tests.** A bug fix arrives with a test
-  that fails without it; new behaviour arrives with tests for that
-  behaviour.
-- **A test must be able to fail.** If you cannot say what would break it,
-  it is not testing anything. Breaking the code deliberately and watching
-  the test fail is a cheap way to be sure — and it catches the tests that
-  pass for the wrong reason.
-- **Documentation changes in the same commit as the behaviour it
-  describes.** Not in a follow-up.
-- **Claims carry evidence.** "This is faster" needs numbers and the
-  configuration that produced them. "This passes" means it was run and the
-  output seen. Nothing is asserted from expectation.
-- **No new dependencies without discussing it first.** Every third-party
-  crate is a long-term commitment, and the runtime accepts only
-  permissively licensed ones. Open an issue.
-- **A reader of untrusted data is judged by its refusals.** Anything that
-  parses bytes the engine did not write — an asset, a recorded input file,
-  a datagram — arrives with one named refusal per way the input can be
-  wrong, a test that provokes each one, and a recorded corpus replayed on
-  every merge. [REFUSALS.md](REFUSALS.md) is the list to implement
-  against. It is a list rather than advice because a parser tested only on
-  the files it can already read passes its own suite the whole time.
-- **Simulation code reads no clock and no unseeded randomness.** Anything
-  that must produce the same result from the same inputs takes its time
-  and its seed as arguments. Some crates enforce this with lints; the rule
-  holds whether or not a lint catches you.
-- **`unsafe` is denied by default.** Where a crate needs it, every block
-  carries a comment justifying it, and the question asked in review is
-  what makes the block sound — not whether it appears to work.
+- **Tests.** A bug fix comes with a test that fails without the fix. New behaviour comes with tests
+  for that behaviour.
+- **Tests that can fail.** If you cannot say what would break a test, it tests nothing. Break the
+  code on purpose and watch the test fail; this also finds tests that pass for the wrong reason.
+- **Documentation in the same commit** as the behaviour it describes.
+- **Evidence for claims.** "This is faster" needs numbers and the configuration that produced
+  them. "This passes" means you ran it and saw the output.
+- **No new dependencies without an issue first.** Every third-party crate is a long-term
+  commitment, and the runtime accepts only permissively licensed ones.
+- **Named refusals for untrusted input.** Anything that parses bytes the engine did not write (an
+  asset, a recorded input file, a datagram) comes with one named refusal for each way the input can
+  be wrong, a test that provokes each one, and a recorded corpus replayed on every merge.
+  [REFUSALS.md](REFUSALS.md) is the list to implement against.
+- **No clock and no unseeded randomness in simulation code.** Code that must give the same result
+  from the same inputs takes its time and its seed as arguments. Some crates enforce this with
+  lints, and the rule applies in every crate.
+- **`unsafe` only with a justification.** `unsafe` is denied by default. Where a crate needs it,
+  every block carries a comment that explains what makes it sound, and review checks that
+  argument.
 
-## Running the gates before you push
+## Running the checks before you push
 
-Build and test instructions are in the [README](README.md). Beyond those,
-run what CI runs:
+The [README](README.md) has build and test instructions. Then run what CI runs:
 
 ```sh
 cargo fmt --all --check
@@ -94,61 +74,51 @@ cargo test --workspace
 cargo run --bin renew -- check
 ```
 
-CI then runs thirteen required checks on every pull request: formatting,
-lint, structure, tests on Linux, macOS and Windows, dev and release
-builds, benchmark build, licence and advisory scanning, line coverage,
-software-Vulkan rendering, and a configuration matrix proving every
-optional module can be removed. **All thirteen must pass before a change
-is merged.**
+CI runs thirteen required checks on every pull request: formatting, lint, structure, tests on
+Linux, macOS and Windows, dev and release builds, benchmark build, licence and advisory scanning,
+line coverage, software-Vulkan rendering, and a configuration matrix that removes each optional
+crate in turn. All thirteen must pass before a change is merged.
 
-Coverage is worth a note because it surprises people: the threshold is
-100% of measured lines, against a short list of named exemptions that each
-carry an individual reason. A line that genuinely cannot be covered needs
-an entry and a justification — not a lowered threshold.
+Line coverage must be 100% of measured lines, apart from a short list of named exemptions, each
+with its own reason. A line that cannot be covered needs an exemption entry and a reason; the
+threshold does not go down.
 
 ## Commit messages
 
-[Conventional Commits](https://www.conventionalcommits.org/): `feat(scope):
-…`, `fix(scope): …`, `docs: …`, `test: …`. The subject says what changed;
-the body says **why**, which is the part still useful a year later. A
-commit explaining the reasoning behind a trade-off is worth more than one
-listing the files it touched.
+Use [Conventional Commits](https://www.conventionalcommits.org/): `feat(scope): ...`,
+`fix(scope): ...`, `docs: ...`, `test: ...`. The subject says what changed and the body says why.
+A year later, the reason behind a trade-off is more useful than a list of touched files.
 
-## What a module's maturity means for your change
+## Crate maturity
 
-- **`bootstrap`** — interface churn is expected. Break it freely.
-- **`internal`** — other modules depend on it. Breaking changes need a
-  reason and get more scrutiny.
-- **`stable`** — the public API is a promise, and breaking it needs a
-  deprecation path.
+| Maturity | What it means for your change |
+|---|---|
+| `bootstrap` | The API is expected to change. Breaking it is fine. |
+| `internal` | Other crates depend on it. Breaking changes need a reason and get closer review. |
+| `stable` | The public API is a promise. Breaking it needs a deprecation path. |
 
-`cargo run --bin renew -- modules` prints the current level for every
-crate, read from that crate's own manifest. That manifest is the only
-place maturity is recorded, so it cannot disagree with anything else.
+`cargo run --bin renew -- modules` prints the current level of every crate, read from the crate's
+own manifest. The manifest is the only place maturity is recorded.
 
 ## License and the CLA
 
-renew is licensed under the [Apache License, Version 2.0](LICENSE), and
-every contribution is distributed under those terms.
+renew is licensed under the [Apache License, Version 2.0](LICENSE), and every contribution is
+distributed under those terms.
 
-Beyond that, contributors agree to a [Contributor License Agreement](CLA.md)
-before their first pull request is merged. Three things are worth saying
-plainly, because a CLA that surprises someone has failed at its job:
+Contributors also agree to a [Contributor License Agreement](CLA.md) before their first pull
+request is merged. In short:
 
-- **You keep your copyright.** It is a license, not a transfer. Your work
-  stays yours to use anywhere else, including in a competing project.
-- **The project may one day be offered under other terms**, including
-  commercial ones, with your contribution part of that. This is what
-  allows the project to fund its own maintenance.
-- **The open source version cannot be withdrawn.** Section 9 of the
-  agreement commits renew to remaining available under an OSI-approved
-  license, at no charge. A commercial edition could exist beside it,
-  never instead of it — and anything already released stays released,
-  since an Apache-2.0 grant cannot be revoked.
+- **You keep your copyright.** The CLA is a license, not a transfer. You can use your work anywhere
+  else, including in a competing project.
+- **The project may also offer renew under other terms**, including commercial ones, with your
+  contribution included. This is how the project can fund its own maintenance.
+- **The open-source version stays.** Section 9 of the agreement commits renew to remaining
+  available under an OSI-approved license at no charge. A commercial edition could exist beside it
+  and could not replace it, and anything already released stays released, because an Apache-2.0
+  grant cannot be revoked.
 
-Agreeing takes one filled-in block in your pull request description; the
-template puts it there for you. You do it once, and it covers everything
-you contribute afterwards.
+To agree, fill in one block in your pull request description; the template puts it there. You do
+this once, and it covers everything you contribute afterwards.
 
-If you are contributing as part of your job, read section 4 of the
-agreement first — your employer may need to agree rather than you.
+If you contribute as part of your job, read section 4 of the agreement first: your employer may
+need to agree instead of you.

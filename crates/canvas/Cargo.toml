@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "2d", "vector-graphics", "canvas", "vulkan"]
 categories = ["game-development", "rendering", "graphics"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-canvas"
 homepage.workspace = true
 
 [package.metadata.renew]

@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "mesh", "gltf", "3d", "engine"]
 categories = ["game-development", "parser-implementations"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-mesh"
 homepage.workspace = true
 
 [package.metadata.renew]

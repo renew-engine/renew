@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["csv", "tsv", "parser", "gamedev", "no-dependencies"]
 categories = ["encoding", "parser-implementations", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-csv"
 homepage.workspace = true
 
 [package.metadata.renew]

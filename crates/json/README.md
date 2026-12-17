@@ -1,5 +1,9 @@
 # renew-json
 
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+API reference: `cargo doc -p renew-json --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
 JSON with no dependencies. The main part is a reader: bytes in, a
 document that borrows them out, and a named refusal for every way the
 bytes can be wrong. A writer and an owned document sit beside the reader

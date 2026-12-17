@@ -1,9 +1,9 @@
 # renew-sample-chess
 
-Chess in a terminal, one run per move. It counts the legal games
-from a position, plays a deterministic one out, or just prints the
-board — and it stores nothing between runs, so a game is a shell
-variable and a saved game is a text file.
+Chess in a terminal, one run per move, as a sample for the renew game
+engine. It counts the legal games from a position, plays a
+deterministic game out, or prints the board. It stores nothing between
+runs, so a game is a shell variable and a saved game is a text file.
 
 ## Running it
 
@@ -39,13 +39,12 @@ white to move, 20 legal moves, ongoing
 rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
 ```
 
-Upper case is White, lower case is Black, a dot is an empty square
-— the same convention as the notation on the last line, so a reader
-who can read one can read the other. The board is always drawn from
-White's side, never turned around to follow the side to move: a
-board that flips between moves makes two consecutive positions
-impossible to compare by eye, which is the one thing a printed board
-is for.
+Upper case is White, lower case is Black and a dot is an empty
+square, the same convention as the notation on the last line, so a
+reader who can read one can read the other. The board is always drawn
+from White's side. A board that flipped to follow the side to move
+would make two consecutive positions hard to compare by eye, and
+comparing them is what a printed board is for.
 
 ## A game is a shell variable
 
@@ -63,10 +62,10 @@ rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2
 ```
 
 Redirect that line to a file instead of a variable and you have a
-saved game; keep several files and you have branches. The property
-that makes this work is that a position names itself completely —
-castling rights, the en-passant square and both clocks included — so
-no run needs to know which moves led to it. Every position is
+saved game; keep several files and you have branches. This works
+because a position names itself completely, including castling
+rights, the en-passant square and both clocks, so no run needs to know
+which moves led to it. Every position is
 reachable directly, and a game handed over at every single move ends
 where the same game played in one run ends. The test suite holds
 that over twenty half-moves, because the fields most likely to
@@ -83,7 +82,7 @@ which is the form a player has and the notation is not.
 | `--show` | Draw the board, name the side to move, count the moves available, say how the game stands, and print the position for the next run. |
 | `--count` | Count the legal games of length `--depth` from the position. The mode with no flag. |
 | `--play` | Play `--depth` half-moves, always taking the first legal move, and answer with a digest of where it stopped. |
-| `--move MOVE` | A move to apply before anything else: the two squares, `e2e4`, with a promotion letter as a fifth character, `a7a8q`. Repeatable, and applied in every mode, not only when showing. |
+| `--move MOVE` | A move to apply before anything else: the two squares, `e2e4`, with a promotion letter as a fifth character, `a7a8q`. Repeatable, and applied in every mode. |
 | `--fen POSITION` | The position to start from, in Forsyth-Edwards notation. Defaults to the initial position. |
 | `--depth N` | How deep to count, or how many half-moves to play. Default 4. |
 | `--json` | Answer with one line of JSON instead of prose. |
@@ -92,7 +91,7 @@ which is the form a player has and the notation is not.
 Naming a move and no mode selects `--show`: someone who writes a
 move is playing chess rather than measuring it. An explicit mode
 wins over that, on whichever side of the move it appears. Naming two
-modes is not an error — the last one wins.
+modes is allowed, and the last one wins.
 
 `--show` accepts `--depth` and ignores it; there is nothing for a
 depth to mean when the answer is one position, and the JSON reports
@@ -101,10 +100,9 @@ depth to mean when the answer is one position, and the JSON reports
 Two ways a move can be refused, kept apart because they are
 different mistakes. `--move e2e9` is not a move at all, and is
 rejected while the command line is still being read. `--move e2e5`
-is a perfectly well-formed move that the rules do not permit here,
-which cannot be known until the position is — including the case
-where the move belongs to the other side, so `--move e7e5` as
-White's first move is refused rather than quietly taken.
+is a well-formed move that the rules do not permit here, which is
+only known once the position is. That includes a move that belongs to
+the other side, so `--move e7e5` as White's first move is refused.
 
 Refusals go to the error stream and exit 1, printing nothing on the
 output stream, so a script can tell without parsing anything. A
@@ -117,23 +115,23 @@ length exist from the position. That is the reason chess is in this
 repository at all, and the rules crate's README
 ([`rules/README.md`](rules/README.md)) explains why at length. The
 short version: these are published numbers that other people
-computed independently, so a wrong one here is a wrong rule rather
-than a wrong opinion — 20, 400, 8902 and 197281 from the initial
-position for depths one to four, and 97862 at depth three from the
-position known as Kiwipete:
+computed independently, so a wrong count here means a wrong rule.
+They are 20, 400, 8902 and 197281 from the initial position for depths
+one to four, and 97862 at depth three from the position known as
+Kiwipete:
 
 ```console
 $ chess --count --depth 3 --fen "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
 chess count depth=3 nodes=97862 result=ongoing
 ```
 
-**Six is as deep as this binary will go.** Each level is roughly
-thirty times the work of the one before, so depth seven from the
-start is billions of positions and hours of waiting; a refusal that
-names the limit is more use than a command that appears to hang. A
-caller who genuinely wants depth seven can call the library, which
-imposes no limit. The refusal applies to counting only — `--play
---depth 5000` is a trivial amount of work and is allowed.
+This binary counts at most six deep. Each level is roughly thirty
+times the work of the one before, so depth seven from the start is
+billions of positions and hours of waiting, and a refusal that names
+the limit is more useful than a command that appears to hang. A caller
+who wants depth seven can call the library, which has no limit. The
+limit applies to counting only: `--play --depth 5000` is little work
+and is allowed.
 
 The search is plain recursion with no transposition table and no
 memoisation, and the difference between build profiles is
@@ -147,28 +145,26 @@ identifies that same position.
 
 ## Playing
 
-`--play` is the mode with a digest, and the digest is the point.
-Perft cannot serve here: a count is a fact about chess, so it comes
-out the same on a machine that is working and one that is not.
-A position hash is a fact about *this* run, and comparing it across
-processes, build profiles and platforms is what shows the state
-itself survived the journey. `--play --depth 60 --json` is one of
+`--play` is the mode with a digest. A perft count cannot serve as a
+determinism check, because it is a fact about chess and comes out the
+same on a machine that works and one that does not. A position hash is
+a fact about *this* run, and comparing it across processes, build
+profiles and platforms shows that the state itself reproduced. `--play --depth 60 --json` is one of
 the pinned runs whose digests are compared that way; it answers
 `digest=0x6bf0be22d95711ee` here in both a debug and a release
 build.
 
-The move chosen is always the first legal one — a deterministic
-choice, not a good one. There is no search and no evaluation
-anywhere in this sample, deliberately: a search would turn the
-digest into a test of the search instead of a test of the rules.
-The games it produces are therefore not chess anybody would want to
-watch.
+The move chosen is always the first legal one, which is
+deterministic and plays badly. The sample has no search and no
+evaluation, because a search would turn the digest into a test of the
+search instead of a test of the rules. Nobody would want to watch the
+games it produces.
 
-Two honest limits on playing:
+Two limits on playing:
 
 - **The loop stops only when there is no legal move.** Reaching a
   checkmate or a stalemate ends it early, and `moves=` in the answer
-  says how many half-moves it actually managed. The fifty-move rule
+  says how many half-moves it managed. The fifty-move rule
   is *reported* in `result` but does not stop the loop, so
   `chess --play --depth 5000` really does play five thousand
   half-moves and then say `result=fifty-move`.
@@ -189,11 +185,11 @@ The fields are shared across the modes, and each mode leaves some of
 them at zero rather than omitting them, so a reader never has to
 handle three shapes:
 
-- `nodes` — positions counted when counting, moves available when
+- `nodes`: positions counted when counting, moves available when
   showing, `0` when playing.
-- `moves` — half-moves actually played, `0` in the other two modes.
-- `depth` — the depth asked for; `0` when showing.
-- `digest` and `fen` — the position the run ended on, as a hash and
+- `moves`: half-moves played, `0` in the other two modes.
+- `depth`: the depth asked for; `0` when showing.
+- `digest` and `fen`: the position the run ended on, as a hash and
   as text. Every mode carries it, so a caller can ask that position
   another question without parsing the prose answer back.
 
@@ -207,7 +203,7 @@ counts be pointed straight at it.
 This crate is the face: it parses the command line, applies the
 named moves, chooses what to run, draws the board, writes both
 answers, and owns the exit code. It has no window, no renderer and
-no clock — the position on the command line is the entire input, and
+no clock: the position on the command line is the entire input, and
 a printed position is the entire output. That is also what makes it
 a useful second witness for reproduction: there is no geometry and
 no floating point here at all, so a difference between two runs

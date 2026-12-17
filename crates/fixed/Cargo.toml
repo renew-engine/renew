@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["fixed-point", "deterministic", "math", "gamedev"]
 categories = ["mathematics", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-fixed"
 homepage.workspace = true
 
 [package.metadata.renew]

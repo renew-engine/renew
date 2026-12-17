@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "renderer", "vulkan", "pbr", "shadows"]
 categories = ["game-development", "rendering::engine", "graphics"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-render"
 homepage.workspace = true
 
 [package.metadata.renew]

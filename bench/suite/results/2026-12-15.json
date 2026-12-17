@@ -1,0 +1,304 @@
+{
+ "machine": {
+  "short": "an Intel Core i7-14700K with 64 GB of RAM under Windows 11",
+  "cpu": "Intel Core i7-14700K (8 performance and 12 efficiency cores, 28 threads)",
+  "gpu": "NVIDIA GeForce RTX 5070, driver 32.0.16.1088 (the CPU benchmarks do not use it)",
+  "ram": "64 GB DDR at 3200 MT/s",
+  "os": "Windows 11 Home 10.0.26300",
+  "toolchain": "rustc 1.100.1 (stable)",
+  "profile": "cargo's bench profile (release optimisation settings)",
+  "method": "Criterion 0.8 with its default 100 samples per benchmark after a 3 s warm-up; each bench process was pinned to one performance core at high priority. Medians and the middle 50% (interquartile range) are computed from the raw per-iteration sample times. Run on 15 December 2026.",
+  "conditions": "The machine was in normal desktop use, with a 3D application running, and was not dedicated to benchmarking. Two unpinned runs the same night, at the default below-normal build priority, gave medians between 0.7 and 1.6 times these, so treat differences smaller than that as noise."
+ },
+ "notes": [
+  "Physics, navigation and animation compute in fixed point under the simulation rules, so their results are the same on every machine and only the time varies.",
+  "The canvas benchmark times command recording on the CPU; turning the commands into vertices and drawing them needs a GPU and is not in this table."
+ ],
+ "frame": {
+  "text": "The renderer's own stress scene, rendered offscreen at 1280 x 720: 10,000 cubes over 16 materials, 502 lights (490 visible after culling), a sun with cascaded shadows, a shadowed spot light and a shadowed point light, 100 glow billboards and fog. Each run averages 30 frames of CPU frame composition, submission and waiting for the GPU. Seven runs on the discrete GPU (NVIDIA GeForce RTX 5070; the engine picks a discrete adapter first), release build: median 9.86 ms per frame, range 9.06 to 10.09 ms. During these runs another 3D application kept the same GPU about 60% busy, so this number includes that contention and is not a clean measurement.",
+  "console": "$ cargo run -p renew-render --release --example showcase -- stress.png stress\n...\n    draws_submitted: 10038,\n    lights_submitted: 502,\n    lights_visible: 490,\n9.86 ms per frame (CPU compose + submit + offscreen wait), averaged over 30"
+ },
+ "determinism": {
+  "text": "Two runs of renew determinism --emit each wrote 15 digests for windows/x86_64 (rustc 1.100.1), and the two files are byte-identical (SHA-256 8787f498...1bc3). The digests quoted in the README match them. The showcase physics scene ends with digest 0x657036584b5b2a90 in two headless runs and in a capture run, so drawing the scene does not change the simulation. One machine can only show that runs repeat; agreement across platforms is what CI's five-target comparison checks.",
+  "console": "$ cargo run --bin renew -- determinism --emit windows.json\nwrote 15 digests for windows/x86_64 to windows.json\n\n$ cargo run -p renew-sample-showcase --release -- --headless --ticks 192 -- --scene physics\nrenew-app name=showcase mode=headless ticks=192 frames=192 dropped=0 seed=0 digest=657036584b5b2a90"
+ },
+ "groups": [
+  {
+   "title": "Physics (renew-rigid, fixed point)",
+   "rows": [
+    {
+     "id": "rigid_step_100_boxes",
+     "what": "one 1/64 s step of 100 one-metre boxes resting in towers of four, sleeping off, 4 substeps",
+     "median_ns": 391401.49822695035,
+     "median_text": "391.4 µs",
+     "spread_text": "389.8 µs to 393.7 µs",
+     "samples": 100
+    },
+    {
+     "id": "rigid_step_400_boxes",
+     "what": "the same with 400 boxes",
+     "median_ns": 1733946.688172043,
+     "median_text": "1.73 ms",
+     "spread_text": "1.71 ms to 1.76 ms",
+     "samples": 100
+    },
+    {
+     "id": "rigid_step_chain_32_joints",
+     "what": "one step of a swinging chain of 32 bodies joined by spherical joints",
+     "median_ns": 296078.0120481928,
+     "median_text": "296.1 µs",
+     "spread_text": "294.3 µs to 298.3 µs",
+     "samples": 100
+    }
+   ]
+  },
+  {
+   "title": "Navigation (renew-nav, fixed point)",
+   "rows": [
+    {
+     "id": "nav_astar_grid_256",
+     "what": "A* across a 256 x 256 grid with seven walls, corner to corner, 8-connected",
+     "median_ns": 5883438.888888888,
+     "median_text": "5.88 ms",
+     "spread_text": "5.40 ms to 6.30 ms",
+     "samples": 100
+    },
+    {
+     "id": "nav_jps_grid_256",
+     "what": "the same path by jump-point search",
+     "median_ns": 204702.77777777775,
+     "median_text": "204.7 µs",
+     "spread_text": "195.6 µs to 216.6 µs",
+     "samples": 100
+    },
+    {
+     "id": "nav_crowd_100_agents_x32_ticks ÷ 32",
+     "what": "one tick of 100 agents in two crossing streams on a 64 x 64 grid (32 ticks measured, divided by 32)",
+     "median_ns": 95552.08333333333,
+     "median_text": "95.6 µs",
+     "spread_text": "87.9 µs to 100.3 µs",
+     "samples": 100
+    },
+    {
+     "id": "nav_crowd_400_agents_x32_ticks ÷ 32",
+     "what": "the same with 400 agents",
+     "median_ns": 568796.875,
+     "median_text": "568.8 µs",
+     "spread_text": "530.7 µs to 608.2 µs",
+     "samples": 100
+    }
+   ]
+  },
+  {
+   "title": "Animation (renew-anim, fixed point)",
+   "rows": [
+    {
+     "id": "anim_100_characters_60_joints",
+     "what": "one tick for 100 characters: sample two clips, blend, model space, skinning palette; 60 joints each",
+     "median_ns": 712755.0531914893,
+     "median_text": "712.8 µs",
+     "spread_text": "688.2 µs to 757.5 µs",
+     "samples": 100
+    },
+    {
+     "id": "anim_400_characters_60_joints",
+     "what": "the same for 400 characters",
+     "median_ns": 3078850.0,
+     "median_text": "3.08 ms",
+     "spread_text": "3.02 ms to 3.20 ms",
+     "samples": 100
+    }
+   ]
+  },
+  {
+   "title": "2D canvas and fonts",
+   "rows": [
+    {
+     "id": "canvas_record_2700_primitives",
+     "what": "record a 1920 x 1080 page of 900 rounded rectangles, 900 circles and 900 lines (CPU side only)",
+     "median_ns": 125097.74691358025,
+     "median_text": "125.1 µs",
+     "spread_text": "112.8 µs to 131.3 µs",
+     "samples": 100
+    },
+    {
+     "id": "font_layout_2000_chars",
+     "what": "lay out 2,000 characters at 18 px wrapped to 640 px, Arial (Windows 11)",
+     "median_ns": 37099.83803206192,
+     "median_text": "37.1 µs",
+     "spread_text": "36.2 µs to 39.5 µs",
+     "samples": 100
+    },
+    {
+     "id": "font_rasterize_glyph_32px",
+     "what": "rasterise one glyph ('g') at 32 px with anti-aliasing",
+     "median_ns": 3818.6907699797703,
+     "median_text": "3.8 µs",
+     "spread_text": "3.8 µs to 3.9 µs",
+     "samples": 100
+    },
+    {
+     "id": "font_sdf_glyph_48px_spread_6",
+     "what": "build a signed distance field for one glyph at 48 px, spread 6",
+     "median_ns": 133992.33766233764,
+     "median_text": "134.0 µs",
+     "spread_text": "132.5 µs to 137.2 µs",
+     "samples": 100
+    }
+   ]
+  },
+  {
+   "title": "Images (renew-image)",
+   "rows": [
+    {
+     "id": "image_decode_1024/png",
+     "what": "decode a 1024 x 1024 RGBA PNG",
+     "median_ns": 41529250.0,
+     "median_text": "41.53 ms (101 MB/s)",
+     "spread_text": "38.87 ms to 43.15 ms",
+     "samples": 100
+    },
+    {
+     "id": "image_decode_1024/qoi",
+     "what": "decode the same picture as QOI",
+     "median_ns": 7327792.857142857,
+     "median_text": "7.33 ms (572 MB/s)",
+     "spread_text": "6.90 ms to 7.74 ms",
+     "samples": 100
+    },
+    {
+     "id": "image_decode_1024/tga_rle",
+     "what": "decode the same picture as run-length TGA",
+     "median_ns": 4341460.0,
+     "median_text": "4.34 ms (966 MB/s)",
+     "spread_text": "4.24 ms to 4.48 ms",
+     "samples": 100
+    },
+    {
+     "id": "image_mip_chain_1024",
+     "what": "build the full mip chain of the 1024 x 1024 picture",
+     "median_ns": 20019550.0,
+     "median_text": "20.02 ms",
+     "spread_text": "17.83 ms to 22.77 ms",
+     "samples": 100
+    },
+    {
+     "id": "image_resize_1024_to_512",
+     "what": "resize it to 512 x 512, bilinear",
+     "median_ns": 24915250.0,
+     "median_text": "24.92 ms",
+     "spread_text": "23.97 ms to 27.72 ms",
+     "samples": 100
+    }
+   ]
+  },
+  {
+   "title": "Audio (renew-audio, offline)",
+   "rows": [
+    {
+     "id": "audio_mix_1_voices_1024_frames",
+     "what": "mix one 1,024-frame stereo block at 48 kHz (21.3 ms of sound) with 1 voice",
+     "median_ns": 20205.025,
+     "median_text": "20.2 µs",
+     "spread_text": "18.2 µs to 22.7 µs",
+     "samples": 100
+    },
+    {
+     "id": "audio_mix_16_voices_1024_frames",
+     "what": "the same block with 16 voices",
+     "median_ns": 152151.3480392157,
+     "median_text": "152.2 µs",
+     "spread_text": "140.8 µs to 159.3 µs",
+     "samples": 100
+    },
+    {
+     "id": "audio_mix_64_voices_1024_frames",
+     "what": "the same block with 64 voices, each resampled and panned",
+     "median_ns": 511563.19444444444,
+     "median_text": "511.6 µs",
+     "spread_text": "491.2 µs to 554.2 µs",
+     "samples": 100
+    }
+   ]
+  },
+  {
+   "title": "Established kernels (selected)",
+   "rows": [
+    {
+     "id": "ecs_iter_ordered_dense_4096",
+     "what": "iterate 4,096 components in defined order",
+     "median_ns": 2359.5679519801656,
+     "median_text": "2.4 µs",
+     "spread_text": "2.3 µs to 2.5 µs",
+     "samples": 100
+    },
+    {
+     "id": "particle_update_4096",
+     "what": "step a pool of 4,096 particles",
+     "median_ns": 8613.465007215007,
+     "median_text": "8.6 µs",
+     "spread_text": "8.6 µs to 8.8 µs",
+     "samples": 100
+    },
+    {
+     "id": "ui_frame_1024",
+     "what": "one UI frame for a 1,024-widget tree",
+     "median_ns": 8397.220117313576,
+     "median_text": "8.4 µs",
+     "spread_text": "8.3 µs to 8.7 µs",
+     "samples": 100
+    },
+    {
+     "id": "sprite_pack_2048",
+     "what": "pack 2,048 sprite instances",
+     "median_ns": 11417.997048281679,
+     "median_text": "11.4 µs",
+     "spread_text": "11.3 µs to 11.9 µs",
+     "samples": 100
+    },
+    {
+     "id": "math_mat4_mul_chain_4096",
+     "what": "multiply a chain of 4,096 4x4 matrices",
+     "median_ns": 20088.812695924764,
+     "median_text": "20.1 µs",
+     "spread_text": "19.6 µs to 20.8 µs",
+     "samples": 100
+    }
+   ]
+  }
+ ],
+ "headline": [
+  {
+   "label": "Physics step, 100 resting boxes",
+   "median_text": "391.4 µs"
+  },
+  {
+   "label": "Physics step, 400 resting boxes",
+   "median_text": "1.73 ms"
+  },
+  {
+   "label": "A* path across a 256 x 256 grid",
+   "median_text": "5.88 ms"
+  },
+  {
+   "label": "Crowd tick, 400 agents",
+   "median_text": "568.8 µs"
+  },
+  {
+   "label": "Animation tick, 100 characters x 60 joints",
+   "median_text": "712.8 µs"
+  },
+  {
+   "label": "Canvas page, 2,700 primitives (recording)",
+   "median_text": "125.1 µs"
+  },
+  {
+   "label": "PNG decode, 1024 x 1024 RGBA",
+   "median_text": "41.53 ms"
+  },
+  {
+   "label": "Audio mix, 64 voices, 21.3 ms block",
+   "median_text": "511.6 µs"
+  }
+ ]
+}

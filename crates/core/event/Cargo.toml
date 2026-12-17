@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["events", "gamedev", "engine", "input", "no-std"]
 categories = ["game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-event"
 homepage.workspace = true
 
 [package.metadata.renew]

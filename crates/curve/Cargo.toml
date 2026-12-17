@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "easing", "tween", "spring", "noise"]
 categories = ["game-development", "mathematics"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-curve"
 homepage.workspace = true
 
 [package.metadata.renew]

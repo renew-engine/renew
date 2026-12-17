@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "engine", "game-loop", "headless", "framework"]
 categories = ["game-development", "game-engines"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-app"
 homepage.workspace = true
 
 [package.metadata.renew]

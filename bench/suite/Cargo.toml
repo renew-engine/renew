@@ -9,7 +9,7 @@ rust-version.workspace = true
 publish = false
 
 [package.metadata.renew]
-purpose = "Criterion benchmarks over engine kernels — math, allocator, jobs, frame, rng, ecs, clock, particles, widget tree and its presenter, the sprite construction chain and its packer, and the 3D scene's geometry path — paired with exact allocation-count assertions."
+purpose = "Criterion benchmarks over engine kernels: math, allocator, jobs, frame, rng, ecs, clock, particles, widget tree and its presenter, the sprite construction chain and its packer, the 3D scene's geometry path, rigid bodies, navigation, animation, canvas recording, image codecs, audio mixing and fonts — paired with exact allocation-count assertions."
 maturity = "bootstrap"
 core = false
 extension_points = []
@@ -61,6 +61,18 @@ renew-rhi = { path = "../../crates/rhi", default-features = false }
 # no adapter. The rendering half of that crate needs one and is not
 # timed here.
 renew-render3d = { path = "../../crates/render3d" }
+# Bench-target-only, one per subsystem timed below: the fixed-point
+# rigid-body solver, path search and crowds, skeletal animation, the 2D
+# canvas recorder (no device), image codecs and processing, offline
+# audio mixing, and font layout and rasterisation.
+renew-fixed = { path = "../../crates/fixed" }
+renew-rigid = { path = "../../crates/rigid" }
+renew-nav = { path = "../../crates/nav" }
+renew-anim = { path = "../../crates/anim" }
+renew-canvas = { path = "../../crates/canvas" }
+renew-image = { path = "../../crates/image" }
+renew-audio = { path = "../../crates/audio" }
+renew-font = { path = "../../crates/font" }
 
 [lints]
 workspace = true
@@ -111,4 +123,32 @@ harness = false
 
 [[bench]]
 name = "render3d"
+harness = false
+
+[[bench]]
+name = "physics"
+harness = false
+
+[[bench]]
+name = "nav"
+harness = false
+
+[[bench]]
+name = "anim"
+harness = false
+
+[[bench]]
+name = "canvas"
+harness = false
+
+[[bench]]
+name = "image"
+harness = false
+
+[[bench]]
+name = "audio"
+harness = false
+
+[[bench]]
+name = "font"
 harness = false

@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["jpeg", "decoder", "image", "progressive", "gamedev"]
 categories = ["multimedia::images", "parser-implementations", "game-development"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-jpeg"
 homepage.workspace = true
 
 [package.metadata.renew]

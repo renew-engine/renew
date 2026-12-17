@@ -1,5 +1,9 @@
 # renew-rhi
 
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+[API reference](https://docs.rs/renew-rhi) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
 The engine's only interface to the GPU, over Vulkan: device bring-up,
 render targets and the v0 draw path. The caller describes a frame as data:
 it composes a `RenderDesc` on its own stack (a list of `Pass`es, each

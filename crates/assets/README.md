@@ -1,5 +1,9 @@
 # renew-assets
 
+*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
+
+API reference: `cargo doc -p renew-assets --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+
 Runtime asset management: finds asset bytes through a virtual file system,
 loads them off the main thread, and owns the results behind typed,
 reference-counted handles that follow hot reloads.

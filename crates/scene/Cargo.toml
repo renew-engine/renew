@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "scene-graph", "transform", "ecs", "engine"]
 categories = ["game-development", "data-structures"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-scene"
 homepage.workspace = true
 
 [package.metadata.renew]

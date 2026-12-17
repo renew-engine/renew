@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "physics", "rigid-body", "fixed-point", "deterministic"]
 categories = ["game-development", "simulation"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-rigid"
 homepage.workspace = true
 
 [package.metadata.renew]

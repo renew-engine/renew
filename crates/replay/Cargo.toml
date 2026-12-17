@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["replay", "deterministic", "gamedev", "input", "engine"]
 categories = ["game-development", "simulation"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-replay"
 homepage.workspace = true
 
 [package.metadata.renew]

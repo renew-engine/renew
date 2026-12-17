@@ -9,6 +9,7 @@ rust-version.workspace = true
 keywords = ["gamedev", "animation", "skeletal", "inverse-kinematics", "deterministic"]
 categories = ["game-development", "simulation"]
 readme = "README.md"
+documentation = "https://docs.rs/renew-anim"
 homepage.workspace = true
 
 [package.metadata.renew]
