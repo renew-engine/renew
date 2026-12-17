@@ -65,18 +65,13 @@ lines = [455, 517]
 reason = "A release-mode refusal guarded by a debug assertion on the same condition, so it is unreachable in any build that measures coverage. It is the last defence against dispatching on a poisoned pool, or over a live batch, in a build with assertions off."
 
 [[exempt]]
-file = "crates/asset/src/write.rs"
-lines = [94, 95, 100, 101, 105, 106, 129, 130, 133, 134]
-reason = "The width guards on the pack's own header fields. Reaching one needs more than four billion entries, or more than four gibibytes of names or of payload in a single pack; the per-entry pair is narrower still, since a name is already bounded to 1024 bytes and a blob length is a usize widening to u64. They are checked conversions rather than casts because a silently wrapped length is a reader pointed at arbitrary bytes, and because the count field is the kind that gets widened later. Unreachable on a 64-bit target and retained for the 32-bit one the platform list does not exclude."
-
-[[exempt]]
 file = "crates/rhi/src/vk/device.rs"
-lines = [243, 247, 248, 249, 250, 251, 252, 253]
+lines = [278, 279, 280, 281, 283]
 reason = "The unwind for the SECOND canonical set layout: if the uniform layout's creation fails, the sampled one made just above it is destroyed. Unreachable, and factoring did not change that - the fault suite arms one quirk per scenario and faults the FIRST vkCreateDescriptorSetLayout, so the second call is never made and this arm never runs. It was three times this size before, as a duplicated arm at each call site; owning both layouts in one helper left bring-up a single failure arm that the suite DOES drive and shrank the unreachable residue to these five lines. Reaching them needs a layer that fails the second call and not the first, which the quirk list does not offer and which would prove nothing the covered arm does not."
 
 [[exempt]]
 file = "crates/rhi/src/vk/buffer.rs"
-lines = [416]
+lines = [504]
 reason = "The full-table answer of the block-write tracker, which reports a buffer as already written when there is no room to record it. Unreachable: the frame contract bounds a frame's distinct resources below this table's width before any copy runs, and every distinct block buffer implies at least one distinct binding already counted against that bound. It is a return rather than an assert because the safe direction is to skip a redundant copy - the bytes are pointer-identical by the same contract - and because a panic here would be a memory-safety boundary the length assert below already owns."
 
 [[exempt]]
@@ -86,7 +81,7 @@ reason = "The unreachable arm of the write-claim table: no free slot to record a
 
 [[exempt]]
 file = "crates/rhi/src/vk/offscreen.rs"
-lines = [710]
+lines = [783]
 reason = "The unreachable arm of the walk's surface-depth barrier: a depth-carrying surface pass on a depthless target was already refused by the DepthUnsupported check before recording began, so the walk cannot hand this site a depth use with no depth image. The arm exists so the guaranteed-Some is stated without a banned expect; driving it would require breaking the refusal it stands behind."
 
 [[exempt]]
@@ -96,23 +91,13 @@ reason = "The settle arm for an entry that is neither sampled nor targeted. Unre
 
 [[exempt]]
 file = "crates/render3d/src/gpu.rs"
-lines = [1365, 1366]
+lines = [1366]
 reason = "The depthless-adapter arm of the shadow map's refusal, which translates the rendering crate's DepthUnsupported into this crate's own variant rather than reporting it as a texture failure. Unreachable wherever a depth format exists, which is every measuring lane's adapter: the format is chosen at device bring-up from a void query no fault layer can mutate, and the layer's quirk list carries no depthless-adapter quirk either. The sibling arm (any other creation failure) is driven by the R10 fault scenario."
 
 [[exempt]]
 file = "crates/render3d/src/scene.rs"
 lines = [249, 250, 251, 252]
 reason = "The arm that refuses a tangent frame when projecting the mapping onto the surface leaves nothing at all. Reachable only if `along_u` is parallel to the normal, and it cannot be: `flattened` is `along_u` with its normal component removed, so it is perpendicular by construction and stays perpendicular however small it gets. Two million adversarial sliver triangles - the shape that makes the cross product behind the normal cancel - did not reach it. Kept rather than deleted because it is the only answer this function would otherwise have for a caller whose mapping degenerates that far, and a reader with no answer for a case is worse than an arm no input has yet found."
-
-[[exempt]]
-file = "crates/render3d/src/gpu.rs"
-lines = [815]
-reason = "The creation-failure propagation on the cutout pipeline's bring-up. Never taken where creation succeeds, which is every measuring lane's adapter: provoking it needs a device refusing a pipeline the sibling paths already build, and the fault layer's quirk list carries no such refusal."
-
-[[exempt]]
-file = "crates/render3d/src/gpu.rs"
-lines = [911]
-reason = "The creation-failure propagation on the blended pipeline's bring-up - the same arm the cutout carries above it, for the same reason: no measuring lane's adapter refuses a pipeline its sibling paths already build."
 
 [[exempt]]
 file = "crates/render3d/src/gpu.rs"
@@ -131,17 +116,17 @@ reason = "The format-feature pre-check's refusal: every measuring lane's adapter
 
 [[exempt]]
 file = "crates/rhi/src/vk/offscreen.rs"
-lines = [387]
+lines = [445]
 reason = "The depthless-adapter arm of target creation: no depth image is built when the adapter refused the whole depth format chain. The pinned software rasterizer offers D32_SFLOAT, the format query is a void call no fault layer can mutate, and the device suite's probe asserts a format exists wherever the strict lane runs — so the arm is reachable only on hardware the lanes do not have. Its logic is one None."
 
 [[exempt]]
 file = "crates/rhi/src/vk/offscreen.rs"
-lines = [517, 518, 519]
+lines = [592, 593, 594]
 reason = "The DepthUnsupported refusal for a depth-carrying frame on a depthless adapter. Same unreachability as the creation arm above: every measuring lane's adapter offers a depth format, and the query that decides it cannot be faulted. The error construction is driven by the display test in the error module; the branch condition's false side runs on every depth-carrying frame."
 
 [[exempt]]
 file = "crates/rhi/src/vk/pipeline.rs"
-lines = [1414, 1415, 1416]
+lines = [1419, 1420, 1421]
 reason = "The DepthUnsupported refusal for a depth-state pipeline on a depthless adapter - the pipeline-creation twin of the target-side refusal, unreachable for the same reason: the lanes' adapters offer a depth format and the void format query cannot be faulted."
 
 [[exempt]]
@@ -151,17 +136,17 @@ reason = "The no-adapter fallback of the device-reuse test. Every lane that meas
 
 [[exempt]]
 file = "crates/rhi/src/vk/swapchain.rs"
-lines = [450]
+lines = [486]
 reason = "The dormant answer of the surface-transform accessor, which mirrors the extent accessor's dormant answer beside it. Reachable only where dormancy RETAINS a chain - the failed-quiesce corner - because every other parking destroys the chain, and a chainless target already answers identity by the arm below. Reaching it therefore needs a rotated surface and a wait-idle fault at once, and the fault suite arms one quirk per scenario. Deliberately an exemption rather than an assertion inside a rotated scenario: parking a rotated target destroys its chain, so such an assertion holds whether the guard exists or not - measured, not assumed, by deleting the guard and watching all 48 scenarios still pass."
 
 [[exempt]]
 file = "crates/rhi/src/vk/swapchain.rs"
-lines = [580, 581, 582]
+lines = [616, 617, 618]
 reason = "The DepthUnsupported refusal for a depth-carrying frame on a depthless adapter, window side - same unreachability as the offscreen twin: the lanes' adapters offer a depth format and the void format query cannot be faulted."
 
 [[exempt]]
 file = "crates/rhi/src/vk/swapchain.rs"
-lines = [1463]
+lines = [1515]
 reason = "The depthless-adapter side of chain population, where no per-slot depth images are built. Unreachable wherever a depth format exists, which is every measuring lane's adapter."
 
 [[exempt]]
@@ -170,64 +155,14 @@ lines = [197, 198]
 reason = "The arm that clears a voice whose sound index is missing. A voice is only ever created from an identifier the mixer already resolved against its own table, and the table only grows, so no input reaches this. It is retained because the alternative is indexing directly, which puts a panic on the audio callback - the one thread in the engine where a panic is an abort in a real-time deadline rather than a diagnosable failure. Unreachable on purpose, kept on purpose."
 
 [[exempt]]
-file = "tools/cli/src/main.rs"
-lines = [2219, 2220, 2222, 2223, 2224, 2225, 2226, 2237, 2241, 2242, 2243, 2245, 2249, 2263, 2264, 2265, 2267, 2268, 2269, 2270, 2271, 2272, 2273, 2274, 2275, 2276, 2277, 2278, 2280, 2284, 2285, 2308, 2326, 2327, 2328, 2329, 2336, 2337, 2338, 2339, 2340, 2341, 2342, 2345, 2349, 2350, 2351, 2355, 2735, 2736, 2737, 2738]
-reason = "The determinism emit half past its first child, plus the two arms that answer for a target this process is not running on. Reaching the emit arms from a test would mean building and running pinned runs under instrumentation: the report-reading arms need the first pinned run (renew-ui, no arguments) to compile and succeed, and the leg construction and write at the tail need all eleven - spread across six workspace packages, four of them samples and two engine crates - to succeed. The success path is not untested: the three determinism legs execute it on Linux, Windows and macOS on every push, and a failure there is what a broken emit looks like. Everything testable without a subprocess has been moved out - digests_from_output has seven cases beside it, digest_name is the one spelling both sides call, emit_note is unit-tested on both branches, pinned_invocation asserts the --target pass-through with no device, and the emit-red path is driven end to end by tests/targets.rs in both output modes. What is left is process orchestration, the leg written when every child succeeded, and the arms no gating push can reach: a compiler that answered and failed when asked its own version, a child that cannot start at all, a child whose report is unreadable, a leg file that cannot be written, one pinned run claiming a digest name another already used, and a working directory that has ceased to exist beneath the process. The --target arms are their own case: the refusal for a triple the table cannot name is reached by nothing at all, because every lane passes either a known triple or none, and it exists so a target added to CI and forgotten in that table fails loudly instead of emitting a leg labelled by a guess; the arm that labels a leg from its triple is executed only by the Android emulator lane, which is advisory and cannot redden main, so it is held by a lane whose red only a reader sees - which is the honest description until that row is signed and the lane gates."
-
-[[exempt]]
 file = "samples/cube/src/windowed.rs"
-lines = [634, 635, 636, 637, 638, 639, 713]
+lines = [634, 635, 636, 638, 639, 713]
 reason = "The two places a window resize is acted on: rebuilding the crosshair for the new shape, and telling the swapchain its new size. Both need a real window-system resize, and the lane that measures coverage has none - its windowed runs happen under a virtual display with no window manager, so the window it opens is the only size it will ever be. Note for anyone running coverage on a desktop: these lines ARE covered there, because a real window manager sends a resize on the way up, and the gate will call this exemption stale. The gate that decides is the headless one. Everything these lines follow from is covered everywhere: record_present drives the recovery from a dormant swapchain with a constructed outcome, the resize event handler is driven with a constructed event, and the crosshair geometry is checked at four aspects without a device."
 
 [[exempt]]
 file = "crates/core/platform/src/window.rs"
-lines = [1018, 1019]
-reason = "Handing a fullscreen request to the live window - its brace and its one statement. The closing brace is reached by every iteration that evaluates the condition, so it is covered and is not listed. The decision above it is covered - LoopControl carries the request three-valued, a unit test drives every combination of it, and another drives one through the loop iteration so both conditions on the line above are evaluated. What is left is the one line that touches the windowing crate, and reaching it needs a real window on a real monitor: the harness cannot host the event loop that would produce one, and the runs that do have a window are under a virtual display where nothing asks for fullscreen. Deliberately narrow: the conditions above are NOT exempted, because the loop test reaches them."
-
-[[exempt]]
-file = "crates/core/platform/src/window.rs"
-lines = [918, 919, 920, 921]
-reason = "The body of the window-creation branch that hands an application's icon to the windowing crate. It is inside `open`, which needs a live event loop no unit test can host: the branch is reached only when a real window is about to exist, and the windowed smoke test that does reach `open` uses an application with no icon, because an application that had one would be asserting on a picture nobody can see from a test. The parts that can be checked without a window are, and they are the parts that can be wrong - `WindowIcon::from_rgba` refuses bytes that do not match their dimensions, `IconError` says which refusal and with what numbers, and the trait method defaults to nothing. What is left here is three lines of handing validated bytes to a builder."
-
-[[exempt]]
-file = "crates/core/platform/src/window.rs"
-lines = [1180, 1181]
-reason = "The scale-factor and keyboard arms of the winit event translation. Neither payload type has a public constructor in the pinned windowing crate, so the input cannot be built outside it, and neither event can be provoked from inside the process. Each arm is a single delegation to a helper that IS driven directly, so the translation logic itself is covered. Note for local runs: on a machine with a live desktop a stray keyboard event can reach the window smoke test's real window and cover the keyboard arm, which then reports as a stale exemption. Under the virtual display CI uses there is no keyboard, so it is stable there; if this flaps locally, that is why."
-
-[[exempt]]
-file = "crates/core/platform/src/window.rs"
-lines = [2091]
-reason = "A test double's required method that cannot be called: its argument borrows a live OS window, which needs a main-thread event loop the test harness cannot host."
-
-[[exempt]]
-file = "crates/core/platform/src/window.rs"
-lines = [2400, 2401, 2402, 2468, 2469, 2470, 2494, 2495, 2496, 2553, 2554, 2555]
-reason = "Required trait methods of four single-purpose test doubles (the epoch-ordering probe, the defaulted-release app, the interruption counter and the app that ignores interruptions), whose tests drive only the surface-release and interruption paths. ready cannot be called for the same reason as the double above; event and update are empty stubs a test could call but only to color lines while asserting nothing, which is the vacuity this suite exists to refuse."
-
-[[exempt]]
-file = "crates/core/platform/src/window.rs"
-lines = [1074, 1078, 1080, 1081, 1082, 1083, 1084, 1085, 1086, 1087, 1088, 1089]
-reason = "The suspend handler's body - the delegation to the shared transition and the platform branch beneath it, not the transition itself, which is a free function a unit test drives directly for exactly this reason. No desktop platform ever emits a suspend, the windowing crate's callback argument has no public constructor, and the harness cannot host the loop that would produce one — so no lane that runs on a desktop can enter it. The epoch half IS covered: close_epoch is driven by the unit suite with an epoch genuinely open, and close_surface's delegation to it is pinned by the modifier-reset test. The residue — the platform branch, the delegation call, and the park that stops a backgrounded loop polling — waits on the first execution lane, whose opening suspend cycle is its regression test; none of it is assumed covered."
-
-[[exempt]]
-file = "crates/core/platform/src/window.rs"
-lines = [1235, 1238]
-reason = "The key arm of typed_characters: the only arm that reads text off an OS key event. winit's KeyEvent carries a pub(crate) platform_specific field, so it cannot be constructed outside that crate and this arm cannot be entered from a test - checked in the pinned source rather than assumed. What the arm decides is covered without it: committed is a free function driven directly with both press and release, printable is driven over the control range, and the synthetic-event filter is a pattern in the match rather than a branch of its own. Deliberately narrow: the `_ => None` arm below is NOT exempted, because every non-key event a test dispatches enters it."
-
-[[exempt]]
-file = "crates/core/platform/src/window.rs"
-lines = [976, 977]
-reason = "Delivering the characters an OS key event committed - the delivery line and the loop close the gate attributes with it. Unreachable for the same root cause as the typed_characters key arm below: the loop only has a body to run when that arm yields text, and that needs an unconstructible KeyEvent. The narrowness is measured rather than asserted: the guard above and the loop head itself are entered by every dispatched non-commanding event and the gate reports both covered. What is exempt here is the delivery, not the decision to deliver."
-
-[[exempt]]
-file = "crates/core/platform/src/window.rs"
-lines = [1108, 1109, 1110, 1111, 1112, 1113, 1114, 1115, 1116, 1117]
+lines = [1210, 1211, 1212, 1213, 1214, 1215, 1216, 1218, 1219]
 reason = "Delivering raw device motion. No lane has a mouse - the windowed runs happen under a virtual display, which reports no device movement - so this callback is never entered there. What it decides IS covered: translate_device_event is driven with constructed winit events, and the sample's accumulator and whole-degree boundary are driven with constructed deltas. This is the arm, not the argument. Deliberately narrow: the cursor grab and its reapplication on focus are NOT exempted, because a window under a virtual display does receive focus events and the gate is the authority on whether those arms run. Note for local runs: a machine with a real mouse enters this callback during the window smoke test and most of these lines then report as stale exemptions; under CI's virtual display they are stable."
-
-[[exempt]]
-file = "crates/ui/src/bin/ui_digest.rs"
-lines = [33, 34, 41, 42]
-reason = "The scenario binary's two refusal arms: the argument guard (a drifted pinned-run row must fail loudly rather than run a different scenario under the same name) and the impossible-construction arm (reachable only if a four-insert scenario overflows a sixteen-node limit; a vacuous zero digest must never reach the comparison). Each is two lines - a message and a nonzero exit - and an exiting process does not reliably flush its coverage counters, so exercising them under the instrumented lane would hinge on an exit-path implementation detail rather than prove anything. The happy path is executed by the lane's own run of the binary."
 
 [[exempt]]
 file = "samples/glide/src/windowed.rs"
@@ -238,7 +173,6 @@ reason = "The menu-open half of the draw: the presenter's snapshots advanced and
 file = "crates/volume/src/volume.rs"
 lines = [248, 268]
 reason = "Two restatements of a bound already proved, re-anchored from 220 and 240 by content rather than by arithmetic. `index_of` returns only indices inside the cells vector, and the chunk is that index divided by the chunk size, so neither the slot lookup at 248 nor the version lookup at 268 can be absent. The let-else and the if-let say so without a banned expect, which is the shape the sibling exemptions in the rendering crate record for the same reason. Driving either would mean breaking the bounds check they stand behind."
-
 
 [[exempt]]
 file = "crates/net/src/wire.rs"
@@ -257,8 +191,8 @@ reason = "The same narrowing on both sides of the channel. On the send side the 
 
 [[exempt]]
 file = "crates/net/src/session.rs"
-lines = [622, 783, 837, 1150, 1162, 1186]
-reason = "Six arms no input can drive. The first is `advance`'s desync return, and it is exempted with its limits stated rather than quietly: a desync ends at once where a departure drains, because ticks confirmed after a divergence would be run on top of a world already known to disagree. Every fixture tried raised the desync from `commit`, and by that point the frontier held nothing further, so deleting the arm changed no observable behaviour and a test written against it passed either way - it was deleted rather than kept as decoration. Demonstrating it needs a divergence raised by an arriving digest datagram while confirmed ticks are still in hand, which is a fixture worth building and was not built here. The arm stays because the property is real even where this suite cannot yet reach it, and a safety branch removed for being hard to observe is how the observation stops being possible at all. `render` cannot be called with the terminal emission because the cursor that produces it returns None first, and `render_inputs` cannot see a zero local tick because inputs are only emitted once the session is playing, which requires at least one submission. The backwards walk's missing-frame break cannot fire either: it looks at most eight ticks back and the ring holds sixty-four, so those frames are always present. The remaining two are region ends inside `next_outbound` and `write_frame` whose bodies are covered. All six are kept rather than deleted because each states a bound that would stop being true if a ceiling moved, which is exactly when a silent wrong answer would cost the most."
+lines = [783, 837, 1150, 1162, 1186]
+reason = "Five arms no input can drive. `render` cannot be called with the terminal emission because the cursor that produces it returns None first, and `render_inputs` cannot see a zero local tick because inputs are only emitted once the session is playing, which requires at least one submission. The backwards walk's missing-frame break cannot fire either: it looks at most eight ticks back and the ring holds sixty-four, so those frames are always present. The remaining two are region ends inside `next_outbound` and `write_frame` whose bodies are covered. All five are kept rather than deleted because each states a bound that would stop being true if a ceiling moved, which is exactly when a silent wrong answer would cost the most."
 
 [[exempt]]
 file = "crates/net/src/lib.rs"
@@ -281,31 +215,1866 @@ lines = [99, 100, 105, 106, 195, 231, 245]
 reason = "The scenario binary's refusal arms, and the three ways it gives up. The argument guard exists so a drifted pinned-run row fails loudly rather than running a different scenario under the same name; the not-enough-ticks arm exists so a short run can never print a digest every target would agree on. Each is a message and a nonzero exit, and an exiting process does not reliably flush its coverage counters, so exercising them under instrumentation would hinge on an exit-path detail rather than prove anything — the same reason the widget tree's witness exempts its own pair. The remaining three are the give-up paths inside the run: a session that ends mid-scenario, and the pump ceiling running out. Reaching any of them means the scenario deadlocked, which is a failure the lane reports by exit code; a test that drove one would be asserting that a deliberately survivable link is not survivable. The happy path is executed by the lane's own run of the binary."
 
 [[exempt]]
-file = "crates/ui/src/bin/ui_digest.rs"
-lines = [88]
-reason = "The bail arm of the guard that proves the scenario's typed events reached a field. It cannot fire while the scenario is correct — the script types two characters and removes one — and that is exactly its job: it exists so that a change moving focus off the field before the typing ends the run instead of silently emptying the only part of the scenario that exercises text. Making the field claim a no-op demonstrates that emptiness and watching every test stay green and the reported event count stay at twenty-seven, which is why the guard is here rather than trusted. Exempted rather than driven: reaching it needs the scenario broken, and a test that breaks the scenario to watch the guard fire would be asserting that a deliberately broken scenario is broken."
+file = "crates/png/src/inflate.rs"
+lines = [406]
+reason = "The fallthrough arm of the code-length symbol match, which a nineteen-entry table cannot reach: `Huffman::new` is built from exactly nineteen lengths, so every symbol it can hand back is 0..=18 and the arms above cover all of them. Kept because the match is on a `u16` and the compiler requires an arm — deleting it is not an option, and returning something other than a refusal there would be a decoder that trusted a value it had not checked."
 
 [[exempt]]
-file = "crates/ui/src/input.rs"
-lines = [213]
-reason = "The slot lookup in `edit_focused`, refused a line after `field_slot` returned the same index. `field_slot` finds it with `position` over the very array being indexed here, so a miss would mean the array shrank between two statements. Written as a refusal because the crate bans unchecked indexing, and kept rather than restructured because the arm above it — focus on a node that is not a field — looks identical and is entirely reachable: a player clicks a button and types. That one has a test. This one cannot."
+file = "crates/anim/src/blend.rs"
+lines = [549]
+reason = "fallback to the nearest sample when every gradient band weighs zero; a randomised search over thousands of sample sets and parameters out to the edge of the number range never produced it, because the sample extreme in the parameter's direction always keeps full weight"
+
+[[exempt]]
+file = "crates/anim/src/graph.rs"
+lines = [1290]
+reason = "normalising the fading list when its weights sum to zero; the state just left always carries positive weight into the list, so the sum is positive by construction"
+
+[[exempt]]
+file = "crates/app/src/capture.rs"
+lines = [42, 67, 68, 69, 71]
+reason = "The device or the offscreen target refused by the driver: the extent was already checked against the framework's own limits, so only a failing driver reaches these, and none can be induced without faking one."
+
+[[exempt]]
+file = "crates/app/src/capture.rs"
+lines = [48, 49, 50, 51]
+reason = "A capture run with no picture path: App::validate refuses that configuration before any driver runs, so this guard against a caller bypassing validation is unreachable through the public interface."
+
+[[exempt]]
+file = "crates/app/src/gpu.rs"
+lines = [129, 134, 135, 160, 165, 166, 211, 281]
+reason = "Error mappings for a device that fails while rendering, changing the present mode or resizing the swapchain; they run only when the driver reports a failure, which a working driver does not."
+
+[[exempt]]
+file = "crates/app/src/crash.rs"
+lines = [239]
+reason = "The release arm of a cfg!(debug_assertions) choice: coverage is measured on debug builds, where this arm cannot run."
+
+[[exempt]]
+file = "crates/app/src/input.rs"
+lines = [193, 283, 286, 658, 704, 996, 1025]
+reason = "Invariants of fixed tables: an axis index is below the six-slot array, controller slots are below four, the event-order list matches the two event lists it indexes, and a map is looked up right after it was inserted; none can fail through the public interface."
+
+[[exempt]]
+file = "crates/app/src/plugin.rs"
+lines = [102, 151]
+reason = "A stage index is always below the stage count (Stage::index is a discriminant of a closed enum), so the lookup that guards it cannot miss."
+
+[[exempt]]
+file = "crates/app/src/pacing.rs"
+lines = [424]
+reason = "The ring index is reduced modulo the ring length on every write, so the slot lookup cannot miss."
+
+[[exempt]]
+file = "crates/app/src/resources.rs"
+lines = [122, 127]
+reason = "put_boxed finds the slot it just binary-searched, and the insertion order list always holds an id that was inserted earlier; neither branch can be taken."
+
+[[exempt]]
+file = "crates/app/src/replay.rs"
+lines = [321, 322, 381, 382, 452]
+reason = "Refusals of a header or trace the code itself builds from constant keys and values it has already validated; the builders accept all of them, so the error arms cannot run."
+
+[[exempt]]
+file = "crates/app/src/windowed.rs"
+lines = [90, 91, 92, 95, 96, 97]
+reason = "The window loop failing to exist (no display server, or the platform refusing to create a loop); CI runs under a virtual display, and a test process cannot take the display away and still start a loop."
+
+[[exempt]]
+file = "crates/app/src/windowed.rs"
+lines = [152]
+reason = "The driver refusing to create the swapchain for an open window: reachable only by a failing driver."
+
+[[exempt]]
+file = "samples/showcase/src/assets.rs"
+lines = [55, 60, 61, 62]
+reason = "A file that exists but cannot be read (a race with deletion), and a path with no parent; neither can be produced by a test without faking the filesystem."
+
+[[exempt]]
+file = "samples/showcase/src/effects.rs"
+lines = [30, 31, 32, 34, 35, 37]
+reason = "Conversion of the particle renderer's pipeline, texture and buffer errors into the scene renderer's; they run only when the driver fails."
+
+[[exempt]]
+file = "crates/app/src/crash.rs"
+lines = [96, 106]
+reason = "The thread's run list is borrowed only inside the enter and leave closures, which call nothing that could re-enter them, so its borrow cannot fail there."
+
+[[exempt]]
+file = "crates/app/src/runner.rs"
+lines = [307, 799]
+reason = "The recording is borrowed elsewhere only by the crash hook during a panic on this thread, which start-up and shutdown never overlap, so the borrow they take cannot fail."
+
+[[exempt]]
+file = "crates/app/src/runner.rs"
+lines = [556]
+reason = "The trace decoder produces exactly one extended event, the pointer leaving, so the guard on the replayed extended event is never false."
+
+[[exempt]]
+file = "crates/app/src/runner.rs"
+lines = [710]
+reason = "The clear of a frame nobody drew failing: only a device that fails while rendering reaches it."
+
+[[exempt]]
+file = "crates/app/src/screens.rs"
+lines = [303]
+reason = "A push is made only by a screen still on the stack, so the stack always has a top to pause."
+
+[[exempt]]
+file = "crates/app/src/plugins/actions.rs"
+lines = [94]
+reason = "The per-tick input view yields only window and controller events, so the catch-all arm of the action layer's feed cannot run."
+
+[[exempt]]
+file = "crates/app/src/plugins/assets.rs"
+lines = [134]
+reason = "The asset server failing to start: it refuses only when the operating system will not start its loader threads."
+
+[[exempt]]
+file = "crates/app/src/plugins/audio.rs"
+lines = [76, 77]
+reason = "The sound card refusing the stream: without the audio feature the output is the null device, which always starts, and with it only a failing device reaches this."
+
+[[exempt]]
+file = "crates/app/src/plugins/canvas.rs"
+lines = [108, 195]
+reason = "The canvas renderer refusing to be created or to upload a frame: device refusals of buffers and pipelines that a working driver grants."
+
+[[exempt]]
+file = "crates/app/src/plugins/render.rs"
+lines = [173]
+reason = "The scene renderer refusing to be created: its sizes are clamped first, so only the device refusing its pipelines and images reaches this."
+
+[[exempt]]
+file = "crates/app/src/plugins/ui.rs"
+lines = [267]
+reason = "The interface painter refusing to be created: a device refusal of its glyph atlas or pipelines that a working driver grants."
+
+[[exempt]]
+file = "crates/app/src/windowed.rs"
+lines = [157, 158, 159, 160]
+reason = "The note for a display that does not offer the asked present mode: the drivers on the test machines offer every mode, and a test cannot take one away."
+
+[[exempt]]
+file = "crates/app/src/windowed.rs"
+lines = [182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 376]
+reason = "Restoring the window target after the platform took the surface away and gave it back: desktop platforms never take a window's surface, and a test process cannot make one do so."
+
+[[exempt]]
+file = "crates/app/src/windowed.rs"
+lines = [208]
+reason = "The driver refusing to rebuild the swapchain at the window's new size: reachable only by a failing driver."
+
+[[exempt]]
+file = "crates/app/src/windowed.rs"
+lines = [283]
+reason = "A controller event from the machine's own controllers: no test machine has a physical controller attached (injected controller events take the runner's path, which is tested)."
+
+[[exempt]]
+file = "crates/app/src/windowed.rs"
+lines = [371]
+reason = "A newly created window reporting a scale factor that is not a positive number: no platform does, and a test cannot make one."
+
+[[exempt]]
+file = "samples/showcase/src/campfire.rs"
+lines = [46]
+reason = "The particle drawer refusing to be built: device refusals of its pipelines and buffers that a working driver grants."
+
+[[exempt]]
+file = "samples/showcase/src/campfire.rs"
+lines = [110]
+reason = "The effects resource is inserted by the scene's constructor and never removed, so the guard in the scene's update cannot fail."
+
+[[exempt]]
+file = "samples/showcase/src/effects.rs"
+lines = [99]
+reason = "The effects drawer's arm for a view after the first: the effects scene renders a single view."
+
+[[exempt]]
+file = "samples/showcase/src/effects.rs"
+lines = [111]
+reason = "The stand-in direction for a frame with no sun: the effects scene is the night landscape, which always sets its moonlit sun."
+
+[[exempt]]
+file = "samples/showcase/src/landscape.rs"
+lines = [508]
+reason = "The day-cycle look finding no renderer while drawing: a scene draws only in a run with a GPU, where the render plugin has created one."
+
+[[exempt]]
+file = "samples/showcase/src/physics.rs"
+lines = [289]
+reason = "The physics scene drawing without its visuals: they are built whenever a renderer exists, and the scene draws only in a run that has one."
+
+[[exempt]]
+file = "samples/showcase/src/physics.rs"
+lines = [346, 378]
+reason = "A brick or the ball missing from the world while drawing: the scenes add every body once and never remove one."
+
+[[exempt]]
+file = "crates/audio/src/mixer.rs"
+lines = [236, 271]
+reason = "Two guards of the older fixed-voice mixer that no input reaches: in start_pending_sounds the arm for a drained slot that holds no Play command (the ring drains only filled slots, and Play is its only command), and in start the case where every voice is busy yet none is found to replace (the mixer always has voices, so a busy table has an oldest). Kept so the callback never indexes on an assumption."
+
+[[exempt]]
+file = "crates/audio/src/engine.rs"
+lines = [985]
+reason = "The zero-frame arm of the stream pump's read: the pump only reaches the read with at least 64 free frames, a scratch of 4096 frames and budget left, and a loop end ahead of the position, so it never asks for nothing. It spares the decoder an empty slice should that ever change."
+
+[[exempt]]
+file = "crates/audio/src/engine.rs"
+lines = [1413, 1431, 2379]
+reason = "Game-side guards on tables sized together at construction: release_voice on a slot that is not active (both callers pass a slot just allocated or just confirmed active), the audibility cell of a voice index (the table has one cell per voice), and the meter cells of a bus (one per possible bus, and a BusId never exceeds the bus limit). Each answers safely rather than indexing."
+
+[[exempt]]
+file = "crates/audio/src/music.rs"
+lines = [435, 468, 531]
+reason = "Music player guards no input reaches: next_sync_frame finding no track for the playing one and play_at finding none on its second look (tracks are only ever added, and the playing track and the id play_at already checked both name one), and next_sync_frame falling back when the computed frame is not finite (every operand is a finite clock, a held tempo and a length, with the rate ratio held above zero)."
+
+[[exempt]]
+file = "crates/audio/src/render.rs"
+lines = [252, 282, 2122]
+reason = "Voice guards the renderer cannot be driven into: apply_seek with no seek pending (every caller sets or checks one first), base_ratio meeting a ratio that is not a number (pitch, bus pitch and rate ratio are each held finite before they multiply), and render_segment asked for no frames (render_voice passes at least one frame of the block)."
+
+[[exempt]]
+file = "crates/audio/src/render.rs"
+lines = [610, 617]
+reason = "Two shapes fill can never see: a device frame that is neither one channel nor at least two (the channel count is held to 1..64 when the engine is built), and an output with no tail past the whole frames (the frame count is the buffer length divided by the channel count, so the slice always exists)."
+
+[[exempt]]
+file = "crates/audio/src/render.rs"
+lines = [631, 632, 633, 634, 635, 636, 637, 638, 639, 641]
+reason = "The branch of advance for a device wider than its 512-sample scratch holds in one frame. engine() holds the channel count to 64, and the renderer is only built there, so a frame always fits; the branch keeps advance total should that limit be raised."
+
+[[exempt]]
+file = "crates/audio/src/render.rs"
+lines = [1563]
+reason = "The early exit in process_buses for a master already mixed when the walk reaches its last position. The walk skips the master wherever the published order puts it and mixes it only at that last position, so it is never already mixed there; the exit keeps the master from being mixed twice whatever order arrives."
+
+[[exempt]]
+file = "crates/audio/src/render.rs"
+lines = [1804, 1836, 1876, 1919]
+reason = "Audio-thread lookups whose failure no input reaches: mix_add finding no mix lane for a bus (the bus index is reduced modulo the bus count first), follow_stream_marks called for a source that is not a stream (its one caller is the stream arm), pull finding no sound for a playing voice (unloading a sound ends its voices first), and pull finding fewer samples than the clamped length (the length is clamped to the samples present). Each returns rather than panicking on the audio callback."
+
+[[exempt]]
+file = "crates/audio/src/resample.rs"
+lines = [207]
+reason = "The exit from the sinc interpolation loop when a kernel row or the history window is shorter than the tap count. The tables hold one row past the last phase and the history is sized for the largest block at the largest ratio plus the taps, so the chunks always exist; it replaces an index that could panic on the audio thread."
+
+[[exempt]]
+file = "crates/audio/src/effects.rs"
+lines = [275, 547, 1589]
+reason = "DSP guards no parameter reaches: BiquadCoeffs::design falling back to identity when the leading denominator vanishes (with frequency, Q and gain held to their ranges it never falls below about 0.06), DelayLine::push finding no slot at the write head (the head wraps before it reaches the length), and the limiter replacing an envelope that is not finite (the minimum it is drawn from is a ratio of finite, held levels)."
+
+[[exempt]]
+file = "crates/audio/src/wave.rs"
+lines = [319]
+reason = "The end of the chunk walk when the next chunk offset overflows. The offset is a buffer index plus a 32-bit size and its pad byte, which cannot overflow a 64-bit index; the arm exists for 32-bit targets, which no measuring lane runs."
+
+[[exempt]]
+file = "crates/audio/src/wave.rs"
+lines = [411, 419, 423, 481, 542, 550, 666]
+reason = "Decoder arms the layout rules out: decode_plain given an ADPCM encoding and decode_block given a plain one (each is called only for its own kind), an ADPCM block shorter than its header or given no room (a partial block is counted only when it holds a header and more, and every caller passes room for at least one frame), a block index past the data (blocks are counted from the data length), and a streaming read finding no frames left in a decoded block (each block decodes exactly the frames the layout counted for it)."
+
+[[exempt]]
+file = "crates/canvas/src/canvas.rs"
+lines = [617]
+reason = "The refusal in `clip_rounded_rect` when the clip-node count no longer fits a u32: it needs four billion nested rounded clips recorded in one frame, which no machine holds. Kept fallible because the index doubles as the NONE sentinel and a wrapped one would alias it."
+
+[[exempt]]
+file = "crates/canvas/src/canvas.rs"
+lines = [714, 823, 861]
+reason = "The absent arms of the `pages.get_mut(start..)` lookups in `new_page`, `ramp_slot` and `mask_slot`. `new_page` resizes the page buffer to cover that start on the line before, and the other two index the current page, which every frame has from `begin_frame` on. Written as lookups because the crate bans unchecked indexing."
+
+[[exempt]]
+file = "crates/canvas/src/canvas.rs"
+lines = [838, 853]
+reason = "The missing-node arms of `mask_slot`'s walk up the clip chain. Every link is an index `clip_rounded_rect` pushed into `clip_nodes`, and nodes are only ever cleared together with the state that names them, at `begin_frame`, so the lookups cannot miss."
+
+[[exempt]]
+file = "crates/canvas/src/canvas.rs"
+lines = [1049, 1067]
+reason = "The no-batch arms of `batches.last_mut()` in `resolve` and `count_instances`. A canvas always holds a batch: `new` begins a zero-sized frame and every `begin_frame` and `new_page` pushes one before anything is recorded."
+
+[[exempt]]
+file = "crates/canvas/src/canvas.rs"
+lines = [1237]
+reason = "The out-of-range arm in `push_stroke_cells` when a cell's triangle index misses `tris`. The binner builds every index from an enumeration of that same slice, so none can exceed it."
+
+[[exempt]]
+file = "crates/canvas/src/cells.rs"
+lines = [220]
+reason = "The `index.get` miss while a cell is split in `Binner::bin`. A cell's start and length are only ever written from positions already pushed to `index`, so the range always lies inside it."
+
+[[exempt]]
+file = "crates/canvas/src/gpu.rs"
+lines = [647, 673]
+reason = "In `update_image` and `remove_image`, the arms where a slot that `slot` just found live has no image or has vanished. A live slot has its bind group, and every path that clears the group (only `remove_image`) clears the image with it, between statements nothing else runs."
+
+[[exempt]]
+file = "crates/canvas/src/gpu.rs"
+lines = [708, 786]
+reason = "The zero-size early returns of `sync_atlas` and `sync_mask_page`. A glyph atlas is clamped to at least 64 texels each way by renew-font, and a mask page is only added to place a tile, which at most TILE texels a side always fits a fresh page and gives it its first height, so neither can be empty when mirrored."
+
+[[exempt]]
+file = "crates/canvas/src/gpu.rs"
+lines = [734, 741, 806]
+reason = "The range-miss arms of the dirty-rectangle uploads in `sync_atlas` and `sync_mask_page`. The dirty rectangle is held inside the atlas or page by the code that marks it, so every row slice exists and the packed byte count always matches; written as lookups because the crate bans unchecked indexing."
+
+[[exempt]]
+file = "crates/canvas/src/gpu.rs"
+lines = [892]
+reason = "The else of the paired lookup into `masks` and `mask_generations` in `prepare`. Both vectors are resized to the page count immediately above, so every page index is present in each."
+
+[[exempt]]
+file = "crates/canvas/src/mask.rs"
+lines = [345, 346, 374, 481]
+reason = "The repack-failure path of `compact`: a kept mask whose tiles find no room when repacked into emptied pages, and the no-evict refusal in `place` that reports it. Every kept mask coexisted in the atlas before the repack and is re-placed in its original order, and no arrangement driven through the public recorder or built directly in the unit tests made that repacking run out of room. The fallback is kept because it is the safe outcome should shelf fragmentation ever produce such a case: the mask is rasterised again on its next draw."
+
+[[exempt]]
+file = "crates/canvas/src/mask.rs"
+lines = [359, 361, 500, 512, 535, 542, 608, 611]
+reason = "Range and lookup misses in `compact`'s tile copy, `evict_idle_page`'s busy marking, `take_back` and `insert`'s tile copy. Page indices come from `place`, which only returns pages it holds; undo records name shelves they opened; and every source and destination row lies inside the mask or page it was allocated from. Written as lookups because the crate bans unchecked indexing."
+
+[[exempt]]
+file = "crates/canvas/src/path.rs"
+lines = [376, 396, 422]
+reason = "In the flattener, the `break` arms of the quadratic and cubic verbs when the point list runs short, and a close with no open sub-path. `Path` pushes each verb together with exactly its points, and pushes a close verb only while a sub-path is open, so neither can happen from any sequence of public calls."
+
+[[exempt]]
+file = "crates/canvas/src/raster.rs"
+lines = [180, 346, 402]
+reason = "Three arms of the scanline rasteriser no region reaches: `add_side` on a zero-width row (the row is always the region width plus one, and an empty region returns before any row is built), an edge reached after its own bottom (edges are sorted by top and admitted in the row that holds it), and `row.last_mut()` being empty (the row is never empty)."
+
+[[exempt]]
+file = "crates/canvas/src/tess.rs"
+lines = [385, 520]
+reason = "The fall-through of a stroke station with neither a previous nor a next segment (stations are only built for contours of three or more points) and the pen push in the dash walker while neither heading nor drawing (the walker opens a dash before it pushes any point)."
+
+[[exempt]]
+file = "crates/canvas/src/tess.rs"
+lines = [929, 1117]
+reason = "In the mask draw loop, `tile` missing an index below `tile_count` for the same entry; and in the convex fill, `finite_bounds` empty right after `convex_fill` accepted the same points, which it only does when they are finite. Both restate a bound the line before established."
+
+[[exempt]]
+file = "crates/canvas/src/text.rs"
+lines = [484]
+reason = "The miss in `sdf_run` when a selected glyph index is past the run. Indices are either the run's own range or the list `coverage_run` built by enumerating that same run immediately before."
+
+[[exempt]]
+file = "tools/cli/src/cli.rs"
+lines = [410, 411, 412, 413, 414, 415, 416, 417, 418, 420, 421, 422, 423, 424, 425, 426, 427, 428, 430, 431, 432, 433, 434, 435, 436, 437, 438, 440, 441, 442, 443, 444, 445, 446, 447, 448]
+reason = "The four const fn constructors that build the static flag tables (valued, needed, switch, repeated). They are evaluated by the compiler while the statics are built and are never called at run time, so no instrumented counter can see them; the flag tables they produce are exercised by every parse test."
+
+[[exempt]]
+file = "tools/cli/src/cli.rs"
+lines = [790]
+reason = "The fallback arm of the message-text lookup for a required flag. Every flag the tables mark required is either --from or --out, which have their own arms, so the arm exists only for a future required flag."
+
+[[exempt]]
+file = "tools/cli/src/determinism.rs"
+lines = [850]
+reason = "The panic message closure of a test helper that asks rustc to print a target's cfg; it runs only when rustc itself cannot be started, which would also stop the build the test runs in."
+
+[[exempt]]
+file = "tools/cli/src/main.rs"
+lines = [784]
+reason = "The closing branch of the narrowing that takes the kept bytes of an image the importer was told to keep. The importer keeps bytes exactly when this flag is set, so the absent case cannot arise; the comment above it says why it is written as a narrowing rather than a match arm."
+
+[[exempt]]
+file = "tools/cli/src/main.rs"
+lines = [2410]
+reason = "The manifest read in the target classifier, which runs on a root that the anchoring step has just read the same manifest from; a failure here would be the file vanishing between two reads a few lines of control flow apart."
+
+[[exempt]]
+file = "tools/cli/src/main.rs"
+lines = [2634, 2635, 2636, 2637, 2638]
+reason = "The abort for two pinned runs reporting the same digest key. Keys are the run name crossed with the report field and the table of pinned runs is a compile-time constant whose names are unique (a unit test pins that), so the guard only fires if the table is edited into an inconsistent state."
+
+[[exempt]]
+file = "tools/cli/src/structure.rs"
+lines = [762, 767, 775, 795]
+reason = "The absent-entry branches of the dependency-cycle walk's bookkeeping: the state vector has one entry per crate and every index comes from enumerating the same crates, and the walk stack is non-empty inside its loop, so these lookups cannot miss."
+
+[[exempt]]
+file = "tools/cli/src/structure.rs"
+lines = [1458]
+reason = "The failure message argument of an assertion in a unit test; it is evaluated only when the assertion fails."
+
+[[exempt]]
+file = "tools/cli/src/tasks/media.rs"
+lines = [103]
+reason = "The error mapping of the resize call. The only errors the resampler returns are a zero or oversize target, and the flag parser has already refused a zero size and capped each side, so a size that reaches the resampler is accepted."
+
+[[exempt]]
+file = "tools/cli/src/tasks/media.rs"
+lines = [346, 361, 455]
+reason = "Lookups of a font face by the identifier the font library returned a moment earlier (the can-not-be-looked-up refusal, the loop exit on a missing face, and the absent line-metrics branch). The library owns the face for the whole call, so the lookups cannot miss."
+
+[[exempt]]
+file = "tools/cli/src/tasks/media.rs"
+lines = [410]
+reason = "The error mapping of building the atlas image from the atlas's own pixel buffer, whose length is the atlas width times its height times its channel count by construction."
+
+[[exempt]]
+file = "tools/cli/src/tasks/media.rs"
+lines = [543]
+reason = "The zero sample-rate branch of the duration calculation. The WAV reader refuses a file declaring a sample rate below its minimum before the facts are built, so a rate of zero never reaches it."
+
+[[exempt]]
+file = "tools/cli/src/tasks/media.rs"
+lines = [927]
+reason = "The error mapping of finishing the pack builder. Finishing fails only on duplicate names, a bad alignment, or a width overflow of the header; names come from distinct file system entries, alignment is the builder's default, and a width overflow needs gibibytes of input."
+
+[[exempt]]
+file = "tools/cli/src/tasks/navmesh.rs"
+lines = [79]
+reason = "The fallback folder when the model path has no parent. The path is joined onto the working directory before this point, so it always has one."
+
+[[exempt]]
+file = "tools/cli/src/tasks/navmesh.rs"
+lines = [95, 99, 100, 101, 102]
+reason = "The refusal for a flattened scene over the size cap, and the refusal for a scene with no triangle. The importer refuses a model with no geometry before this point, and the cap is a gibibyte of indices, which no test can build without allocating it."
+
+[[exempt]]
+file = "tools/cli/src/tasks/process.rs"
+lines = [116, 122, 169]
+reason = "The absent-pipe branches (standard output or standard error missing from a child started with both piped) and the failed wait after a child has already been reaped. The child is spawned with both streams piped, so the pipes are always present, and waiting on a live child does not fail."
+
+[[exempt]]
+file = "tools/cli/src/tasks/project.rs"
+lines = [54, 55]
+reason = "The last step of the engine search, which falls back to the checkout this tool was built from. That checkout is the repository the tests run in, so it is always an engine; the step returns nothing only for an installed binary whose build tree is gone."
+
+[[exempt]]
+file = "tools/cli/src/tasks/project.rs"
+lines = [863]
+reason = "The no-run-happened error after the repeat loop. The repeat count is checked to be at least one before the loop, so the list of reports is never empty."
+
+[[exempt]]
+file = "tools/cli/src/tasks/project.rs"
+lines = [927]
+reason = "The no-parent branch of the screenshot output path. The path is joined onto the working directory before this point, so it always has a parent."
+
+[[exempt]]
+file = "tools/cli/src/tasks/templates.rs"
+lines = [230]
+reason = "The exit from placeholder substitution on an unterminated engine placeholder. Every template is compiled in and a test pins that none keeps a placeholder after rendering, so an unterminated one cannot be shipped."
+
+[[exempt]]
+file = "tools/cli/src/tasks/templates.rs"
+lines = [270]
+reason = "The default of a diagnostic lookup inside an assertion message in a unit test; it is evaluated only when the assertion fails."
+
+[[exempt]]
+file = "tools/mcp/src/lib.rs"
+lines = [685]
+reason = "The absent-session branch of setting a log level after the handshake. The method is served only when the request's era is the handshake era, which exists only while the session record is present."
+
+[[exempt]]
+file = "tools/mcp/src/lib.rs"
+lines = [866, 867, 868, 869, 870, 871, 872, 873, 874, 875]
+reason = "The clean-up and error reply for the operating system refusing to start a worker thread for a tool call. A test cannot make thread creation fail without exhausting the machine."
+
+[[exempt]]
+file = "tools/mcp/src/tools.rs"
+lines = [700]
+reason = "The error mapping of resolving a path that has just been checked to exist; it fails only when the entry is removed between the two calls."
+
+[[exempt]]
+file = "tools/mcp/src/tools.rs"
+lines = [708]
+reason = "The exit from walking up a path with no existing ancestor. The walk starts from a path under a root that has just been resolved, so it ends at the root, which exists."
+
+[[exempt]]
+file = "tools/mcp/src/tools.rs"
+lines = [1033]
+reason = "The unknown-tool arm of the dispatch. A call is looked up in the catalogue by name before dispatch, so every name that reaches it has an arm."
+
+[[exempt]]
+file = "tools/mcp/src/tools.rs"
+lines = [1053]
+reason = "The not-found text for the engine checkout in the information tool. The search falls back to the checkout the server was built from, which exists in every build of this workspace."
+
+[[exempt]]
+file = "crates/asset/src/write.rs"
+lines = [93, 94, 95, 99, 100, 101, 104, 105, 106, 128, 129, 130, 132, 133, 134]
+reason = "u32 width checks on entry count, names and data totals; reaching them needs more than 4 GiB of input"
+
+[[exempt]]
+file = "crates/asset/src/read.rs"
+lines = [206]
+reason = "closure only runs if a table row lies outside the bytes, which the exact size check in Pack::read already ruled out"
+
+[[exempt]]
+file = "crates/asset/src/indexed.rs"
+lines = [506, 517, 521, 739, 740, 741]
+reason = "u64 offset overflow and usize conversion of the total size; reaching them needs entries of 2^63 bytes or a 32-bit usize"
+
+[[exempt]]
+file = "crates/asset/src/indexed.rs"
+lines = [1090, 1091, 1092, 1104, 1106, 1336, 1337, 1338]
+reason = "usize conversion of header-derived lengths cannot fail on 64-bit targets"
+
+[[exempt]]
+file = "crates/fixed/src/affine.rs"
+lines = [136]
+reason = "z is the unit cross of x and y, so it is perpendicular to the unit x and their cross is a unit vector that cross_unit always returns; the identity fallback cannot be taken."
+
+[[exempt]]
+file = "crates/fixed/src/geometry.rs"
+lines = [206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 218]
+reason = "The no-area fallback of closest_point_on_triangle. The region tests are exact integer arithmetic; the face denominator is the Gram determinant, zero only for collinear corners, and for collinear corners the vertex tests plus the edge tests (zero-length edges excluded) cover every point, as an exhaustive test over collinear triangles confirms."
+
+[[exempt]]
+file = "crates/fixed/src/quat.rs"
+lines = [483]
+reason = "left is the unit cross of up and forward, so it is perpendicular to the unit forward and forward.cross_unit(left) is always Some; the unwrap_or_else fallback cannot run."
+
+[[exempt]]
+file = "crates/fixed/src/trig.rs"
+lines = [456, 457]
+reason = "Angle::tan reaches the sin_cos_q30 quotient only at least a twelfth of a turn from a pole, where the cosine is at least one half; the cos == 0 guard behind it cannot be taken (the exact poles return earlier)."
+
+[[exempt]]
+file = "crates/fixed/src/vector_ops.rs"
+lines = [60]
+reason = "The rounded-up square root of a sum of at most three squared i64 values is below 2^65 and always fits an i128; the try_from failure arm cannot be taken."
+
+[[exempt]]
+file = "crates/core/math/src/vec.rs"
+lines = [819, 829]
+reason = "Out-of-range index fallback behind a debug assertion on the same condition, so it is unreachable in the debug build coverage measures; a release-only test in crates/core/math/tests/surface.rs checks it answers the last component."
+
+[[exempt]]
+file = "crates/font/src/atlas.rs"
+lines = [177, 178, 179, 181]
+reason = "Hasher::write of the cache key hasher; the key is made only of integers, so the derived Hash calls write_u8, write_u16 and write_u32 and never the byte-slice method the trait requires"
+
+[[exempt]]
+file = "crates/font/src/atlas.rs"
+lines = [538, 743, 753, 893, 910]
+reason = "indices and slices that the code built a few lines earlier (a dirty rectangle just found, a ring clamped to the atlas, an entry or shelf index just stored); the lookups cannot miss"
+
+[[exempt]]
+file = "crates/font/src/face.rs"
+lines = [698]
+reason = "checked_add of a 32-bit subtable offset to a table start inside a file capped at 1 GiB cannot overflow a 64-bit usize"
+
+[[exempt]]
+file = "crates/font/src/face.rs"
+lines = [817]
+reason = "cmap format other than 0, 4, 6, 12 or 13; pick_cmap only ever selects subtables of those formats"
+
+[[exempt]]
+file = "crates/font/src/glyf.rs"
+lines = [82]
+reason = "loca read that returns None; parse_shared has already checked that the loca table holds glyph_count + 1 entries and the glyph index is below glyph_count"
+
+[[exempt]]
+file = "crates/font/src/glyf.rs"
+lines = [370]
+reason = "segment budget check after a component; every simple glyph appended by the component already ran the same cumulative check on the same outline, so it fires there first"
+
+[[exempt]]
+file = "crates/font/src/layout.rs"
+lines = [1033]
+reason = "glyphs.last() is None inside a loop whose condition is glyphs.len() > first_glyph"
+
+[[exempt]]
+file = "crates/font/src/layout.rs"
+lines = [1125]
+reason = "runs.get(run) misses; the run index comes from an item or from runs.len() - 1 of a layout that always holds at least one run"
+
+[[exempt]]
+file = "crates/font/src/layout.rs"
+lines = [1404, 1693]
+reason = "line index that is out of range; decoration_lines holds indices of lines pushed earlier and line_index_of clamps to the last line"
+
+[[exempt]]
+file = "crates/font/src/otl.rs"
+lines = [114]
+reason = "read of a kern pair record that the clamp in parse_kern has already kept inside the table"
+
+[[exempt]]
+file = "crates/font/src/raster.rs"
+lines = [195]
+reason = "tangent of a segment whose points all coincide; flatten drops zero-length lines, so a segment that has a line has two distinct points"
+
+[[exempt]]
+file = "crates/font/src/raster.rs"
+lines = [340, 343, 361, 542, 743, 809]
+reason = "row loop of add_edge: a row piece of non-positive height, a row slice outside the cell grid, an empty row, a cell or bucket index outside its table; rows are derived from the edge's own clamped extent and every table is sized from the same box"
+
+[[exempt]]
+file = "crates/font/src/raster.rs"
+lines = [664, 676, 854, 1076, 1103, 1150, 1216, 1235, 1299, 1309]
+reason = "zero-length or non-finite edge, distance or nearest-edge slot outside the field, empty contour, segment index outside the outline; lines are kept only when their end points differ after mapping into a box sized from the outline, and every scratch table is sized from that box"
+
+[[exempt]]
+file = "crates/font/src/raster.rs"
+lines = [828, 829, 1295]
+reason = "winding probe above or below the field; probes are made a quarter texel either side of an edge inside a box padded by at least one texel"
+
+[[exempt]]
+file = "crates/font/src/raster.rs"
+lines = [1291, 1389, 1390]
+reason = "repair pass probe budget (five million edge tests) running out; reached only by a multi-channel field whose corner blocks need millions of probes, more than the 1024-texel side limit allows a test to build in the time a test may take"
+
+[[exempt]]
+file = "crates/geom/src/bvh.rs"
+lines = [118]
+reason = "Closest point on a triangle whose three barycentric areas sum to exactly zero after every vertex and edge region has refused it; only floating-point rounding on a zero-area triangle gets here and no input constructed by a test reproduces it."
+
+[[exempt]]
+file = "crates/geom/src/bvh.rs"
+lines = [547]
+reason = "Closing line of the guard that drops a pending subtree when the traversal stack of 64 is full; the builder caps tree depth at 56 (MAX_DEPTH), so the stack can never fill."
+
+[[exempt]]
+file = "crates/geom/src/hull.rs"
+lines = [84, 356, 357]
+reason = "A new horizon face with a zero-length normal borrows its neighbour's plane; a face of zero area appears only through rounding on near-collinear horizon points, which no constructed point set produces."
+
+[[exempt]]
+file = "crates/geom/src/hull.rs"
+lines = [144, 150, 378, 429]
+reason = "Skip arms for a zero-area output face, a vertex with no faces, an unmatched fan edge and an unmatched neighbour edge; a finished hull is a closed surface of faces with area, so each arm is reached only through rounding on degenerate input."
+
+[[exempt]]
+file = "crates/geom/src/scatter.rs"
+lines = [121, 368]
+reason = "A second guard against exceeding MAX_SAMPLES points once the loop is running; the up-front estimate already refuses any region whose settled point count could reach it, and a test would need over a million points to pass the estimate and still hit it."
+
+[[exempt]]
+file = "crates/geom/src/terrain.rs"
+lines = [491]
+reason = "Fall-through after the cell walk's step budget; a straight line crosses at most one cell per row and column, so the budget always suffices and the loop returns from inside before it runs out."
+
+[[exempt]]
+file = "crates/png/src/write.rs"
+lines = [247]
+reason = "The stale-slot guard in the hash-chain walk of the compressor. A chain entry is only older than the window when the walk has already stopped on the distance test above it, and a slot is overwritten only by a position a whole window later, so no input reaches the guard; it stays as a defence against walking a recycled slot."
+
+[[exempt]]
+file = "crates/png/src/write.rs"
+lines = [401]
+reason = "The let-else break when the Huffman heap yields fewer than two entries inside a loop whose condition is that it holds more than one. Unreachable by construction; the pop pair is destructured only because pop returns Option."
+
+[[exempt]]
+file = "crates/png/src/read.rs"
+lines = [551]
+reason = "The refusal when a u32 width or height does not fit usize. Unreachable on every 64-bit target, which is all the CI measures; it exists for 32-bit targets."
+
+[[exempt]]
+file = "crates/jpeg/src/decode.rs"
+lines = [130, 131, 132, 133]
+reason = "The refusal when try_reserve_exact fails for a buffer the limits admit: the allocator saying no. A test would have to exhaust the address space of the test process."
+
+[[exempt]]
+file = "crates/jpeg/src/decode.rs"
+lines = [526]
+reason = "The no-frame arm of the scan cost calculation. A scan header is only read after the frame check in the scan parser, which returns ScanBeforeFrame first, so a scan is never costed without a frame."
+
+[[exempt]]
+file = "crates/jpeg/src/decode.rs"
+lines = [566]
+reason = "The no-frame arm at the top of the scan decoder. The scan header parser has already refused a scan without a frame, so the decoder is never entered without one."
+
+[[exempt]]
+file = "crates/jpeg/src/decode.rs"
+lines = [629, 630]
+reason = "The arm for a coefficient block outside its component buffer. The buffer is sized to the whole number of blocks the frame geometry names and the MCU loop stays inside that geometry, so the slice always exists."
+
+[[exempt]]
+file = "crates/jpeg/src/decode.rs"
+lines = [663]
+reason = "Marking truncation when no restart marker is found after damage. The end-of-data test just above already took the truncation branch whenever the reader was at its end, and searching for a marker never moves the reader there."
+
+[[exempt]]
+file = "crates/jpeg/src/decode.rs"
+lines = [766, 771, 774]
+reason = "The skip arms of the inverse transform for a block or output slice that is missing. Sample planes are allocated as whole blocks for every block the loops visit, so neither lookup can fail."
+
+[[exempt]]
+file = "crates/jpeg/src/decode.rs"
+lines = [864]
+reason = "The fallthrough arm of the colour conversion match. The colour model is derived from the component count and the row set has one row per component, so every combination that can occur has its own arm."
+
+[[exempt]]
+file = "crates/jpeg/src/idct.rs"
+lines = [127, 152]
+reason = "The else path of the output row lookup in the inverse transform. The plane is a whole number of eight-row blocks for every block transformed, so the row slice always exists."
+
+[[exempt]]
+file = "crates/jpeg/src/bits.rs"
+lines = [196]
+reason = "The index-past-the-symbol-list refusal in the long-code path of Huffman decoding. The per-length limit table bounds a window to assigned codes before the index is formed, so the index is always inside the list."
+
+[[exempt]]
+file = "crates/image/src/ops/resize.rs"
+lines = [39, 40, 42]
+reason = "The Box arm of the generic kernel function. The box filter is computed as exact area coverage in the tap builder and never asks the kernel function for a weight."
+
+[[exempt]]
+file = "crates/image/src/ops/resize.rs"
+lines = [174, 175, 176, 177, 178]
+reason = "The nearest-pixel fallback when no kernel weight is in reach. Every kernel is a partition of unity over its support, so the weights within reach always sum to about one."
+
+[[exempt]]
+file = "crates/image/src/image.rs"
+lines = [440]
+reason = "The empty answer of the float accessor for a non-float image. Its only caller converts to Rgba32F first, so the accessor is never asked about another format."
+
+[[exempt]]
+file = "crates/image/src/ops/transform.rs"
+lines = [127]
+reason = "The else path of the row copy in blit. Source and target rows are clipped to the same pixel count just above, so both slices always exist."
+
+[[exempt]]
+file = "crates/image/src/codec/vp8l.rs"
+lines = [52]
+reason = "The zero-bit read. Every caller passes a count of at least one: the extra-bit widths are derived from symbols of four and up, and the other widths are literals."
+
+[[exempt]]
+file = "crates/image/src/codec/vp8l.rs"
+lines = [180]
+reason = "The fall-off-the-end answer of the long prefix code walk. Code lengths are checked to fill the code space exactly, so the walk always finds a symbol within fifteen bits."
+
+[[exempt]]
+file = "crates/image/src/codec/qoi.rs"
+lines = [25]
+reason = "The signature re-check in the QOI decoder. The decoder is reached only through content sniffing, which has already matched the four signature bytes."
+
+[[exempt]]
+file = "crates/image/src/codec/hdr.rs"
+lines = [69]
+reason = "The signature re-check in the HDR decoder. The decoder is reached only through content sniffing, which has already matched the two signature bytes."
+
+[[exempt]]
+file = "crates/image/src/codec/hdr.rs"
+lines = [133]
+reason = "The refusal when try_reserve_exact fails while growing the scanline store: the allocator saying no for a size the limits admit."
+
+[[exempt]]
+file = "crates/image/src/codec/bmp.rs"
+lines = [41]
+reason = "The signature re-check in the BMP decoder. The decoder is reached only through content sniffing, which has already matched the two signature bytes."
+
+[[exempt]]
+file = "crates/image/src/codec/bmp.rs"
+lines = [239]
+reason = "The else path of the output pixel lookup in the run-length unpacker. The write position is bounds-checked against the width and height just above and the buffer holds exactly that many pixels."
+
+[[exempt]]
+file = "crates/image/src/codec/bmp.rs"
+lines = [328]
+reason = "The refusal when an image side does not fit i32 in the BMP encoder. It needs an image of more than two billion pixels on one side, which no allocation the limits allow can build."
+
+[[exempt]]
+file = "crates/image/src/codec/webp.rs"
+lines = [75]
+reason = "The signature re-check in the WebP decoder. The decoder is reached only through content sniffing, which has already matched the RIFF and WEBP tags."
+
+[[exempt]]
+file = "crates/image/src/codec/mod.rs"
+lines = [529]
+reason = "The zero-bit arm of the channel scaler. Both callers return before scaling when a mask has no bits, so the scaler is never asked about zero bits."
+
+[[exempt]]
+file = "crates/image/src/codec/exr.rs"
+lines = [320, 381]
+reason = "The refusals when a window side or a chunk length does not fit its signed or 32-bit header field in the OpenEXR encoder. They need an image of more than two billion pixels on a side or a four gibibyte chunk, which no allocation the limits allow can build."
+
+[[exempt]]
+file = "crates/image/src/codec/vp8.rs"
+lines = [973]
+reason = "The out-of-plane guard of the loop filter. Macroblock edges are filtered only away from the frame border and inner edges start four pixels in, on planes padded to whole macroblocks, so four pixels always exist on both sides."
+
+[[exempt]]
+file = "crates/image/src/codec/tga.rs"
+lines = [74]
+reason = "The short-header refusal in the TGA decoder. Content sniffing only recognises a TGA after reading its full eighteen byte header, so the decoder is never handed fewer bytes."
+
+[[exempt]]
+file = "crates/image/src/texture.rs"
+lines = [772]
+reason = "The refusal when a KTX2 level offset or length does not fit usize. Unreachable on every 64-bit target, which is all the CI measures; it exists for 32-bit targets."
+
+[[exempt]]
+file = "crates/image/src/ops/environment.rs"
+lines = [212]
+reason = "The zero-weight arm of the solid angle normalisation. The total is a sum of strictly positive terms over at least one row, so it is never zero."
+
+[[exempt]]
+file = "crates/image/src/ops/convert.rs"
+lines = [346]
+reason = "The else path of the source pixel lookup in channel packing. All sources are checked to share one size and are read at the index of the pixel being written, so the slice always exists."
+
+[[exempt]]
+file = "crates/image/src/bc.rs"
+lines = [295]
+reason = "The early exit of the power iteration when the product vanishes. The axis starts as a row of a positive semidefinite covariance matrix and stays in its range, so the product cannot be near zero while the matrix is not."
+
+[[exempt]]
+file = "crates/image/src/bc.rs"
+lines = [392]
+reason = "The no-neighbour case of the single colour table. Every level is hit exactly by the equal-endpoint pair, so a nearest hit always exists for every target."
+
+[[exempt]]
+file = "crates/image/src/atlas.rs"
+lines = [266]
+reason = "The else path of the extruded pixel copy. Both row slices are cut inside an atlas sized to hold the extruded rectangle, so the pixel ranges always exist."
+
+[[exempt]]
+file = "crates/core/platform/src/window.rs"
+lines = [1002]
+reason = "The refusal arm of the conversion from the engine's own icon type to the windowing library's. WindowIcon::from_rgba already checked that the byte count matches the dimensions, which is the only rule the conversion applies, so the arm cannot be taken; it exists so a window still opens without its icon if the library ever adds a rule."
+
+[[exempt]]
+file = "crates/core/platform/src/window.rs"
+lines = [1008]
+reason = "Hiding the cursor on a window created after the app had already asked for it hidden. Only a second window of one run can see that state, and desktop platforms grant exactly one window per process, so the body runs only where a surface is closed and reopened (mobile)."
+
+[[exempt]]
+file = "crates/core/platform/src/window.rs"
+lines = [1064, 1217, 1348, 1354, 1355, 1356, 1357, 1415]
+reason = "Delegations from the windowing library's keyboard, scale-factor and raw-device event payloads, which have no public constructor and cannot be provoked from inside the process (a virtual display delivers no keystrokes, scale changes or raw motion). Each delegates to a function the tests drive directly: keyboard, key_forwarded, scale_change, committed and translate_device_event."
+
+[[exempt]]
+file = "crates/core/platform/src/window.rs"
+lines = [1160]
+reason = "The error mapping of the operating system refusing to create the window. A display server that accepts the event loop and then refuses a window cannot be arranged without faking the windowing library."
+
+[[exempt]]
+file = "crates/core/platform/src/window.rs"
+lines = [1176, 1180, 1182, 1183, 1189, 1190, 1191]
+reason = "The suspend callback of the windowing library. Only mobile platforms emit a suspend; desktop platforms never call it, and it takes an event-loop handle that cannot be constructed outside a running loop. The state change it performs, note_suspend, and the epoch close it makes are driven directly by tests."
+
+[[exempt]]
+file = "crates/core/platform/src/window.rs"
+lines = [1254]
+reason = "The fall-back from confining the cursor to locking it, taken only when the platform refuses confinement. The measuring displays grant confinement, and the refusal cannot be provoked from the application side."
+
+[[exempt]]
+file = "crates/core/platform/src/window.rs"
+lines = [2540, 2890, 3200, 3271, 3299, 3360]
+reason = "The required ready method of test applications, written as an empty body. Its argument borrows a live operating system window, which needs a running event loop that no unit test can host; the callback is exercised by the windowed smoke test instead."
+
+[[exempt]]
+file = "crates/input/src/device.rs"
+lines = [467, 478, 486]
+reason = "The missing-slot arms of the controller table lookups in pad_event: the slot index was checked against the table size at the top of the same function, so the lookup cannot miss. Kept as a lookup rather than an index because direct indexing is denied in this workspace."
+
+[[exempt]]
+file = "crates/input/src/system.rs"
+lines = [783, 1217, 1240]
+reason = "Missing-entry arms for tables kept the same length by construction: every player owns one run per action and one slot per binding, pushed together in add_action and bind, and the map order lists only maps that exist. Lookups are fallible only because direct indexing is denied in this workspace."
+
+[[exempt]]
+file = "crates/input/src/lib.rs"
+lines = [216]
+reason = "The miss arm of the lookup that follows a successful binary search for the same key in the simple binding table: the position was just found, so it cannot be absent."
+
+[[exempt]]
+file = "crates/input/src/text.rs"
+lines = [248]
+reason = "The missing-action arm while writing bindings: the ids come from a map's own action list, which add_action fills only with ids it has also pushed to the action table."
+
+[[exempt]]
+file = "crates/mesh/src/export.rs"
+lines = [990, 991, 992]
+reason = "The refusal for a scene whose written file passes four gibibytes, the width of the container's length fields. Reaching it needs a scene that large in memory; the check stays because a clipped length would describe a different file."
+
+[[exempt]]
+file = "crates/mesh/src/import.rs"
+lines = [827, 828, 829, 830, 831]
+reason = "The answer to the system refusing an allocation the import budget already allowed. The budget caps every request below what a test machine can fail to provide, and no test can make try_reserve_exact fail without faking the allocator."
+
+[[exempt]]
+file = "crates/mesh/src/import.rs"
+lines = [875, 1049, 1065, 1114, 1115, 1116, 1117, 1118, 1119, 1155, 1161, 1364, 1374, 1810, 2363, 2594, 2660, 2661, 2680, 2880, 2893, 4228, 4238]
+reason = "Defensive arms for states an earlier check already excludes: a settle that grows past its reservation, byte slices that are always exactly one component wide, an accessor count times its components overflowing a usize, element and slot lookups already bounds-checked against their tables, a compressed view missing from the table built from the same list, a camera value that is NaN (the reader cannot spell one), a pass counter wrapping after four billion primitives, a rotation key shorter than four values, and mode arms for primitive kinds routed to other builders before the call."
+
+[[exempt]]
+file = "crates/json/src/parse.rs"
+lines = [264]
+reason = "The closing brace of the lookup that records a container's end in the node table when its closing bracket is read: the else path of a lookup of the container node pushed earlier in the same parse, which always exists. It is written as a lookup rather than an index because the crate forbids panics and indexing."
+
+[[exempt]]
+file = "crates/json/src/tree.rs"
+lines = [145, 366, 386, 534]
+reason = "The else paths of re-matches on a value this code has just produced: the iterative clone's last-member lookup right after a member was pushed, the object or array that set and push have just made the receiver, and the object that merge has just made the target. Each is a no-op branch kept because the crate forbids panics and unreachable, and none can be entered by any input."
+
+[[exempt]]
+file = "crates/json/src/write.rs"
+lines = [502, 587]
+reason = "The else paths of two slot lookups in the writer's fixed frame stack: the slot at the current depth, which was bounds-checked against the stack size on the line before, and the top frame, which the match above has just read. Both are no-op branches kept because the crate forbids panics and indexing, and no sequence of writer calls enters them."
+
+[[exempt]]
+file = "crates/mesh/src/blob.rs"
+lines = [278, 279, 282]
+reason = "The development-build assertion that a mesh is under the geometry ceiling. The check that runs before it refuses any such mesh, so the assertion only fires if that check and the ceiling disagree; reaching it needs a mesh of several hundred million positions."
+
+[[exempt]]
+file = "crates/mesh/src/obj.rs"
+lines = [637]
+reason = "The fallback for the second walk over the file's lines disagreeing with the first about how many indices the faces made. Both walks count the same face words of text the reader already accepted, so they cannot disagree; the branch keeps the single implicit run rather than wrong submeshes."
+
+[[exempt]]
+file = "crates/mesh/src/ops.rs"
+lines = [198]
+reason = "The skip of a triangle with a corner naming no vertex in flat-normal generation. Vertex splitting just above clamps every index into range, or empties the index list when there are no vertices, so no triangle reaching the loop can fail the lookup."
+
+[[exempt]]
+file = "crates/model/src/instance.rs"
+lines = [130, 135]
+reason = "The out-of-range arms of two table lookups in the node-matrix and palette update: the rig builds its node table and every skin's palette range itself from one validated scene, so the joint's node and the skin's range always exist. They are lookups rather than indexes because the crate forbids panics and indexing."
+
+[[exempt]]
+file = "crates/model/src/model.rs"
+lines = [136, 137]
+reason = "The unwind of a failed load: frees what was created and returns the error. Reached only when the device refuses a mesh, texture, sampler or material for a reason that is not the data's own (out of memory, device lost), which no test can cause without faking the device."
+
+[[exempt]]
+file = "crates/model/src/model.rs"
+lines = [326, 558]
+reason = "The arms that pass on a device refusal of a mesh or a texture upload (anything but the data-caused refusals, which are noted and covered). Needs the device to run out of memory or be lost mid-load."
+
+[[exempt]]
+file = "crates/model/src/model.rs"
+lines = [554, 555, 556]
+reason = "The note for a texture the renderer judges inconsistent after the loader has decoded it: the decoder always yields RGBA8 texels whose length matches their size, so the renderer's own texture description check cannot fail on them."
+
+[[exempt]]
+file = "crates/model/src/model.rs"
+lines = [297, 331, 490, 586, 623]
+reason = "The out-of-range arms of lookups of a mesh, texture, sampler or per-mesh slot by an index the scene has already been validated against before any upload starts, so they never run. They are lookups rather than indexes because the crate forbids panics and indexing."
+
+[[exempt]]
+file = "crates/model/src/rig.rs"
+lines = [84, 97, 346, 350]
+reason = "The out-of-range and already-visited arms of the hierarchy walks over a validated scene: node indices come from the scene's own parent and child links, which validation proves in range, listed once and loop free."
+
+[[exempt]]
+file = "crates/model/src/rig.rs"
+lines = [101, 102, 103, 104]
+reason = "The note for nodes the hierarchy walk cannot reach. A validated scene has no loops and every node's parent link agrees with its parent's child list, so every node is reached from a root."
+
+[[exempt]]
+file = "crates/model/src/rig.rs"
+lines = [271, 272, 273, 274, 275]
+reason = "The note for an animation track on a node with no joint. Validation rejects a track naming a node that does not exist, and every existing node gets a joint."
+
+[[exempt]]
+file = "crates/mesh/src/scene.rs"
+lines = [329, 330]
+reason = "The cubic-spline sampler's fallback when a key's tangent is missing. Unreachable: the interpolation arm is entered only after the value of the key after the time was found, and a key that has a value has its in-tangent and the key before it has its out-tangent inside the same stride, so both slices exist."
+
+[[exempt]]
+file = "crates/mesh/src/scene.rs"
+lines = [368]
+reason = "The path where a slice that is not four floats long reaches the quaternion normaliser. Unreachable: both callers pass exactly four floats, the width a rotation track is sampled at."
+
+[[exempt]]
+file = "crates/mesh/src/scene.rs"
+lines = [1430, 1737, 1743, 1836, 1845]
+reason = "Defensive skips of a node, mesh or world matrix that the table does not hold. Unreachable: the walk only yields node indices that exist, the world table has one entry for every node, and the binding check runs only after the node check has proved every mesh and skin index in range."
+
+[[exempt]]
+file = "crates/mesh/src/scene.rs"
+lines = [2095]
+reason = "The skinning blend's path for a part without normals. Unreachable: flattening computes normals for any part that has none before it is skinned, and the extractor keeps a stream only when it is as long as the vertex table."
+
+[[exempt]]
+file = "crates/mesh/src/scene.rs"
+lines = [2155, 2156]
+reason = "The extractor's run counter wrapping to zero, which takes four billion extractions with one scratch table in a single flatten. No test can reach it without faking the counter."
+
+[[exempt]]
+file = "crates/nav/src/graph.rs"
+lines = [321]
+reason = "The refusal when the operating system will not give the table's memory. The table is at most 16384 by 16384 entries of two bytes, and no test can make an allocation of that size fail without faking the allocator."
+
+[[exempt]]
+file = "crates/nav/src/grid.rs"
+lines = [237]
+reason = "A guard for a cell outside the grid in the private helper that stamps one cell. Both callers clamp their ranges to the grid first, so no cell outside it is ever passed."
+
+[[exempt]]
+file = "crates/nav/src/grid.rs"
+lines = [785]
+reason = "A guard for a jump landing outside the grid. The jump scan only returns cells it has read inside the grid, so the lookup of the landing cell always succeeds."
+
+[[exempt]]
+file = "crates/nav/src/orca.rs"
+lines = [313]
+reason = "A guard for two unit directions whose difference has no length. This branch is taken only when their cross product exceeds the parallel threshold, so the directions differ and the difference always normalises."
+
+[[exempt]]
+file = "crates/nav/src/search.rs"
+lines = [428]
+reason = "The heap of the side being expanded was peeked as non-empty a few lines above in the same iteration, so the pop cannot come back empty."
+
+[[exempt]]
+file = "crates/nav/src/surface.rs"
+lines = [437, 438, 439, 440]
+reason = "A search begun on in-grid cells has always recorded its start as the best node so far, so the nearest-reached path exists. The branch answers a state the code before it cannot produce."
+
+[[exempt]]
+file = "crates/nav/src/surface.rs"
+lines = [460]
+reason = "The path ends on its target cell and its start differs from its end, so smoothing has left at least one corner and the last corner always exists to move onto the exact target."
+
+[[exempt]]
+file = "crates/nav/src/navmesh.rs"
+lines = [548]
+reason = "A polygon that passed validation has three or more distinct corners and welding keeps them, so the check that drops a ring of fewer than three always passes."
+
+[[exempt]]
+file = "crates/nav/src/navmesh.rs"
+lines = [863]
+reason = "A polygon always has edges, so the search for its nearest edge point always yields one; the empty case belongs to a polygon with no outline, which validation never admits."
+
+[[exempt]]
+file = "crates/nav/src/navmesh.rs"
+lines = [1184]
+reason = "The planner declines only when the mesh holds no polygon, and a start point found within snap distance proves the mesh holds one."
+
+[[exempt]]
+file = "crates/nav/src/navmesh.rs"
+lines = [1313]
+reason = "The start polygon is always among the polygons a search has reached, and a path to any reached polygon exists, so the nearest reached point always exists."
+
+[[exempt]]
+file = "crates/nav/src/navmesh.rs"
+lines = [1463, 1464, 1465, 1466, 1467, 1468]
+reason = "The result after the walk's iteration bound, which is twice the polygon count plus eight and exists only to stop a corrupted mesh from looping. A valid mesh finishes or leaves through an edge long before."
+
+[[exempt]]
+file = "crates/nav/src/navmesh.rs"
+lines = [1572, 1573]
+reason = "A wall edge of zero length cannot be normalised; polygon outlines are welded and validated so no edge joins a vertex to itself."
+
+[[exempt]]
+file = "crates/nav/src/navmesh.rs"
+lines = [1600]
+reason = "The direction to the polygon centre has no length only when the point is the centre itself, and the centre of a convex polygon is always inside it, so this settling is never asked for."
+
+[[exempt]]
+file = "crates/nav/src/navmesh.rs"
+lines = [1988]
+reason = "The directed-edge table is kept in step with the loops, so the loop it names always holds the reverse of the edge; the lookup of that reverse edge cannot miss."
+
+[[exempt]]
+file = "crates/nav/src/navmesh.rs"
+lines = [2235]
+reason = "A link is listed under a polygon only when both its ends were found on the mesh, so the landing polygon id is always in range."
+
+[[exempt]]
+file = "crates/nav/src/navmesh.rs"
+lines = [2405]
+reason = "The surface locates its start polygon first and stops when there is none, and the planner declines only on an empty mesh, so a located start always gets a plan."
+
+[[exempt]]
+file = "crates/nav/src/crowd.rs"
+lines = [260]
+reason = "The speed gate just above admits only velocities of at least a twentieth of a unit per second, which always normalise."
+
+[[exempt]]
+file = "crates/nav/src/crowd.rs"
+lines = [461]
+reason = "A corner at the agent's own position is within stop distance and was consumed by the corner pass of the same step, so the next corner is never at zero distance."
+
+[[exempt]]
+file = "crates/nav/src/crowd.rs"
+lines = [1169, 1175]
+reason = "The last fallbacks for the direction out of a wall, used only if the target, the start and the wall's own normal all have no length at once. A wall of no length is excluded from this branch by the checks before it."
+
+[[exempt]]
+file = "crates/nav/src/crowd.rs"
+lines = [1367, 1426]
+reason = "The agent whose search just ended was chosen from the live slots in the same call, and removing an agent drops any search in progress for it, so its slot always holds the agent."
+
+[[exempt]]
+file = "crates/nav/src/crowd.rs"
+lines = [1545, 1649, 1826, 1898]
+reason = "Neighbour lists are rebuilt from the live agents at the start of every step and nothing removes an agent during a step, so a listed slot always holds an agent."
+
+[[exempt]]
+file = "crates/nav/src/crowd.rs"
+lines = [1764, 1859, 1934]
+reason = "The second lookup of a slot whose agent was found a few lines above in the same loop, with no removal between the two."
+
+[[exempt]]
+file = "crates/post/src/globals.rs"
+lines = [98]
+reason = "The parameter writer's refusal to write past the end of the block, in Writer::raw. Unreachable: the block's size is the writer's field list, a unit test holds that list equal to the shader's, and a debug assertion at the end of write checks the byte count, so any overflow fails every debug build before it could be measured. It is the last defence against writing past the buffer in a build with assertions off."
+
+[[exempt]]
+file = "crates/post/src/plan.rs"
+lines = [367]
+reason = "A release-mode refusal in Plan::push guarded by a debug assertion on the same condition (the plan outgrowing MAX_POST_PASSES), so it is unreachable in any build that measures coverage; a unit test also holds the full chain below the limit."
+
+[[exempt]]
+file = "crates/post/src/plan.rs"
+lines = [809, 826]
+reason = "The no-source side of the FXAA and sharpen steps in plan::build. Unreachable by construction: the tone pass writes an intermediate display image whenever FXAA, sharpening or stylise is on, so a display pass always has a source. The guards state the guaranteed-Some without a banned expect."
+
+[[exempt]]
+file = "crates/post/src/sanitize.rs"
+lines = [406, 408]
+reason = "The no-Vulkan-runtime skip of the hostile-numbers picture test. Every lane that measures coverage supplies a software adapter, so the skip is never taken there; it exists so a developer machine without one runs the suite rather than failing it."
+
+[[exempt]]
+file = "crates/post/src/stack.rs"
+lines = [408]
+reason = "The 8-bit fallback of PostStack::set_lut for an adapter that cannot sample half-float images. Every measuring lane's adapter samples Rgba16Float, and the format query that decides it is a void call no fault layer can mutate. The 8-bit strip it uploads is unit-tested in the lut module."
+
+[[exempt]]
+file = "crates/post/src/stack.rs"
+lines = [568]
+reason = "The NotBound refusal inside PostStack::record. Unreachable: record is called only from prepare, which has already returned NotBound when nothing is bound, and nothing between the two clears the binding. It states the guaranteed-Some without a banned expect."
+
+[[exempt]]
+file = "crates/post/src/stack.rs"
+lines = [637, 711]
+reason = "The out-of-range side of the used-slot and seen-slot marks in release_unused and frame_image_count. Unreachable: Slot::index is below Slot::COUNT for every slot, which the plan module's dense-index unit test holds; the guards avoid a panicking index."
+
+[[exempt]]
+file = "crates/post/src/stack.rs"
+lines = [766]
+reason = "PostStack::passes skipping a step whose target image is missing. Unreachable: record creates every target image before it marks a record valid, release_unused keeps the images of both valid records, and a resize invalidates the records together with the images, so a prepared frame never names a dropped image."
+
+[[exempt]]
+file = "crates/render/src/compose.rs"
+lines = [521, 525]
+reason = "The body of `render_window`, which needs a live swapchain. It is driven by tests/window.rs, which opens a real window only when RENEW_WINDOW_TESTS=1, and the Coverage lane does not set it, so the lane never reaches this method. Note for local runs: with RENEW_WINDOW_TESTS=1 these lines are covered and the gate will call this exemption stale. Everything the method delegates to is covered offscreen: `render_with` by every frame test, `window_frame_ran` by its own unit test, and the dropped-after-compose path by the unit tests that hand `render_with` a submission reporting it never ran."
+
+[[exempt]]
+file = "crates/render/src/compose.rs"
+lines = [780, 2410, 2413, 2498, 2534, 2643, 2760, 2788, 2811, 2821, 2833, 2857, 2869]
+reason = "Lookups that restate what the same frame already established, written as let-else rather than a banned expect. In `resolve_draws` the mesh is looked up a second time after the first lookup of the same handle succeeded earlier in the iteration. In `build` the planned mesh, material and pipeline slots were resolved by `plan` this frame, the billboard index of a run comes from the frame's own list, and a view's scene images exist because `ensure_output_scene` or the target that planned the view made them. In `submit` every pass names an output scene or a live render target the plan just used, and a post pass is planned only when `bind` has just created the post stack. Reaching any of them would mean corrupting the renderer's own tables between steps of one frame."
+
+[[exempt]]
+file = "crates/render/src/compose.rs"
+lines = [862, 2577, 2591]
+reason = "Arms that the condition before them rules out. In `emit` and in the transparent queue flush a batch is only continued after `continues` or `joins` has seen that an open batch exists, so the if-let around the open batch always matches; and every queued transparent entry carries either a draw or a billboard run, so the arm for neither is never taken. They are kept as plain matches instead of panicking unwraps."
+
+[[exempt]]
+file = "crates/render/src/compose.rs"
+lines = [841]
+reason = "The skip in `emit` for an instance with no pipeline for the winding a view shows. `plan` builds pipelines for every winding shown by a view whose view-projection determinant is finite, and a view whose determinant overflows has, in every input tried (views scaled up to 1e10 and beyond, hostile matrices in the regression suite), already been refused by ViewBasis before it is planned. Kept so a draw is skipped rather than bound to a pipeline that was never built if that ever stops holding."
+
+[[exempt]]
+file = "crates/render/src/compose.rs"
+lines = [1554]
+reason = "The local-shadow atlas overflow check in `plan_view`. `Renderer::new` sizes the atlas to at least six tiles per allowed local shadow and the picks are capped at that allowance, so even all point lights (six tiles each) fit. The check stays so a change to either bound cannot write past the atlas."
+
+[[exempt]]
+file = "crates/render/src/compose.rs"
+lines = [2390, 2398]
+reason = "The early returns at the top of `build`: `bind` creates the scene and lighting bind groups immediately before every `build`, and the default material is made by `Renderer::new` and refused by `destroy_material`, so neither is ever absent. The default-material refusal is tested in tests/scenes.rs."
+
+[[exempt]]
+file = "crates/render/src/compose.rs"
+lines = [3139, 3156, 3157]
+reason = "The no-Vulkan-runtime skip of the unit tests' `small_renderer` helper and the branch of `with_small_renderer` that follows it. Every lane that measures coverage supplies a software adapter, so the skip is never taken there; it exists so a machine without a Vulkan runtime runs the suite rather than failing it."
+
+[[exempt]]
+file = "crates/render/src/renderer.rs"
+lines = [1134, 1158, 1210, 1219]
+reason = "Bounds restated in the material table bookkeeping. `pack_material` resizes `material_bytes` to hold the record immediately before slicing it; `settle_all_materials` marks slots that `pack_material` sized `material_override` for when it queued them; and `flush_materials` slices `material_bytes` for pending slots and a range of them, all of which `pack_material` grew the table to hold. Written as if-let and let-else instead of indexing that could panic."
+
+[[exempt]]
+file = "crates/render/src/renderer.rs"
+lines = [1335, 1412]
+reason = "Mutable lookups of a slot this same call has just proved live: `set_material` re-fetches the material it looked up a few lines earlier, and `create_render_target` fetches the target it has just inserted to record its generation. No other code runs between the two lookups."
+
+[[exempt]]
+file = "crates/rhi/src/vk/device.rs"
+lines = [352, 372]
+reason = "The refusals of the two pre-instance enumerations, of instance layers and of instance extensions. They are answered by the loader before any layer is in the chain, so the fault layer cannot fail them, and a loader that loaded at all does not fail them in practice."
+
+[[exempt]]
+file = "crates/rhi/src/vk/device.rs"
+lines = [390]
+reason = "The false side of the portability-enumeration probe at instance creation. Every loader on the measuring lanes offers VK_KHR_portability_enumeration, so the extension is always requested; the probe exists for older loaders that do not list it."
+
+[[exempt]]
+file = "crates/rhi/src/vk/format.rs"
+lines = [408]
+reason = "The anisotropy ceiling of an adapter without samplerAnisotropy. Every measuring lane's adapter offers the feature, and feature queries are void calls the fault layer cannot rewrite."
+
+[[exempt]]
+file = "crates/rhi/src/vk/buffer.rs"
+lines = [397]
+reason = "No host-visible coherent memory type for a per-frame buffer. Memory properties come from a void query no fault layer can mutate, and every Vulkan implementation must expose a host-visible coherent type."
+
+[[exempt]]
+file = "crates/rhi/src/vk/static_buffer.rs"
+lines = [166]
+reason = "No device memory type for a static buffer. Memory properties come from a void query no fault layer can mutate, and every implementation must expose a type for buffer memory requirements."
+
+[[exempt]]
+file = "crates/rhi/src/vk/depth.rs"
+lines = [115]
+reason = "No memory type for the first-path depth image. Memory properties and image requirements are void queries no fault layer can mutate; the specification guarantees a device-local type for any optimal-tiling image."
+
+[[exempt]]
+file = "crates/rhi/src/vk/render_image.rs"
+lines = [343]
+reason = "No memory type for a render image: the same void-query unreachability as the depth image's memory type."
+
+[[exempt]]
+file = "crates/rhi/src/vk/image.rs"
+lines = [867]
+reason = "No memory type for a general image: the same void-query unreachability as the depth image's memory type."
+
+[[exempt]]
+file = "crates/rhi/src/vk/mesh.rs"
+lines = [514]
+reason = "No host-visible coherent memory type for a host-visible mesh: the same void-query unreachability as the per-frame buffer's memory type."
+
+[[exempt]]
+file = "crates/rhi/src/vk/mesh_upload.rs"
+lines = [140]
+reason = "No device memory type for a device-local mesh: the same void-query unreachability as the static buffer's memory type."
+
+[[exempt]]
+file = "crates/rhi/src/vk/upload.rs"
+lines = [187, 188]
+reason = "No host-visible coherent memory type for the upload lane's staging buffer: the same void-query unreachability as the per-frame buffer's memory type."
+
+[[exempt]]
+file = "crates/rhi/src/vk/mesh_upload.rs"
+lines = [47, 79]
+reason = "The width guards of a device-local mesh description: more than four billion vertex records, or a vertex plus index size past u64. Unreachable on a 64-bit target, where the slices that would carry them cannot exist; kept as checked conversions for the 32-bit targets the platform list does not exclude."
+
+[[exempt]]
+file = "crates/rhi/src/vk/upload.rs"
+lines = [337, 338, 339, 340]
+reason = "The empty-slot answer of the upload lane, read on the line after the slot was filled. It exists so the lane states the guaranteed-Some without a banned expect."
+
+[[exempt]]
+file = "crates/rhi/src/vk/pipeline_cache.rs"
+lines = [111, 155]
+reason = "The answers of the cache accessors when the device's pipeline cache could not be created. vkCreatePipelineCache is not among the calls the fault layer intercepts, and a driver does not refuse an empty cache in practice; pipelines then build without one."
+
+[[exempt]]
+file = "crates/rhi/src/vk/pipeline_cache.rs"
+lines = [119, 167]
+reason = "The driver handing back no cache bytes at all, and the driver refusing seed data whose envelope, header, adapter and driver build all matched. Neither call is intercepted by the fault layer, and a driver always returns at least its header and accepts its own data."
+
+[[exempt]]
+file = "crates/rhi/src/vk/bind.rs"
+lines = [452, 453, 454]
+reason = "The refusal of a linear sampler over a format the adapter cannot filter linearly. Every format this crate creates is linearly filterable on the measuring lanes' adapters, and format features come from a void query no fault layer can mutate."
+
+[[exempt]]
+file = "crates/rhi/src/vk/bind.rs"
+lines = [644]
+reason = "The room of a dynamic uniform entry whose source is not a uniform buffer. The group check just above refuses any entry whose kind is not what its layout declares, so a dynamic entry always has a uniform source here."
+
+[[exempt]]
+file = "crates/rhi/src/vk/gpipeline.rs"
+lines = [851, 934]
+reason = "A colour target whose format has no Vulkan spelling, in the check and in the blend-feature loop. Only DepthStencil can lack one, and a colour target with a depth format is refused by the check above both, so the format always resolves."
+
+[[exempt]]
+file = "crates/rhi/src/vk/gpipeline.rs"
+lines = [860, 871, 1125]
+reason = "The answers for an adapter without independentBlend, depthClamp or depthBiasClamp. Every measuring lane's adapter offers all three, and features are void queries no fault layer can rewrite."
+
+[[exempt]]
+file = "crates/rhi/src/vk/gpipeline.rs"
+lines = [903]
+reason = "More vertex attributes than the adapter allows. Every attribute's location is already checked to be below the adapter's attribute limit and distinct from every other, so the count can never exceed that limit; the check states the limit in its own words for readers of the rule."
+
+[[exempt]]
+file = "crates/rhi/src/vk/gpipeline.rs"
+lines = [926]
+reason = "More entries visible to one stage than the adapter's per-stage descriptor ceilings. Four groups of at most 32 entries bound what a pipeline can declare at 128, below the per-stage ceilings every measuring lane's adapter reports."
+
+[[exempt]]
+file = "crates/rhi/src/vk/gpipeline.rs"
+lines = [945]
+reason = "The refusal of blending into a format the adapter cannot blend. Every colour format this crate offers is blendable on the measuring lanes' adapters, and format features come from a void query no fault layer can mutate."
+
+[[exempt]]
+file = "crates/rhi/src/vk/gpipeline.rs"
+lines = [1231, 1232, 1233, 1234, 1235]
+reason = "A driver that reports success creating one graphics pipeline and returns none. Not a legal Vulkan answer; the arm exists so the pipeline is taken without a banned expect."
+
+[[exempt]]
+file = "crates/rhi/src/vk/image.rs"
+lines = [443, 444]
+reason = "Setting one subresource to the layout the uniform summary already holds. A summary that is Some means every subresource is in that layout, and every caller moves a subresource out of its current layout or back to the one it left, so the new layout never equals the summary."
+
+[[exempt]]
+file = "crates/rhi/src/vk/image.rs"
+lines = [678]
+reason = "A cube face past the adapter's cube limit but inside its 2D limit, checked above. Every measuring lane's adapter reports a cube limit no lower than its 2D limit, from a void query the fault layer cannot rewrite."
+
+[[exempt]]
+file = "crates/rhi/src/vk/image.rs"
+lines = [714]
+reason = "A 4x multisampled image on an adapter without 4x multisampling. Every measuring lane's adapter offers it for colour and depth, from a void query the fault layer cannot rewrite."
+
+[[exempt]]
+file = "crates/rhi/src/vk/image.rs"
+lines = [818, 819, 827, 828, 829]
+reason = "The image-format query refusing, or bounding below the request, a shape the description check and the format-feature query already accepted. On the measuring lanes' adapters the per-format answer never contradicts the device limits the description check applies, and the query is a void-like call the fault layer does not intercept."
+
+[[exempt]]
+file = "crates/rhi/src/vk/image_io.rs"
+lines = [333, 357, 646]
+reason = "The no-barrier side of an upload or mip generation. Every item moves at least one subresource from its resting or undefined layout into the transfer layout and back, so the barrier lists are never empty when the lane records."
+
+[[exempt]]
+file = "crates/rhi/src/vk/image_io.rs"
+lines = [598, 599, 600]
+reason = "Mip generation on a format without blit and linear-filter support. Every uncompressed colour format this crate offers has both on the measuring lanes' adapters, from a void query no fault layer can mutate."
+
+[[exempt]]
+file = "crates/rhi/src/vk/image_io.rs"
+lines = [826, 832]
+reason = "A readback whose staging mapping is smaller than the level. The lane reserves at least the requested length before it records, so the copy-out always runs; the refusal exists so the length is checked rather than assumed at the copy."
+
+[[exempt]]
+file = "crates/rhi/src/vk/offscreen.rs"
+lines = [458, 1329]
+reason = "The depthless-adapter sides of the target's fence-failure unwind and of its teardown, where no depth image exists. Same unreachability as the creation arm already exempt in this file: every measuring lane's adapter offers a depth format."
+
+[[exempt]]
+file = "crates/rhi/src/vk/texture.rs"
+lines = [231]
+reason = "A staging buffer recorded as mapped with no memory behind it. The mapped flag is set only after the memory was allocated and mapped, so the memory is always present when it is unmapped."
+
+[[exempt]]
+file = "crates/rhi/src/vk/frame.rs"
+lines = [1225, 2368]
+reason = "The surface already in the layout asked for, at the closing transition. The surface starts every frame undefined and passes only ever move it to an attachment layout, never to the target's final transfer or present layout, so a barrier is always due."
+
+[[exempt]]
+file = "crates/rhi/src/vk/frame.rs"
+lines = [1353]
+reason = "No frame staging buffer after the refit step. A missing buffer always refits, and a failed refit returns before this line, so a buffer is always present here."
+
+[[exempt]]
+file = "crates/rhi/src/vk/frame.rs"
+lines = [1601]
+reason = "More colour targets than Limits::max_color_targets. The pass builder already refuses more than MAX_COLOR_TARGETS, and every measuring lane's adapter allows at least that many attachments; the check binds only on an adapter at the specification minimum of four."
+
+[[exempt]]
+file = "crates/rhi/src/vk/frame.rs"
+lines = [2016, 2023]
+reason = "Recording-time answers for a target the frame check already accepted: a target that does not resolve, and a surface attachment that needs no barrier. The check refused every unresolvable target before recording began, and a surface colour attachment is always written, so its attach always yields a barrier."
+
+[[exempt]]
+file = "crates/rhi/src/vk/frame.rs"
+lines = [2185]
+reason = "Switching pipelines without switching pipeline layout. Every graphics pipeline owns a layout of its own, so a different pipeline always brings a different layout."
+
+[[exempt]]
+file = "crates/rhi/src/vk/frame.rs"
+lines = [2261, 2262]
+reason = "A draw with no group for a set its pipeline declares. The frame check refuses such a draw by name before recording, so every declared set has a group here."
+
+[[exempt]]
+file = "crates/rhi/src/vk/frame.rs"
+lines = [2384, 2385, 2387, 2407, 2501]
+reason = "The skip and error arms of this module's own device-backed unit tests: no Vulkan runtime, or a bring-up failure. Every measuring lane supplies a runtime and a working adapter; the arms exist so a developer machine without one runs the suite rather than failing it."
+
+[[exempt]]
+file = "crates/rhi/src/vk/gpipeline.rs"
+lines = [1440]
+reason = "The no-runtime skip of this module's device-backed unit test of the adapter's dynamic-entry ceiling. Every measuring lane supplies a Vulkan runtime; the skip exists so a developer machine without one runs the suite rather than failing it."
+
+[[exempt]]
+file = "crates/rhi/src/vk/swapchain.rs"
+lines = [1625]
+reason = "The FIFO fallback for a requested mailbox or immediate mode the surface does not offer. The lanes' surfaces offer both, and the present-mode query is not among the calls the fault layer rewrites. Note for a reviewer: a lane whose surface lacks one of them covers this line, and the entry is then stale - delete it."
+
+[[exempt]]
+file = "crates/rhi/src/vk/swapchain.rs"
+lines = [1685]
+reason = "A capture's chain rebuild that leaves no chain. The frame checked one call earlier that a chain exists, so this needs the surface to become unrenderable between that check and the rebuild; the zero-extent quirk is armed for the device's whole life, so it parks the target before the check instead."
+
+[[exempt]]
+file = "crates/rhi/src/vk/swapchain.rs"
+lines = [1689, 1690, 1691]
+reason = "The refusal to capture from a surface that does not allow transfer-source usage. Every lane's surface allows it, and the surface-capability usage flags are not among the answers the fault layer's quirks rewrite."
+
+[[exempt]]
+file = "crates/rhi/src/vk/swapchain.rs"
+lines = [1731, 1732, 1733, 1734, 1735]
+reason = "No host-visible coherent memory type for the capture buffer: the same void-query unreachability as the per-frame buffer's memory type."
+
+[[exempt]]
+file = "crates/rhi/src/vk/swapchain.rs"
+lines = [1855]
+reason = "No chain after the frame slot's fence wait. The frame returned NeedsResize above when there was no chain, and the wait destroys nothing, so the chain is always present here; the arm states it without a banned expect."
+
+[[exempt]]
+file = "crates/rhi/src/vk/swapchain.rs"
+lines = [2119]
+reason = "The capture from an RGBA surface, which needs no channel swap. The lanes' surfaces choose a BGRA format, and the RGBA-only quirk leaves an adapter whose surfaces list no RGBA sRGB format with nothing to present to, so no lane reaches a capture in RGBA order."
+
+[[exempt]]
+file = "crates/rigid/src/ccd.rs"
+lines = [119]
+reason = "a sweep whose time of impact rounds to exactly fraction 1; a seeded sweep of near-contact cases did not produce it, and the arm only clamps the step to the full motion"
+
+[[exempt]]
+file = "crates/rigid/src/direct.rs"
+lines = [365]
+reason = "a factorisation pivot raised to its floor only by fixed-point rounding; ill-conditioned groups tested stayed above the floor, and the arm keeps the solve finite"
+
+[[exempt]]
+file = "crates/rigid/src/gjk.rs"
+lines = [529]
+reason = "the 32-iteration cap without a settled simplex; seeded sweeps against curved supports always settled earlier, and the cap returns the best simplex found"
+
+[[exempt]]
+file = "crates/rigid/src/solver.rs"
+lines = [1033, 1051, 1052]
+reason = "stall exits of the iterative solve when rounding cancels the step; conflicting and ill-conditioned groups tested reach the iteration limit instead, and the exits only end the loop early"
+
+[[exempt]]
+file = "crates/rigid/src/world.rs"
+lines = [418]
+reason = "The already-listed arm of list_moving. It is called only for a collider that has just joined the moving side - a new collider on a non-static body, or every collider of a body leaving the static kind - so the binary search never finds it already present."
+
+[[exempt]]
+file = "crates/rigid/src/world.rs"
+lines = [826, 835, 966, 973, 984, 1020, 1041, 1121]
+reason = "Lookups in remove_collider, detach_collider, refresh_pair_materials, refresh_colliders and recompute_mass that a handle invariant makes infallible: a live collider belongs to a live body (remove_body detaches its colliders first), the collider list of a body names only live colliders, every caller passes a live body, and a pair is dropped together with either of its colliders."
+
+[[exempt]]
+file = "crates/rigid/src/world.rs"
+lines = [1307, 1315, 1354, 1363]
+reason = "The dead-slot arms of colliders_in_aabb and colliders_along_ray. A removed collider is taken out of the moving list at once, and removing a static one marks the static tree stale so the tree is not walked until it is rebuilt; neither list can name a dead slot."
+
+[[exempt]]
+file = "crates/rigid/src/step.rs"
+lines = [258, 283, 330, 333, 352, 442, 497, 603, 615]
+reason = "Body and collider lookups in the step that cannot fail: the far list, the moving list and every stored pair name only live bodies and colliders, because removals unlist colliders and drop their pairs before the step runs."
+
+[[exempt]]
+file = "crates/rigid/src/solver.rs"
+lines = [247, 355, 710, 717, 737, 751]
+reason = "Lookups in the solver that cannot fail: pairs and joints name live bodies (removing a body removes its joints and the pairs of its colliders), and each gathered contact, joint range and motion record indexes the pair, manifold, joint or body it was gathered from within the same step."
+
+[[exempt]]
+file = "crates/rigid/src/ccd.rs"
+lines = [67, 80, 100, 127]
+reason = "Body and collider lookups in sweep_fast_bodies that cannot fail: the start poses are taken from live bodies at the start of the same step, and the collider list of a body names only live colliders."
+
+[[exempt]]
+file = "crates/rigid/src/figure.rs"
+lines = [168, 169]
+reason = "The unwind after create_joint fails inside Figure::build. The joint links two bodies the build itself just created - distinct, because a parent index is checked to come before its child - so neither create_joint error (same body, stale body) can occur."
+
+[[exempt]]
+file = "crates/rigid/src/contact.rs"
+lines = [53]
+reason = "Manifold::push on a full manifold. Every producer hands it at most four points: reduce_points keeps four of a larger set, and the other producers push one or two."
+
+[[exempt]]
+file = "crates/rigid/src/bvh.rs"
+lines = [101, 106, 111]
+reason = "The overflow arms of the ray_hits_aabb checked cross-multiplications. The factors are a difference of two i64 values (at most 65 bits) and a magnitude of one (at most 63), so every product fits an i128 and the checked multiply never fails; it is kept checked because the bound depends on the input type staying i64."
+
+[[exempt]]
+file = "crates/rigid/src/bvh.rs"
+lines = [199, 212, 236, 249]
+reason = "The guards of the tree walks in Bvh::query and Bvh::raycast: a node index always names a node the build created, and the build halves every node until a leaf, so the depth stays far below the fixed stack and the push guard is never refused."
+
+[[exempt]]
+file = "crates/rigid/src/gjk.rs"
+lines = [71, 282, 458, 459, 460, 525]
+reason = "Guards in the GJK helpers that their callers rule out: the ratio denominator vanishes on shortening only when the numerator exceeds it, which no caller passes; a segment, triangle or hull core always has vertices to support from; keep always sees a positive weight, because the closest-point weights sum to one; and reduce compacts a four-point simplex to a face, so the simplex never stays at four."
+
+[[exempt]]
+file = "crates/rigid/src/hull_build.rs"
+lines = [47, 55, 66, 184, 192, 208, 209, 211, 281]
+reason = "Checks in ConvexHull::from_points behind the ones that already refused the input: by the time they run the points are distinct (so a face normal is non-zero and a face has two distinct corners), at least four and not all coplanar (so there are at least four faces of three or more corners and a positive volume), and at most MAX_HULL_POINTS, below the 255 vertex limit."
+
+[[exempt]]
+file = "crates/rigid/src/math.rs"
+lines = [66]
+reason = "The zero-length arm of normalize after scaling: the largest component has just been shifted to bit 30, so the squared length is at least 2^60 and its root is never zero."
+
+[[exempt]]
+file = "crates/rigid/src/mesh.rs"
+lines = [221, 237]
+reason = "The missing-triangle arms of TriMesh::triangles_in and triangles_along: the tree is built over exactly the triangles of the mesh, so every index it hands back names one."
+
+[[exempt]]
+file = "crates/rigid/src/mesh.rs"
+lines = [471]
+reason = "The hard ceiling on the walk in HeightField::ray. The walk visits, per column along the major axis, only the rows the ray crosses inside it plus slack, so it ends after at most rows plus three times columns cells, below the four times columns plus rows plus sixteen it allows."
+
+[[exempt]]
+file = "crates/rigid/src/query.rs"
+lines = [158, 213, 242, 560, 576]
+reason = "Arms for shapes the queries never hand over: sweep_shapes is called only with convex shapes (cast_shape and the continuous-collision sweep check first), so its proxy always builds; and the triangle walks run only inside a Mesh or HeightField match arm, so their catch-all arm is never taken."
+
+[[exempt]]
+file = "crates/rigid/src/narrow.rs"
+lines = [311, 344, 390, 403, 509, 758, 760, 1306, 1345]
+reason = "Arms the proxy construction rules out: a hull core always carries its hull and its faces; core_segment is only asked about point and segment cores, which always have their vertices; the divide in closest_on_segments runs only when the numerator is below the denominator, so the shortened denominator stays positive; convex_vs_triangles is only given a convex shape and a mesh or height field."
+
+[[exempt]]
+file = "crates/rigid/src/direct.rs"
+lines = [257, 370, 400]
+reason = "Guards in the exact group solve that the code before them rules out: the breadth-first ordering always finds an unvisited row while rows remain; a pivot raised to its positive floor has a positive root; and the solver checks that the factor is usable before it asks for a solve."
+
+[[exempt]]
+file = "crates/rigid/src/solver.rs"
+lines = [271]
+reason = "The empty-manifold skip in the contact gather. The narrowphase never hands back a manifold without a point: every producer returns one only when its count is positive, and the triangle merge drops the ones it empties before output."
+
+[[exempt]]
+file = "crates/rigid/src/solver.rs"
+lines = [585, 586]
+reason = "The lookup of a re-measured joint group in the solver substep loop. Only anchor rows are re-measured, every anchor row is a lock row and so a spring-kind row, and the spring groups are keyed by exactly the same body root, so the group and its factor are always found."
+
+[[exempt]]
+file = "crates/rigid/src/joint.rs"
+lines = [525]
+reason = "The out-of-range slot arm of Joint::finish. Every row a joint emits carries one of the fixed slot constants, all below MAX_JOINT_ROWS, so the warm-start slot always exists."
+
+[[exempt]]
+file = "crates/rigid/src/gjk.rs"
+lines = [374]
+reason = "The zero-area fallback of closest_on_triangle. For three collinear points the vertex and edge region tests already cover every place the origin can project to on their line, and any triangle with area has a positive weight sum, so the fallback is never reached."
+
+[[exempt]]
+file = "crates/rigid/src/narrow.rs"
+lines = [666, 687]
+reason = "The no-face-axis case of separating_axis. It is only called with a box, hull, triangle or cylinder on at least one side (point and segment pairs take the closed form first), and a triangle offers its front face, which is never skipped as backward, so a face axis is always found before the edge pairs."
+
+[[exempt]]
+file = "crates/rigid/src/narrow.rs"
+lines = [710]
+reason = "The zero-axis skip after edge_axis in separating_axis. edge_axis scales its cross product to a leading component of 2^29 or more before returning it, so normalising it always succeeds."
+
+[[exempt]]
+file = "crates/rigid/src/narrow.rs"
+lines = [1027]
+reason = "The fall-through after the two-segment case in build_manifold. A feature without a face is a capsule segment or a cylinder side, and supporting_feature returns exactly two points for both, so the two-segment test always holds when neither side is a face."
+
+[[exempt]]
+file = "crates/rigid/src/narrow.rs"
+lines = [1322]
+reason = "The level loop break in convex_vs_triangles. Only a cylinder asks for deeper levels, and Proxy::with_level always builds a proxy for a convex shape, which the caller already built one for."
+
+[[exempt]]
+file = "crates/rigid/src/raycast.rs"
+lines = [220]
+reason = "The landed-out-of-the-box check in ray_shape. The entry distance comes from the same clip that bounded it by the slabs, and advancing the origin by it rounds by a few raw units at most, far inside the 1/64 m approach slack on each side, for every origin and distance cast_ray lets through."
+
+[[exempt]]
+file = "crates/ui-render/src/fonts.rs"
+lines = [40]
+reason = "the non-finite arm of a float to fixed conversion; every metric of a parsed face at any finite size is finite, so no input reaches it"
+
+[[exempt]]
+file = "crates/ui-render/src/soft.rs"
+lines = [818]
+reason = "the else of a lookup of a glyph key inserted a few lines above in the same call, so the entry is always present"
+
+[[exempt]]
+file = "crates/ui-render/src/soft.rs"
+lines = [827]
+reason = "a guard repeated from the only caller, which already returns for clear ink and non-positive sizes before calling"
+
+[[exempt]]
+file = "crates/ui/src/bin/ui_digest.rs"
+lines = [41, 42, 89]
+reason = "The scenario builds its own fixed tree inside the limits stated beside it, so a failed build and an empty typed field cannot occur; the branches exist so a drifted scenario fails loudly instead of printing a digest"
+
+[[exempt]]
+file = "crates/ui/src/document.rs"
+lines = [517, 531, 794]
+reason = "Implicit else of a style lookup for an index below the record count the same function allocated, and of a four byte slice read from a record the reader already proved long enough"
 
 [[exempt]]
 file = "crates/ui/src/field.rs"
 lines = [124, 133, 139, 145, 240, 243]
-reason = "The bounds arms of the two loops that move bytes inside a field, and the width check above them. Every one is refused by arithmetic the lines before it already did: a field is 64 bytes and a scalar is at most 4, so the `checked_add` cannot leave `usize`; the insert guard refuses anything past the ceiling before either loop runs, so every index the loops build is inside the array; and `remove` only ever walks the region between two cursor positions, both of which are `<= len`. They are written as refusals rather than indexing because the crate bans unchecked indexing outright — a widget tree takes its bytes from a driver, and an unchecked index there is a panic somebody else can cause. Kept rather than restructured: the two arms that were merely untested rather than unreachable — the forward character walk and backspace at position zero — were found by this same measurement and now have tests, which is the line between the two kinds."
+reason = "Bounds-checked slot lookups at indices the same call has just proved below the field length and capacity; they keep the code total and cannot fail"
 
 [[exempt]]
-file = "crates/png/src/inflate.rs"
-lines = [391]
-reason = "The fallthrough arm of the code-length symbol match, which a nineteen-entry table cannot reach: `Huffman::new` is built from exactly nineteen lengths, so every symbol it can hand back is 0..=18 and the arms above cover all of them. Kept because the match is on a `u16` and the compiler requires an arm — deleting it is not an option, and returning something other than a refusal there would be a decoder that trusted a value it had not checked."
+file = "crates/ui/src/input.rs"
+lines = [224]
+reason = "A focused node always owns the field slot field_slot just returned, so the second lookup of that slot cannot miss"
 
 [[exempt]]
-file = "crates/png/src/colours.rs"
-lines = [90]
-reason = "A test's own failure message: the panic inside `read`'s error closure runs only when a fixture fails to decode, which is exactly when the suite is red. A test that could cover it would be a test asserting its own helper is broken."
+file = "crates/ui/src/kit/input.rs"
+lines = [643, 1227, 1233, 1263, 1264, 1451]
+reason = "Closing braces of lookups that cannot miss: a repeat timer no handler clears, the popup layer and a popup offset the kit itself creates, an element it just queued, and a parent chain that ends at the screen element"
 
 [[exempt]]
-file = "crates/mesh/src/blob.rs"
-lines = [163, 164, 175, 176]
-reason = "The message arguments of two of the writer's contract assertions - the array lengths each one prints when it fires. They are evaluated only on failure, and failing is the defect the assertion exists to catch: a mesh whose optional arrays disagree with its corner count does not write badly, it writes a different well-formed mesh, silently. A test that tripped one would be asserting that a contract violation is a supported input. The conditions themselves are covered, by every write in the suite and by the round-trip property over generated meshes; what is exempt is the diagnostic, not the check. Narrow on purpose: the other four assertions in the same function have their arguments covered, because their formatting is reached differently, and they are not listed."
+file = "crates/ui/src/kit/layout.rs"
+lines = [143, 144, 145, 146, 147, 148]
+reason = "A const fn that only ever runs at compile time to build the Anchors constants, so no runtime test can execute it"
+
+[[exempt]]
+file = "crates/ui/src/kit/text.rs"
+lines = [297, 615, 666]
+reason = "The else of an image tag the recogniser already accepted, the no-new-line case of a loop whose last character always advances the cursor, and a text slice at offsets the same call produced"
+
+[[exempt]]
+file = "crates/ui/src/kit/tree.rs"
+lines = [512, 526, 534, 630, 671, 732]
+reason = "Implicit else of lookups on elements created a line earlier, a parent link that is only absent for the internal screen element, and an unremovable layer"
+
+[[exempt]]
+file = "crates/ui/src/lib.rs"
+lines = [628]
+reason = "Implicit else of a slot lookup at the index position just returned for a free field slot, which is always in range"
+
+[[exempt]]
+file = "crates/ui/src/kit/widgets.rs"
+lines = [281, 326, 335, 383, 452, 461, 477, 584, 591, 596, 608, 634, 637, 649, 674, 703, 755, 763, 778, 789, 807, 830, 848, 856, 919, 984, 991, 1029, 1091, 1104, 1127, 1148, 1163, 1171, 1213, 2602, 2948]
+reason = "Closing brace of an if-let on el_mut or layout_mut for an element the same builder created on the line above, so the lookup cannot return None"
+
+[[exempt]]
+file = "crates/ui/src/kit/widgets.rs"
+lines = [1324, 1327, 1870, 1874, 1921, 1931, 2030, 2070, 2086, 2139, 2205]
+reason = "The None or wrong-kind arm of a lookup over a registry (anchored, scrollers, holds, realised rows, text content) that the function first pruned to live elements of that widget kind, so it cannot be taken"
+
+[[exempt]]
+file = "crates/ui/src/kit/widgets.rs"
+lines = [1353, 1526, 1539, 1787, 1823, 1826]
+reason = "Parent-less element (only the internal screen element has none), a tab header or selector or scroll view whose widget kind and label slot were set by the constructor that made it, so the mismatching arm cannot be reached"
+
+[[exempt]]
+file = "crates/ui/src/kit/widgets.rs"
+lines = [1972, 1973, 1974]
+reason = "A modal plate or backdrop that died without close_modal: remove and clear_children route both through close_modal and the layers are unremovable, so no public call leaves the stack stale"
+
+[[exempt]]
+file = "crates/ui/src/kit/widgets.rs"
+lines = [2168, 2172, 2184, 2187, 2524]
+reason = "Virtual list pending-focus bookkeeping on a list element that is always a scroll widget, and a requested row that scroll_to_item has just put in the realised range so a miss cannot occur"
+
+[[exempt]]
+file = "crates/ui/src/kit/widgets.rs"
+lines = [2271, 2420, 2422, 2431, 2451, 2491, 2494, 2562, 2565, 2690, 2691, 2713, 2720, 2754, 2767, 2774, 2863, 2914, 2922]
+reason = "Lookups on the focused or just-activated element that input dispatch has already resolved to that widget kind (window title, tree, list item, dropdown, text field), plus a tooltip target that is live when shown, so the else arm cannot occur"
+
+[[exempt]]
+file = "crates/ui/src/kit/bind.rs"
+lines = [348, 421, 423]
+reason = "Closing braces of if-let blocks on an element just created, whose None arm cannot occur"
+
+[[exempt]]
+file = "crates/ui/src/kit/draw.rs"
+lines = [416, 437]
+reason = "Slice lookups of line and run ranges the layout pass produced from the same plain text, which cannot fall outside it"
+
+[[exempt]]
+file = "crates/curve/src/gradient.rs"
+lines = [138]
+reason = "The zero-width segment fallback of the key locator. The search stops at the first key whose time is not below the query, so the key before it is strictly earlier than the query and the segment always has positive width; the guard keeps a division by zero impossible if the search is ever changed."
+
+[[exempt]]
+file = "crates/curve/src/noise.rs"
+lines = [1400, 1436]
+reason = "The else arm of the curl noise normalisation when the summed layer amplitudes are zero. The first layer's amplitude is always one and the sum is of magnitudes, so the sum is at least one for every fractal; the guard only keeps a division by zero impossible."
+
+[[exempt]]
+file = "crates/particles/src/codec.rs"
+lines = [390]
+reason = "The non-finite check on a curve rebuilt from file data. The curve crate saturates every tangent it derives to a finite number and its reader already refuses non-finite keys, so a curve that parsed cannot resolve to a non-finite form; the check stays as the format's last defence."
+
+[[exempt]]
+file = "crates/particles/src/effect.rs"
+lines = [432]
+reason = "The skip of a spawn event whose sub-emitter link index is out of range. Events are produced by enumerating the same emitter description's link list, so the index is always in range; the skip stays so a damaged event can never index past the list."
+
+[[exempt]]
+file = "crates/particles/src/emitter.rs"
+lines = [1736, 1739]
+reason = "The zero-length-step origin of a continuously spawned particle, and the stop when a spawn is refused. A step of no length adds no spawn debt and the spawn loop is already cut to the pool's free room, so neither can happen; both stay so a change to the debt or room arithmetic cannot place a particle at a nonsense origin or spin."
+
+[[exempt]]
+file = "crates/particles/src/pack.rs"
+lines = [547, 559, 568]
+reason = "The closing of the lookup of an instance slot by the ranking built from the same player a moment earlier. The ranking only holds slots that exist, so the lookup always finds one; the optional lookup stays so a slot that vanished could not be indexed."
+
+[[exempt]]
+file = "crates/particles/src/ribbon.rs"
+lines = [111, 541]
+reason = "The degenerate-knot return of the chord-length spline, and the missing-neighbour arm of the full-ring tail cut. Every knot gap is made positive by reflecting a coincident neighbour, and a ring at capacity always has a head and a second point since capacity is at least two; both guards only keep a division by zero impossible."
+
+[[exempt]]
+file = "crates/particles/src/trail.rs"
+lines = [212]
+reason = "The skip of a trail point that is not finite when growing bounds. Points are only stored after a finite-distance check, so a stored point is always finite; the skip keeps a damaged point from poisoning the culling box."
+
+[[exempt]]
+file = "crates/world/src/column.rs"
+lines = [163]
+reason = "push_row returns early when the dense row count no longer fits a u32 position, which needs more than four billion rows of one component type"
+
+[[exempt]]
+file = "crates/net/src/chat.rs"
+lines = [263, 347]
+reason = "The no-room arm of copying a message into its MAX_CHAT_BYTES buffer. send refuses text longer than MAX_CHAT_BYTES before the copy, and the wire reader refuses a chat body whose declared length exceeds MAX_CHAT_BYTES, so the prefix being copied into always exists."
+
+[[exempt]]
+file = "crates/net/src/chat.rs"
+lines = [272]
+reason = "The missing-slot arm of queueing into the outbox. The slot index was found by position over the same outbox array a moment earlier, so the cell always exists."
+
+[[exempt]]
+file = "crates/net/src/chat.rs"
+lines = [366]
+reason = "The missing-cell arm of storing a received message. The ring index is a remainder of CHAT_INBOX, which is the inbox array's own length, so the cell always exists."
+
+[[exempt]]
+file = "crates/net/src/lobby.rs"
+lines = [526]
+reason = "The missing-slot arm of recording a new joiner's endpoint. The join path refuses a full lobby first, so the seat count is below MAX_PEERS and the table, which holds MAX_PEERS endpoint slots, always has the slot."
+
+[[exempt]]
+file = "crates/net/src/lobby.rs"
+lines = [633, 648]
+reason = "The missing-slot arms of writing the host into seat zero and blanking this peer's own seat when a roster is absorbed. The table is a fixed array of MAX_PEERS endpoints, and the own seat is a PeerId, which cannot be built at or past MAX_PEERS."
+
+[[exempt]]
+file = "crates/net/src/lobby.rs"
+lines = [844, 880]
+reason = "The out-of-range arms of grant and endpoint_at. Both are called only with a seat below the seated count (the join path, the outbound walk and seat_of), and the seated count never exceeds MAX_PEERS, the length of the credit array and the number of endpoint chunks."
+
+[[exempt]]
+file = "crates/net/src/session.rs"
+lines = [660, 673]
+reason = "The missing-frame arms of copying and folding a confirmed tick's inputs. The seat comes from the roster and is a PeerId below MAX_PEERS, the slot is masked below INPUT_WINDOW, and validated parameters keep the input width at most MAX_INPUT_BYTES, the width of every frame, so every lookup succeeds."
+
+[[exempt]]
+file = "crates/net/src/session.rs"
+lines = [728, 957]
+reason = "The missing-cell arms of storing a fingerprint in a digest history ring. digest_slot masks the tick below DIGEST_HISTORY, each ring's length, and the remote seat is a PeerId below MAX_PEERS, the number of rings."
+
+[[exempt]]
+file = "crates/net/src/session.rs"
+lines = [820, 823, 836]
+reason = "The missing-cell arms of claiming a frame slot in write_frame. slot masks the tick below INPUT_WINDOW, the length of the slot_tick and present arrays, so the cell always exists."
+
+[[exempt]]
+file = "crates/net/src/wire.rs"
+lines = [877]
+reason = "The short-slice arm of copying the magic a refused datagram carried. region has just returned exactly MAGIC.len() bytes, which is four, so the first four always exist."
+
+[[exempt]]
+file = "crates/net/src/wire.rs"
+lines = [1265, 1293]
+reason = "The no-room arms of the private Cursor writer. Every writer takes a MAX_DATAGRAM_BYTES buffer and refuses its arguments unless the whole datagram fits, and MAX_DATAGRAM_BYTES is derived from the widest body of any kind, so a write past the end cannot be requested."
+
+[[exempt]]
+file = "crates/physics2d/src/broadphase.rs"
+lines = [73, 76, 79]
+reason = "unreachable!() on the shape, world transform and body kind of a collider that colliders() has just yielded. That iterator yields only occupied shapes on live bodies, so all three lookups succeed."
+
+[[exempt]]
+file = "crates/physics2d/src/narrow.rs"
+lines = [359]
+reason = "The missing-slot arm of storing a clipped contact point. The loop enumerates the two ends of the incident edge, and the clipped array holds MAX_MANIFOLD_POINTS, which is two, so both slots exist."
+
+[[exempt]]
+file = "crates/volume/src/mesh.rs"
+lines = [226, 269]
+reason = "The out-of-range arms of writing and clearing the greedy-merge mask. The mask is allocated width times height long, and every index is a row below height times width plus a column below width, including the claimed rectangle, whose run and rows were grown only while inside those bounds."
+
+[[exempt]]
+file = "crates/volume/src/mesh.rs"
+lines = [320, 323, 326, 335, 338, 341]
+reason = "The out-of-range arms of compose and extent_of setting one component by axis index. The indices come from axes, which only ever returns the axis indices zero, one and two, into a three-element array."
+
+[[exempt]]
+file = "crates/volume/src/volume.rs"
+lines = [275, 421]
+reason = "The missing-entry arms of bumping a chunk's version and change mark on a write. The chunk is derived from a cell index that index_of has just validated, and both arrays hold one entry per chunk."
+
+[[exempt]]
+file = "crates/volume/src/volume.rs"
+lines = [418]
+reason = "The no-slot arm of writing the change log. The log holds one slot per chunk, and a volume always has at least one chunk because construction clamps every dimension up to one, so slot_of always answers with a slot in range."
+
+[[exempt]]
+file = "samples/chess/rules/src/moves.rs"
+lines = [387, 394]
+reason = "unreachable!() on a castling square. The crossed file is d or f and the landing file c or g, always on the first or eighth rank, so Square::at always answers."
+
+[[exempt]]
+file = "samples/glide/world/src/lib.rs"
+lines = [388, 438]
+reason = "The missing-pipe arms of moving and scoring pipes by a slot just listed. The slots were collected from the same body store in the same call, with nothing removed in between."
+
+[[exempt]]
+file = "samples/glide/world/src/lib.rs"
+lines = [407]
+reason = "The missing-entity arm of despawning a pipe that left the screen. spawn_pipes inserts a pipe's entity and body entries together and advance_pipes removes them together, so a listed body slot always has its entity."
+
+[[exempt]]
+file = "samples/leap/world/src/lib.rs"
+lines = [351]
+reason = "The missing-hub arm of turning an orbit. add_orbit inserts the hub's Local before recording the orbit, and nothing ever removes it."
+
+[[exempt]]
+file = "samples/leap/world/src/lib.rs"
+lines = [392]
+reason = "The no-placement arm of moving a deck, guarded by a debug assertion on the same condition, so it is unreachable in any build that measures coverage. A deck always has a placement: add_orbit gives it a Local and a live hub, and neither is ever removed."
+
+[[exempt]]
+file = "samples/cube/src/render.rs"
+lines = [92, 553]
+reason = "The PNG encoder refuses only a zero, oversized or mismatched extent; these pixels are read back from an offscreen target created at the constant SIZE square, so they are always SIZE by SIZE RGBA and the encode of the picture cannot refuse."
+
+[[exempt]]
+file = "samples/cube/src/lib.rs"
+lines = [769]
+reason = "The PNG encoder refuses only a zero, oversized or mismatched extent; the generated block atlas is always WIDTH by HEIGHT RGBA texels, both non-zero constants, so encoding it in write_atlas cannot refuse."
+
+[[exempt]]
+file = "samples/glide/src/windowed.rs"
+lines = [364, 366, 380]
+reason = "The view canvas and the two sprite capacities in bring_up refuse only a zero: the view's width and height and the sprite budget are non-zero constants, and the UI capacity is a saturating sum with the non-zero UI_TEXT_SPRITES constant, so none of the three guards can fail."
+
+[[exempt]]
+file = "samples/glide/src/scripted.rs"
+lines = [65]
+reason = "close_recording builds its header from the constant sample name and a decimal seed under the seed key, which the trace codec does not reserve; the codec accepts all of them, so describing the recording cannot refuse."
+
+[[exempt]]
+file = "samples/glide/src/scripted.rs"
+lines = [109]
+reason = "drawn_at parses a built-in trace: the traces are committed files compiled into the sample and the unit tests parse every one of them, so the parser cannot refuse one at run time."
+
+[[exempt]]
+file = "samples/glide/src/trace.rs"
+lines = [61]
+reason = "by_name loads the events of a built-in trace: the traces are committed files compiled into the sample and the unit tests load every one of them, so the loader cannot refuse one at run time."
+
+[[exempt]]
+file = "samples/hello_triangle/src/offscreen.rs"
+lines = [229]
+reason = "A headless run's surface is always the offscreen target its constructor makes, so the window arm that read_back's pattern leaves out can never be taken."
+
+[[exempt]]
+file = "samples/hello_triangle/src/offscreen.rs"
+lines = [298]
+reason = "The PNG encoder refuses only a zero, oversized or mismatched extent; the capture is read back from the offscreen target created at the constant non-zero EXTENT, so its pixels always match it and the encode cannot refuse."
+
+[[exempt]]
+file = "samples/input_echo/src/scripted.rs"
+lines = [50]
+reason = "The recording's header is built from the constant sample name and a decimal seed under the seed key, which the trace codec does not reserve; the codec accepts all of them, so describing the recording cannot refuse."
+
+[[exempt]]
+file = "samples/input_echo/src/scripted.rs"
+lines = [53]
+reason = "The recorder is fed only events decoded from a committed trace, each stamped with the world's tick before a step that follows it, so every event is encodable and none passes the header's length; closing the recording cannot refuse."
