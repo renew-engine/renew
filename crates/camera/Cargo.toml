@@ -1,6 +1,6 @@
 [package]
 name = "renew-camera"
-description = "Presentation-side camera: view and projection matrices under the engine's clip conventions"
+description = "Presentation-side camera: view and projection matrices under the engine's clip conventions, camera rigs, and projection helpers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,7 +12,7 @@ readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "Presentation-side camera: view and projection matrices under the engine's clip conventions (y down, z reversed into [0, 1])."
+purpose = "Presentation-side camera: view and projection matrices under the engine's clip conventions (y down, z reversed into [0, 1]), the rigs that move the eye (orbit, follow, shoulder, first person, top-down, 2D, dolly, fly), and world-to-screen, picking and shadow-fitting helpers."
 maturity = "bootstrap"
 core = false
 extension_points = []

@@ -1642,6 +1642,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-curve"
+version = "0.1.1"
+dependencies = [
+ "renew-math",
+]
+
+[[package]]
 name = "renew-diag"
 version = "0.1.1"
 
@@ -1670,6 +1677,17 @@ version = "0.1.1"
 dependencies = [
  "proptest",
  "renew-memory",
+]
+
+[[package]]
+name = "renew-geom"
+version = "0.1.1"
+dependencies = [
+ "renew-math",
+ "renew-mesh",
+ "renew-png",
+ "renew-render",
+ "renew-rhi",
 ]
 
 [[package]]
@@ -1756,6 +1774,8 @@ name = "renew-particles"
 version = "0.1.1"
 dependencies = [
  "proptest",
+ "renew-curve",
+ "renew-math",
  "renew-memory",
  "renew-rhi",
  "renew-rng",
@@ -1795,6 +1815,30 @@ name = "renew-png"
 version = "0.1.1"
 dependencies = [
  "proptest",
+]
+
+[[package]]
+name = "renew-post"
+version = "0.1.1"
+dependencies = [
+ "renew-math",
+ "renew-memory",
+ "renew-png",
+ "renew-rhi",
+]
+
+[[package]]
+name = "renew-render"
+version = "0.1.1"
+dependencies = [
+ "renew-diag",
+ "renew-math",
+ "renew-memory",
+ "renew-mesh",
+ "renew-platform",
+ "renew-png",
+ "renew-post",
+ "renew-rhi",
 ]
 
 [[package]]

@@ -1,9 +1,228 @@
 # renew-particles
 
-Presentation-side particles: a fixed-capacity pool stepped at the
-simulation's cadence, seeded so a replayed trace reproduces the same
-picture bit for bit. The manifest in `Cargo.toml` is authoritative for
-maturity, dependencies and core status.
+Presentation-side visual effects: particle emitters built from modules,
+ribbons and trails, effects as saveable data, and the renderer that
+draws them. The manifest in `Cargo.toml` is authoritative for maturity,
+dependencies and core status.
+
+Two things live here. The **effects system** is the general one: use it
+for anything a game shows. The **seeded pool** underneath it is the
+crate's original, much narrower type, kept because its arithmetic is
+bit-identical on every platform; it is described at the end.
+
+Units are metres, seconds and radians; +Y is up; colours are linear RGBA
+with straight alpha. A spawn shape's own axis is its local +Y.
+
+## The effects system
+
+An `Effect` is plain data: a list of `EmitterDesc` and ribbons on one
+timeline. Every numeric parameter is a `MinMaxCurve` or `MinMaxGradient`
+from the curve crate — a constant, a random range, a curve, or a random
+blend of two curves — so effects are authored with the same curves as
+the rest of the engine (`value` holds a few shorthands).
+
+What an emitter description holds:
+
+- **Spawning** — rate over time, rate over distance moved, bursts with
+  count ranges, cycles, intervals and probability; duration, looping,
+  start delay, prewarm. Particles due in one step are spread along the
+  emitter's path and across the step, so a fast emitter leaves an even
+  stream rather than clumps. Prewarm happens on the first update that
+  finds the emitter within its cull distance (so an effect placed out of
+  range is full when the viewer arrives) and simulates only the end of a
+  cycle — the longest life plus a margin — in at most 240 steps.
+- **Shapes** — point, sphere and hemisphere (shell to full volume), cone
+  (from a disc or a point, optionally through its length), box (volume
+  or faces), circle and ring with an arc, line, and caller-supplied
+  surface points with normals.
+- **Birth values** — lifetime, speed, direction spread and randomising,
+  size (square or per-axis), rotation, spin, colour (including a random
+  pick from a palette), inherited emitter velocity.
+- **Over lifetime** — colour gradient, alpha, size (uniform and
+  per-axis), added velocity per axis, speed multiplier, spin.
+- **By speed** — colour and size driven by how fast the particle moves.
+- **Forces** — gravity scale, constant acceleration, linear and
+  size-dependent drag, radial and orbital acceleration, vortices,
+  curl-noise turbulence, attractors (with a kill radius), wind from the
+  environment, a speed limit.
+- **Collision** — planes, spheres, boxes and a ground-height callback
+  (with an optional normal callback); bounce, dampen, lifetime loss,
+  kill, minimum-speed kill. Each step's motion is traced against
+  spheres and boxes, so a fast particle does not pass through a thin
+  solid, including one that starts the step touching it. A particle
+  approaching a surface no faster than its own weight (gravity at its
+  own scale, plus the constant acceleration) pressing into that surface
+  adds in a step is resting: it is held on the surface without being
+  charged a hit, and slides with friction applied per second rather
+  than per frame. Weight does not press into a wall or a ceiling, so a
+  slow hit there is a hit. A killed particle is retired in the update
+  that killed it.
+- **Sub-emitters** — on birth, death or collision, another emitter of
+  the same effect spawns at the particle, optionally taking its
+  velocity and colour. Triggers are handed on after every sub-step of
+  a long update, so a hitch neither drops a chain nor fires it all at
+  the frame's end.
+- **Trails** — a ribbon per particle, which can die with it or stay and
+  fade; or one ribbon joined through all of the emitter's particles. A
+  trail left behind is drawn, counts toward the emitter's bounds and
+  keeps its instance alive until it has faded. A ribbon's or trail's
+  tail retires continuously rather than a whole segment at a time, by
+  age and, when its points are all in use, by count.
+- **Drawing** — camera-facing, velocity-stretched, horizontal, vertical
+  or fixed-facing quads, or instanced meshes; flipbook animation over
+  lifetime, at a frame rate, from a random start frame, cross-faded;
+  sorting by distance or age; alpha, additive or premultiplied; soft
+  fade against scene depth; sun and ambient shading.
+- **Space and culling** — world or local simulation, a wrap volume that
+  keeps rain or snow at constant density around a moving camera,
+  distance culling and spawn-rate level of detail.
+
+Running it:
+
+- `EffectInstance` plays one effect: `update(dt, &Environment)`,
+  `set_transform` / `teleport`, `play` / `pause` / `stop`, `set_looping`,
+  `set_emission_scale` and `set_tint` for tying an effect to gameplay
+  (slip, surface colour), `set_scale` to reuse one effect at several
+  sizes, `set_time_scale` for slow motion. `Environment` is what only the caller knows:
+  gravity, wind (uniform or a field), ground height, solids, attractors
+  and where the viewer is.
+- `EffectPlayer` pools instances: register effects, `spawn` by id as a
+  one-shot (released automatically when nothing is left) or a loop,
+  `stop`, `release`. Released instances are reused.
+- `EmitterInstance` is one emitter, usable on its own, and exposes its
+  particles as parallel slices (`positions`, `sizes`, `colors`, ...) for
+  a caller with its own drawing.
+- `Ribbon` is a standalone strip laid behind a moving point — a tyre
+  mark, a blade swing, a light streak: a live head, points laid by
+  distance, a width curve, colour along length and over age, stretched
+  or world-locked tiled mapping, camera-facing or lying against a
+  surface normal, smoothed corners, a bright core, strip breaks.
+  `RibbonPool` hands a fixed set out and lets released ones fade.
+- `Effect::to_bytes` / `from_bytes` save and load an effect. The reader
+  checks every length, tag and number (finite, and no larger than
+  `MAX_MAGNITUDE` in magnitude), rebuilds every curve and refuses one
+  whose resolved keys or tangents are not finite, and refuses an effect
+  whose instance would allocate past `EffectLimits` (emitters, ribbons,
+  summed particle capacity, points per ribbon or trail, and bytes per
+  instance as `Effect::instance_bytes` counts them) or whose emitters
+  list more colliders, vortices, attractors, bursts or sub-emitter links
+  than it allows (each is walked every step); `from_bytes_with` takes
+  other ceilings. Tangents a curve recomputes for itself (automatic,
+  linear and clamped keys) are only required to be finite, so whatever
+  loads saves to bytes that load again; `Effect::validate` tells a tool
+  before it saves whether an effect built in code would load.
+- `library` holds ready effects — smoke puff, dust kick-up, sparks,
+  fire, snowfall, rain, confetti, exhaust flame, water splash, tyre
+  smoke with a skid mark, debris, fireworks, a skid-mark and a
+  light-streak ribbon — and the procedural atlas they sample.
+
+### Contract
+
+- **Replayable.** An instance is seeded; the same effect, seed and
+  sequence of calls produce the same particles bit for bit on the same
+  build and platform. Spawning uses trigonometry, so unlike the seeded
+  pool below this is not promised identical *across* platforms. Nothing
+  here is simulation state: data flows from the game into effects and
+  out to pixels, never back.
+- **Total.** Every public entry point accepts any number. A `dt` that
+  is not finite or is negative counts as zero; one longer than
+  `MAX_STEP` (0.1 s) is simulated in up to `MAX_SUBSTEPS` (16) equal
+  sub-steps, so a stall neither tunnels collision nor fills a pool with
+  particles that are already dead. A pose or tint that is not finite is
+  ignored (a ribbon ignores a push to a position that is not finite; a
+  player refuses to spawn at one and reads a broken rotation as the
+  identity); description numbers the step divides by or treats as rates
+  (drags, wind, collision response, burst intervals, fractions) are
+  brought into range when the description is compiled. A particle
+  whose position or velocity stops being finite (a NaN from a wind
+  field) is dropped without triggering anything.
+- **No allocation in steady state.** Pools, trail rings, ribbon points
+  and packing buffers are allocated when built and reused; stepping,
+  respawning pooled instances and packing a frame allocate nothing
+  (held by a counting-allocator test). An emitter at capacity drops new
+  particles.
+- **Budget.** Fifty thousand live particles with gravity, drag,
+  curl-noise turbulence and colour and size curves, sorted back to
+  front: about 2 ms to simulate and 1 ms to sort and pack per frame at
+  best on the development machine (release build); the mean over a run
+  was 3 to 4 ms and 2.5 to 4 ms while the machine was busy with other
+  work. `tests/effects.rs` holds the measurement
+  (`--release -- --ignored --nocapture`).
+
+### Drawing
+
+`Packer` (always available, no device) turns instances into flat
+records: it culls emitters by distance and against the view, sorts,
+resolves flipbook frames, tessellates ribbons and trails, and writes
+96-byte quad, 128-byte ribbon-segment and 80-byte mesh-instance records
+plus a 208-byte view block. The layouts are documented in `src/pack.rs`
+for anyone drawing them with their own pipeline.
+
+Two renderers draw those records (feature `render`), sharing the same
+shaders:
+
+- `EffectDrawer` speaks the rendering crate's general frame path and
+  yields `Draw`s: mesh particles for a depth-writing pass, then ribbons
+  and quads for a transparent one, plus the frame's buffer writes. This
+  is the one a scene renderer hosts — its extension point takes exactly
+  these draws — and it handles several views per frame. Depth is none,
+  tested, or tested and sampled for soft particles (the pass attaches
+  the scene depth read-only); `set_scene_depth` binds the depth image
+  later or again, as when a target is resized.
+- `EffectRenderer` speaks the older item path and yields `Item`s through
+  `for_each_item` — ribbons, then meshes, then quads — for a pass the
+  caller composes after the opaque world. Its soft mode samples a depth
+  image rendered earlier in the frame, in a pass that then carries no
+  depth attachment (the shader does the test).
+
+Atlases are straight-alpha RGBA8. All three blends go through one
+premultiplied pipeline, so quads of different blends in one layer need
+no pipeline switch. In `Premultiplied` mode the texel is taken as
+premultiplied and the instance colour as straight: its alpha scales the
+whole contribution, so an alpha fade fades the light added too.
+`PackLimits` are per frame: every view of a frame shares the same
+streams, and a batch that does not fit is cut to what does. Whenever a
+buffer is full, the records that would draw first — under distance
+sorting, the farthest — are the ones dropped: within an emitter its
+farthest particles, and across a player's instances the farthest
+instances (`add_player` then packs nearest first and puts the instances
+back in far-to-near order). `ViewParams::target_size` is the whole target's
+size even for a view that fills part of it: it is what scene depth is
+sampled over.
+
+Shaders are in `shaders/`, with the compile commands in its README.
+
+### What is not there
+
+- No per-particle lights, no shadows cast or received, no distortion or
+  refraction, no GPU simulation.
+- Mesh particles are not sorted against each other without the pass's
+  depth, and are not soft.
+- No rotation by speed, no per-axis speed limit, no custom
+  per-particle data streams.
+- Quads are sorted within an emitter, and a player's instances are
+  packed far to near; emitters of one instance, and anything added by
+  hand, draw in the order given. Quads and ribbons are separate
+  batches, so they are not sorted against each other.
+- A trail left behind by a dead particle keeps the colour the particle
+  died with; an emitter keeps at most as many such trails as it has
+  particles (1024 at most), the oldest giving way.
+- This crate does not depend on the scene renderer, so the few lines
+  that forward `EffectDrawer`'s draws into its extension point live
+  with the caller.
+- Effects are saved as binary only; there is no text form. The format
+  is positional under one version number: a future field means a new
+  version and a reader for the old one.
+- An effect's own colliders are in world space and do not travel with
+  the instance; moving solids come through `Environment::colliders`.
+- Over-lifetime and by-speed curves are baked into 255-segment tables:
+  a curve feature narrower than about 1/255 of the range (a 4 ms flash
+  on a one-second particle) is smoothed.
+
+## The seeded pool
+
+`ParticleSystem` and its companions predate the effects system and keep
+working unchanged.
 
 - `EffectDesc` / `VelocityCone` — what an effect is, as pure data a
   generic pool interprets, including — for an effect that turns — a
@@ -37,7 +256,7 @@ maturity, dependencies and core status.
   same progress and the same lerps as the packer, held slot by slot by
   test.
 
-## Contract
+### Contract of the pool
 
 - **Nothing here is simulation state.** No particle value is digested
   and no simulation system reads one back; the flow is one-way, from
@@ -62,7 +281,7 @@ maturity, dependencies and core status.
   `write_instances` and the `particles()` walk, each gate-tested from
   its own first commit; a burst past capacity saturates.
 
-## The renderer half, behind the `render` feature
+### The pool's renderer, behind the `render` feature
 
 `ParticleRenderer` draws what the pool packed: camera-facing quads
 through a billboard pipeline, the camera and its right/up basis pushed
@@ -78,7 +297,7 @@ is the rendering crate's contract for per-frame bytes. The feature
 exists so a consumer that only steps pools never compiles a graphics
 API — the pure half stays device-free.
 
-## Drawing through a 2D sprite batch
+### Drawing the pool through a 2D sprite batch
 
 A consumer with its own atlas and its own draw order — a sprite batch
 rather than the billboard pipeline — reads the pool through
@@ -99,10 +318,8 @@ turns, the unit the sprite renderer's own turn takes, so it goes
 straight into a sprite's rotation. `velocity` is exposed so a sprite
 can be aligned or stretched along its motion; the view costs a walk
 over the same arrays the packer walks and writes nothing.
-be aligned or stretched along its motion; the view costs a walk over
-the same arrays the packer walks and writes nothing.
 
-## What this deliberately is not, yet
+### What the pool deliberately is not
 
 No tile ranges:
 each lands with the first consumer that needs it, because surface built

@@ -1,0 +1,25 @@
+[package]
+name = "renew-curve"
+description = "Motion over time: easing, keyframed curves, gradients, springs, tweens, timers and noise"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "easing", "tween", "spring", "noise"]
+categories = ["game-development", "mathematics"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "The functions and small state machines that make a value move the way a designer wants."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = false
+
+[dependencies]
+renew-math = { version = "0.1.1", path = "../core/math" }
+
+[lints]
+workspace = true

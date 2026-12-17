@@ -1,6 +1,6 @@
 [package]
 name = "renew-particles"
-description = "Presentation-side particles: a fixed-capacity pool stepped at the simulation cadence, seeded so replays reproduce the same picture"
+description = "Presentation-side visual effects: modular particle emitters, ribbons and trails, effects as saveable data, and the renderer that draws them"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,17 +12,22 @@ readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "Presentation-side particles: a seeded fixed-capacity pool stepped at the simulation cadence, and (behind the render feature) the billboard renderer that draws what it packs."
+purpose = "Presentation-side visual effects: seeded particle emitters built from modules, ribbons and trails, effects as plain saveable data, and (behind the render feature) the renderer that draws what is packed."
 maturity = "bootstrap"
 core = false
 extension_points = []
 simulation = false
 
-# The pure half's only dependency is the seeded generator, so pools are
-# testable on any machine; the GPU-facing half sits behind the `render`
-# feature with its own dependency below.
+# The device-free half depends on the seeded generator, the maths types
+# and the curve types, so pools and effects are testable on any machine;
+# the GPU-facing half sits behind the `render` feature with its own
+# dependency below.
 [dependencies]
 renew-rng = { version = "0.1.1", path = "../rng" }
+# Presentation maths: the effects system's vectors, rotations and bounds.
+renew-math = { version = "0.1.1", path = "../core/math" }
+# Keyframed curves and gradients: every emitter parameter is one.
+renew-curve = { version = "0.1.1", path = "../curve" }
 # The GPU half's dependency, behind its feature so the pure half stays
 # device-free and the removability story stays one crate wide: a
 # consumer that only steps pools never compiles a graphics API.
@@ -44,7 +49,8 @@ renew-memory = { path = "../core/memory" }
 # honest.
 [features]
 sanitized = []
-# The renderer module: billboard pipeline, atlas, the draw item.
+# The renderer modules: the pool's billboard pipeline and the effects
+# renderer (quads, ribbons, mesh particles).
 render = ["dep:renew-rhi"]
 
 [lints]

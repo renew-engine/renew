@@ -1,6 +1,8 @@
-//! Presentation-side particles: a fixed-capacity pool stepped at the
+//! Presentation-side visual effects. Two things live here: the seeded
+//! pool described first — a fixed-capacity pool stepped at the
 //! simulation's cadence, seeded so a replayed trace reproduces the same
-//! picture bit for bit.
+//! picture bit for bit on every platform — and, beside it, the general
+//! effects system described under its own heading below.
 //!
 //! # Contract
 //!
@@ -17,7 +19,7 @@
 //!   ordinary suite asserts on every lane. The update restricts itself
 //!   to IEEE correctly-rounded operations: add, subtract, multiply,
 //!   divide, min, max, and square root. No transcendental function
-//!   runs per particle anywhere in this crate. A [`Shape`]'s draw count
+//!   runs per particle anywhere in the pool. A [`Shape`]'s draw count
 //!   is fixed per variant and stated on the type; an [`Emitter`] draws
 //!   nothing, and an effect whose angle and spin ranges are both
 //!   `(0.0, 0.0)` draws nothing for them.
@@ -37,6 +39,37 @@
 //! [`ParticleSystem::particles`] instead and draws each particle as one
 //! of its own sprites.
 
+//!
+//! # The effects system
+//!
+//! Everything above describes the original pool. Beside it sits the
+//! general effects system: an [`Effect`] is plain data — emitters built
+//! from spawning, shape, force, collision and drawing modules, plus
+//! ribbons — played by an [`EffectInstance`] (or pooled through an
+//! [`EffectPlayer`]) and packed for drawing by a [`Packer`]. It is
+//! seeded and replays bit for bit on one build and platform; unlike
+//! the pool it uses trigonometry when spawning, so it does not promise
+//! identical bits across platforms.
+//!
+//! ```
+//! use renew_particles::{EffectInstance, Environment, PackLimits, Packer, Seed, ViewParams, library};
+//! use renew_math::Vec3;
+//!
+//! let mut fire = EffectInstance::new(&library::fire(), Seed::from_u64(7));
+//! let environment = Environment::default();
+//! for _ in 0..60 {
+//!     fire.update(1.0 / 60.0, &environment);
+//! }
+//! assert!(fire.live_particles() > 0);
+//!
+//! // Pack what is alive into instance records for a renderer.
+//! let view = ViewParams::look_at(Vec3::new(0.0, 1.5, 6.0), Vec3::new(0.0, 1.0, 0.0), 0.8, 0.1, 200.0, [1280.0, 720.0]);
+//! let mut packer = Packer::new(&PackLimits::default());
+//! packer.begin(&view);
+//! packer.add_instance(&fire);
+//! assert_eq!(packer.stats().particles, fire.live_particles());
+//! ```
+
 // Diagnostics go through sinks; the standard output macros are banned in
 // this crate by construction, not convention.
 #![deny(clippy::print_stdout, clippy::print_stderr)]
@@ -45,6 +78,52 @@
 mod render;
 #[cfg(feature = "render")]
 pub use render::{CameraPush, ParticleBlend, ParticleRenderError, ParticleRenderer};
+
+// The effects system: emitters built from modules, ribbons, and effects
+// as plain data. It sits beside the pool above rather than replacing
+// it — the pool keeps its narrower, cross-platform bit-exact contract.
+mod codec;
+mod desc;
+#[cfg(feature = "render")]
+mod draw;
+mod effect;
+mod emitter;
+#[cfg(feature = "render")]
+mod frame_draw;
+pub mod library;
+pub mod noise;
+mod pack;
+mod ribbon;
+mod shape;
+mod trail;
+pub mod value;
+
+pub use codec::{EffectError, EffectLimits, MAX_MAGNITUDE};
+pub use desc::{
+    Attractor, BlendMode, Burst, BySpeed, Collider, CollisionDesc, DrawDesc, Effect, EffectRibbon,
+    EmitterDesc, Flipbook, ForcesDesc, InitDesc, LodDesc, OverLifetime, RenderMode, RibbonDesc,
+    RibbonFacing, RibbonStyle, RibbonUv, SimulationSpace, SortMode, SpawnDesc, SpawnShape,
+    SpeedLimit, SubEmitter, SubTrigger, SurfacePoint, TrailDesc, Turbulence, Vortex,
+};
+#[cfg(feature = "render")]
+pub use draw::{AtlasDesc, EffectRenderer, SceneDepth};
+pub use effect::{
+    EffectHandle, EffectId, EffectInstance, EffectPlayer, MAX_RESERVE, PlayMode, StopMode,
+};
+pub use emitter::{EmitterInstance, Environment, MAX_CAPACITY, MAX_STEP, MAX_SUBSTEPS, Wind};
+#[cfg(feature = "render")]
+pub use frame_draw::{EffectDrawer, FrameDepth};
+pub use pack::{
+    BILLBOARD_STRIDE, MESH_STRIDE, PackLimits, PackStats, Packer, RIBBON_STRIDE, VIEW_BLOCK_BYTES,
+    ViewParams,
+};
+pub use ribbon::{
+    MAX_POOL_RIBBONS, MAX_RIBBON_POINTS, Ribbon, RibbonHandle, RibbonPoint, RibbonPool, RibbonRow,
+    StripScratch,
+};
+// The curve crate's types are this crate's parameter vocabulary;
+// re-exported so an effect can be authored from one import.
+pub use renew_curve::{Curve, Gradient, MinMaxCurve, MinMaxGradient};
 
 use renew_rng::Rng;
 pub use renew_rng::{Seed, StreamId};
@@ -1748,5 +1827,12 @@ mod tests {
             proptest::prop_assert_eq!(emitter.advance(0.0), 0, "a zero step spawned");
             proptest::prop_assert_eq!(emitter.per_second().to_bits(), rate.to_bits());
         }
+    }
+
+    #[test]
+    fn a_pool_reports_the_capacity_it_was_built_with() {
+        let desc = burst_effect();
+        let system = ParticleSystem::new(&desc, Seed::from_u64(1), StreamId::from_name("capacity"));
+        assert_eq!(system.capacity(), 64);
     }
 }

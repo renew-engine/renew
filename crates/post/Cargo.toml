@@ -1,0 +1,35 @@
+[package]
+name = "renew-post"
+description = "Post-processing over an HDR frame: bloom, tone mapping, grading, anti-aliasing, outlines, ambient occlusion and fog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "post-processing", "bloom", "tonemapping", "vulkan"]
+categories = ["game-development", "rendering", "graphics"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "The chain of full-screen passes between a rendered scene and the picture on screen."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = false
+
+# The rendering crate without its presentation feature: the chain builds
+# passes and never presents, and taking the default would pull windowing
+# into every consumer's graph.
+[dependencies]
+renew-rhi = { version = "0.1.1", path = "../rhi", default-features = false }
+renew-math = { version = "0.1.1", path = "../core/math" }
+
+# The gallery test writes the pictures it renders so they can be looked at.
+[dev-dependencies]
+renew-png = { version = "0.1.1", path = "../png" }
+# The counting allocator behind the steady-state test.
+renew-memory = { version = "0.1.1", path = "../core/memory" }
+
+[lints]
+workspace = true
