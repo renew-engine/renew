@@ -519,6 +519,33 @@ fn an_unwritable_atlas_path_is_refused() {
     );
 }
 
+/// **A picture that cannot be made ends the run as a refusal**, after
+/// the simulation it was asked of: exit code 2, the same code a build
+/// without the renderer answers `--render` with, and nothing written.
+/// Whichever way the picture failed — a directory that does not exist
+/// here, or no device on a machine without one — the caller is told
+/// rather than handed a success with no file behind it.
+#[cfg(feature = "render")]
+#[test]
+fn a_render_that_cannot_be_written_is_refused() {
+    use renew_sample_cube::run_cli;
+
+    let path = std::env::temp_dir()
+        .join("renew-cube-no-such-directory")
+        .join("render.png");
+    assert_eq!(
+        run_cli(vec![
+            "--ticks".to_string(),
+            "1".to_string(),
+            "--render".to_string(),
+            path.to_string_lossy().into_owned(),
+        ]),
+        2,
+        "a picture that was asked for and not made is a refusal"
+    );
+    assert!(!path.exists(), "and it leaves nothing behind");
+}
+
 /// A build with no renderer says both roads, as it does for `--render`.
 #[cfg(not(feature = "render"))]
 #[test]

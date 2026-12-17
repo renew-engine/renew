@@ -257,6 +257,42 @@ fn a_shape_sits_where_its_local_transform_puts_it() {
     assert_eq!(world_transform.translation.y.trunc_int(), 3);
 }
 
+/// A removed shape has no placement, even though its body is alive and still
+/// places the shape beside it: a hole must not answer with a transform as if
+/// something were there.
+#[test]
+fn a_removed_shape_has_no_placement_while_its_neighbour_keeps_one() {
+    let mut entities = Entities::new();
+    let mut world = World::new();
+    let handle = entities.spawn();
+    world.create_body(handle, BodyKind::Kinematic, at(10, 0));
+    let removed = world
+        .add_shape(handle, circle(1), at(0, 3), Filter::ALL)
+        .expect("live");
+    let kept = world
+        .add_shape(handle, circle(1), at(0, -3), Filter::ALL)
+        .expect("live");
+    assert!(world.remove_shape(handle, removed));
+
+    assert!(
+        world
+            .world_transform(Collider {
+                handle,
+                index: removed,
+            })
+            .is_none(),
+        "a hole has no world placement"
+    );
+    let placed = world
+        .world_transform(Collider {
+            handle,
+            index: kept,
+        })
+        .expect("the neighbour is still occupied");
+    assert_eq!(placed.translation.x.trunc_int(), 10);
+    assert_eq!(placed.translation.y.trunc_int(), -3);
+}
+
 proptest! {
     /// **Collider order must be a function of the collider set, not of the
     /// order it was built in.** Two worlds holding the same bodies and shapes

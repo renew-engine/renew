@@ -67,6 +67,21 @@ fn record_then_replay_round_trips_in_process() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// A recording that cannot be written is the run's failure, not a
+/// silent success with no file: the run itself is complete by then,
+/// and the one thing the caller asked to keep is missing.
+#[test]
+fn a_recording_that_cannot_be_written_is_a_failure_exit() {
+    let path = std::env::temp_dir()
+        .join("glide-library-paths-no-such-directory")
+        .join("unwritten.trace");
+    assert_eq!(
+        run(&["--frames", "30", "--record-trace", &path.to_string_lossy()]),
+        1
+    );
+    assert!(!path.exists(), "and nothing is left behind");
+}
+
 #[test]
 fn errors_display_their_context() {
     // The Display path and the `failed` constructor, directly: the
