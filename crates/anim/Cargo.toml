@@ -1,0 +1,25 @@
+[package]
+name = "renew-anim"
+description = "Deterministic skeletal animation: skeletons, clips, blending, state machines and inverse kinematics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "animation", "skeletal", "inverse-kinematics", "deterministic"]
+categories = ["game-development", "simulation"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Poses over time: sampling and blending clips into a skeleton's pose, the graph that chooses them, and the solvers that bend a limb to a target."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = true
+
+[dependencies]
+renew-fixed = { version = "0.1.1", path = "../fixed" }
+
+[lints]
+workspace = true

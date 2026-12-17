@@ -1,0 +1,26 @@
+[package]
+name = "renew-nav"
+description = "Deterministic navigation: grids, graphs, navigation meshes, path search and local avoidance"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "pathfinding", "navmesh", "crowd", "deterministic"]
+categories = ["game-development", "algorithms", "simulation"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Where an agent can go and how it gets there: walkable representations, path search over them, and steering that keeps a crowd apart."
+maturity = "bootstrap"
+core = false
+extension_points = ["Graph", "ReverseGraph", "Surface"]
+simulation = true
+
+[dependencies]
+renew-fixed = { version = "0.1.1", path = "../fixed" }
+renew-rng = { version = "0.1.1", path = "../rng" }
+
+[lints]
+workspace = true
