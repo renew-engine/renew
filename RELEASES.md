@@ -1,0 +1,76 @@
+# Releases
+
+Where the renew game engine is, what the current release contains, and what comes next. Each
+release lists only what exists in the tree and is covered by tests; plans are marked as plans.
+
+## 0.2.0: breadth
+
+Version 0.2.0 rather than 0.1.2 because the release changes APIs that shipped in 0.1.x.
+
+### What it adds
+
+| Area | Crates | What landed |
+|---|---|---|
+| Maths | `fixed`, `math` | Fixed-point quaternions, matrices, transforms, inverse trigonometry, `exp`, `ln`, `pow`; presentation projections, rays, frusta, colour, packing |
+| Simulation | `world`, `rigid`, `anim`, `nav` | Entities and queries with a per-tick schedule; rigid bodies, colliders and six joint types; skeletal animation, blend spaces, state machines and IK; navigation meshes, path search and crowd avoidance. All deterministic and digestible |
+| Rendering | `rhi`, `render`, `post`, `particles`, `geom`, `curve`, `camera` | HDR targets, bind groups, instancing and MSAA in the GPU layer; a forward renderer with PBR and toon materials, cascaded shadows and clustered lights; post-processing; an effects system with trails; procedural geometry; easing, curves, springs and camera rigs |
+| Interface | `font`, `canvas`, `ui`, `ui-render` | TrueType and OpenType text with distance fields; anti-aliased 2D vector drawing; a UI framework with layout, themes, widgets and gamepad navigation |
+| Content | `image`, `jpeg`, `png`, `mesh`, `model`, `assets`, `save`, `csv`, `l10n`, `json` | Image codecs and texture processing; complete glTF import with skins and animation; imported models as runtime objects; asset loading with hot reload; save files with recovery; tables and localisation |
+| Platform and input | `platform`, `event`, `input`, `trace`, `replay` | Gamepads on Windows and Linux, an action layer with rebinding, trace format 4 that names every key |
+| Audio | `audio` | Voices, 3D sound, buses, effects, procedural generators, streaming and music |
+| Application | `app` | A game is a trait plus plugins; windowed, headless and capture run modes; record and replay |
+| Tools | `renew` CLI, `renew-mcp`, `templates/` | `renew new` project templates, asset and texture commands, an MCP server for AI coding assistants |
+
+The [showcase](samples/showcase) renders an animated glTF character, a PBR showroom, effects,
+a day and night cycle and a physics demo through the engine.
+
+### How it was verified
+
+- 6,683 tests pass on Windows 11 (448 suites, the doc tests included); CI runs them on Windows,
+  Linux and macOS.
+- Every subsystem went through two independent review rounds. Each finding was reproduced, fixed
+  and guarded by a regression test that fails on the old behaviour.
+- Untrusted input (images, fonts, models, saves, packs, effect files) was fuzzed with mutated
+  files; no parser panics.
+- Simulation digests are identical across runs, build profiles and operating systems.
+
+### What it took to pass the release gate
+
+1. **Removability:** each of the 18 new crates has its own removal cell in the CI matrix, and the
+   existing cells also remove the new crates that depend on what they remove: 44 removal cells
+   and the minimal core, 101 graph checks in all.
+2. **Coverage:** the gate still holds every line of engine code to full coverage. The new crates
+   were tested to that bar, older code gained tests for the error arms the current compiler
+   counts as lines of their own, and the lines no CI runner can reach (device, window and driver
+   failure paths, and lookups an invariant keeps in range) are named in the exemption manifest,
+   each with its reason: 406 entries.
+3. **Three platform defects found by CI, fixed:** the post-processing chain now cleans each scene
+   texel before filtering it, so a non-finite value no longer spreads on the Mesa software Vulkan
+   driver; the audio queues lock each slot once when they are built, so the audio callback
+   allocates nothing on macOS, where the standard mutex is allocated on its first lock; and an
+   image buffer over 16 GiB is refused as too large, where macOS granted the memory and then
+   ended the process when it was first touched.
+
+### Known limitations in 0.2.0
+
+- Physics: a long rope released horizontally can separate at the default 4 substeps (8 hold it);
+  large hub-shaped joint groups cost cubic time; contacts on internal mesh edges can catch.
+- The projection mirrors the X axis relative to a right-handed scene. Changing it is an open
+  design question for the next release.
+- Slow rotations below about 0.1 degrees per second are not representable in the default
+  quaternion; a higher-precision type (`FineQuat`) exists and is not yet used by physics and
+  animation.
+- The window path is verified on Windows; Android and iOS are not verified for the new crates.
+- No editor, scene file format or profiler UI yet.
+
+## 0.3.0: gameplay (plan)
+
+Physics hardening first (ropes at default settings, sparse solve for large groups, edge contacts),
+then a character controller, vehicles, 2D physics and tile maps, decision-making AI, networking
+beyond lockstep, and Ogg Vorbis and MP3 decoding. The determinism suite gains the new simulation
+crates.
+
+## 0.4.0: tools (plan)
+
+A scene file format, an inspector and editor built on the engine's own UI, a profiler view, and an
+asset pipeline with cached imports.
