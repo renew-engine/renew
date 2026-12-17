@@ -1,0 +1,142 @@
+[package]
+name = "renew-app"
+description = "The application shell: window, device, fixed-step loop, input, audio and the frame, behind one runner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "engine", "game-loop", "headless", "framework"]
+categories = ["game-development", "game-engines"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Owns the loop and the plumbing so a game is its own code and nothing else."
+maturity = "bootstrap"
+core = false
+extension_points = ["game", "plugin"]
+simulation = false
+
+[features]
+# What a game on a desk wants: a window, a device and its controllers.
+# A real sound card is `audio`, off by default as the platform crate's
+# `audio-out` is: it compiles the system audio stack (the ALSA headers
+# on Linux) into every build of every crate that names this one.
+default = ["window", "gamepad"]
+# A device and an offscreen target: the capture run mode (`--shot`).
+# Without it the crate is the headless runner alone — no Vulkan in the
+# graph at all, which is what a dedicated server or a simulation test
+# links.
+gpu = ["dep:renew-rhi", "dep:renew-png"]
+# The windowed run mode: the platform's window loop and the rendering
+# crate's presentation path.
+window = ["gpu", "renew-platform/window", "renew-rhi/present", "renew-render?/present"]
+# Game controllers, polled once a frame in a windowed run. Resolves no
+# crate: the platform reads them through the operating system.
+gamepad = ["renew-platform/gamepad"]
+# `plugins::WorldPlugin`: the gameplay object layer and its schedule,
+# stepped by the framework's stages.
+world = ["dep:renew-world", "dep:renew-fixed"]
+# `plugins::AssetsPlugin`: the asset server, polled once a frame, and
+# `plugins::Lz4PackCodec`, the engine's LZ4 as an asset-pack codec.
+assets = ["dep:renew-assets", "dep:renew-asset", "dep:renew-save"]
+# `plugins::RenderPlugin`: the scene renderer and its post chain.
+render = ["gpu", "dep:renew-render"]
+# `plugins::CanvasPlugin`: the 2D vector drawing layer.
+canvas = ["gpu", "dep:renew-canvas"]
+# `plugins::AudioPlugin`: the sound engine, started on the run's audio
+# output (a real device, or the null device).
+audio-engine = ["dep:renew-audio"]
+# `plugins::UiPlugin`: the game UI framework, painted on the canvas.
+ui = ["canvas", "dep:renew-ui", "dep:renew-ui-render", "dep:renew-fixed"]
+# A real audio output device. Without it the audio handle is always the
+# null device.
+audio = ["renew-platform/audio-out"]
+
+[dependencies]
+renew-platform = { version = "0.1.1", path = "../core/platform", default-features = false }
+renew-event = { version = "0.1.1", path = "../core/event" }
+renew-input = { version = "0.1.1", path = "../input" }
+renew-frame = { version = "0.1.1", path = "../frame" }
+renew-math = { version = "0.1.1", path = "../core/math" }
+renew-diag = { version = "0.1.1", path = "../core/diag" }
+# Input record and replay: the event-to-trace translation and the codec.
+renew-replay = { version = "0.1.1", path = "../replay" }
+renew-trace = { version = "0.1.1", path = "../trace" }
+renew-rhi = { version = "0.1.1", path = "../rhi", default-features = false, optional = true }
+renew-png = { version = "0.1.1", path = "../png", optional = true }
+renew-world = { version = "0.1.1", path = "../world", optional = true }
+renew-fixed = { version = "0.1.1", path = "../fixed", optional = true }
+renew-assets = { version = "0.1.1", path = "../assets", optional = true }
+renew-asset = { version = "0.1.1", path = "../asset", optional = true }
+renew-save = { version = "0.1.1", path = "../save", optional = true }
+renew-render = { version = "0.1.1", path = "../render", default-features = false, optional = true }
+renew-canvas = { version = "0.1.1", path = "../canvas", optional = true }
+renew-audio = { version = "0.1.1", path = "../audio", optional = true }
+renew-ui = { version = "0.1.1", path = "../ui", optional = true }
+renew-ui-render = { version = "0.1.1", path = "../ui-render", optional = true }
+
+# The examples draw through the existing sprite and mesh crates and seed
+# the engine's generator; none is a dependency of the framework itself.
+[dev-dependencies]
+renew-render2d = { path = "../render2d" }
+renew-render3d = { path = "../render3d" }
+renew-rng = { path = "../rng" }
+renew-mesh = { path = "../mesh" }
+
+[[example]]
+name = "spinning_cube"
+required-features = ["gpu"]
+
+[[example]]
+name = "template"
+required-features = ["gpu"]
+
+[[example]]
+name = "scene"
+required-features = ["render", "canvas"]
+
+[[example]]
+name = "hud"
+required-features = ["canvas"]
+
+[[example]]
+name = "menu"
+required-features = ["ui"]
+
+[[example]]
+name = "sound"
+required-features = ["audio-engine", "gpu"]
+
+# Compiled only where the plugin is: with the feature off the binary
+# would hold no tests and report green over nothing.
+[[test]]
+name = "assets_plugin"
+required-features = ["assets"]
+
+[[test]]
+name = "audio_plugin"
+required-features = ["audio-engine"]
+
+# The OS window loop belongs to the main thread and starts once per
+# process, which the default harness cannot give: this binary is its own
+# harness and runs one real windowed session.
+[[test]]
+name = "windowed_run"
+harness = false
+required-features = ["window"]
+
+# The same shape for a second window session, so it needs its own
+# process: a swapchain refused as out of date by the fault layer.
+[[test]]
+name = "window_out_of_date"
+harness = false
+required-features = ["window"]
+
+[[test]]
+name = "ui_plugin"
+required-features = ["ui"]
+
+[lints]
+workspace = true

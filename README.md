@@ -175,7 +175,7 @@ clicking, and the editor, when it arrives, will be one more client of these APIs
 
 ## The engine
 
-There are 47 engine crates, five of them core. Everything outside the core is optional and
+There are 48 engine crates, five of them core. Everything outside the core is optional and
 removable, and CI proves it *one crate at a time*: twenty-six configurations, each excluding one
 optional crate and everything that depends on it, every one built **and** tested.
 A twenty-seventh builds the minimal core alone and checks that no optional crate reached its graph.
@@ -186,6 +186,7 @@ A twenty-seventh builds the minimal core alone and checks that no optional crate
 | **Simulation and runtime** | `world` *new* entities, queries, events, a 3D hierarchy and a schedule · `rigid` *new* rigid bodies, colliders and joints in fixed point · `anim` *new* skeletal animation, blending, state machines and IK · `nav` *new* path search, navigation meshes and crowds · `fixed` Q47.16 arithmetic · `frame` the fixed-timestep loop · `ecs` sparse-set storage · `scene` transform hierarchies · `physics2d` and `physics3d` · `volume` chunked voxels · `particles` · `ui` layout solved in fixed point · `input` state and mapping · `rng` · `jobs` |
 | **Rendering** | `render` *new* the forward scene renderer · `post` *new* post-processing · `canvas` *new* 2D vector drawing · `font` *new* font parsing, rasterising and text layout · `geom` *new* procedural geometry · `curve` *new* easing, curves, springs and noise · `rhi` the GPU doorway · `render2d` sprites · `render3d` indexed geometry · `camera` views and projections · `snapshot` interpolation between ticks · `ui-render` |
 | **Content and IO** | `assets` *new* loading, handles and hot reload · `image` *new* decoding, encoding and texture processing · `jpeg` *new* a JPEG decoder · `save` *new* save files · `csv` *new* tables · `l10n` *new* localised text · `asset` content-addressed packs · `png` encoding with no dependencies · `json` a reader for untrusted metadata · `mesh` readers for the model files other tools write · `audio` mixing and playback · `net` lockstep datagrams · `replay` record a run and play it back · `trace` the recorded-input file format |
+| **Application** | `app` *new* the runner a game starts from: windowed, headless and capture modes, plugins and record/replay |
 
 Twenty-seven of them are published on [crates.io](https://crates.io/crates/renew-math)
 at 0.1.1. `cargo run --bin renew -- modules` prints the live list with each crate's declared
