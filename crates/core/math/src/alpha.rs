@@ -62,7 +62,7 @@ impl Alpha {
     /// so the one rounding that happens is the one here. A consumer that
     /// wants the exact ratio never needs to call this at all.
     ///
-    /// The `f64` intermediate is deliberate — see [`LARGEST_BELOW_ONE`].
+    /// The `f64` intermediate is deliberate — see `LARGEST_BELOW_ONE`.
     /// A `remainder` at or past `step` saturates rather than exceeding
     /// one; the frame loop never produces that, and a type whose whole
     /// contract is a range should not depend on its caller to hold it.

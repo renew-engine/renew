@@ -852,8 +852,8 @@ pub(crate) fn footprint(sprite: &Sprite, atlas: Extent) -> Footprint {
             let span = uv1 - uv0;
             let fx = ex / drawn_w;
             let fy = ey / drawn_h;
-            uv0 = uv0 - Vec2::new(span.x * fx, span.y * fy);
-            uv1 = uv1 + Vec2::new(span.x * fx, span.y * fy);
+            uv0 -= Vec2::new(span.x * fx, span.y * fy);
+            uv1 += Vec2::new(span.x * fx, span.y * fy);
             smear_uv = Vec2::new(span.x * local.x / drawn_w, span.y * local.y / drawn_h);
         }
     }
