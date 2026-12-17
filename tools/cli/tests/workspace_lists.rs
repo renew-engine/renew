@@ -986,9 +986,12 @@ fn engine_crates(root: &Path) -> Result<Vec<String>, String> {
         let Some((_, Value::String(name))) = fields.iter().find(|(key, _)| key == "name") else {
             continue;
         };
+        // The tools are not engine crates: `renew-cli` and its server face
+        // `renew-mcp` drive the engine rather than ship inside a game.
         let engine = name.starts_with("renew-")
             && !name.starts_with("renew-sample-")
             && name != "renew-cli"
+            && name != "renew-mcp"
             && name != "renew-bench";
         if engine {
             names.push(name.clone());
@@ -1458,6 +1461,22 @@ fn every_fuzz_target_is_run_by_the_fuzz_workflow() {
     );
 }
 
+/// Whether line `at` names the assistant guide `renew new` writes into a
+/// game project rather than citing a document of this repository.
+///
+/// A project gets an `AGENTS.md` and an identical copy under the other
+/// name, so where that name stands beside `AGENTS.md` — on the same line
+/// or the one before, as a sentence wrapping or a list continuing does —
+/// it names a file the templates produce, which `templates/` contains.
+/// Alone, it is still the citation this guard exists to catch.
+fn names_the_generated_guide(needle: &str, lines: &[&str], at: usize) -> bool {
+    let generated = ["AG", "ENTS.md"].concat();
+    needle == ["CLAUDE", ".md"].concat()
+        && lines
+            .get(at.saturating_sub(1)..=at)
+            .is_some_and(|window| window.iter().any(|line| line.contains(&generated)))
+}
+
 /// No source file may cite material this repository does not contain.
 ///
 /// **A comment naming a document a reader cannot open is worse than a
@@ -1537,10 +1556,13 @@ fn no_source_cites_material_this_repository_does_not_contain() {
             }
         }
 
-        for (offset, line) in source.lines().enumerate() {
+        let lines: Vec<&str> = source.lines().collect();
+        for (offset, line) in lines.iter().enumerate() {
             let number = offset.saturating_add(1);
             for needle in &needles {
-                if line.contains(needle.as_str()) {
+                if line.contains(needle.as_str())
+                    && !names_the_generated_guide(needle, &lines, offset)
+                {
                     faults.push(format!("{shown}:{number} names `{needle}`"));
                 }
             }

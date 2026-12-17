@@ -28,6 +28,91 @@ commands:
   ui-compile  compile a text document into the binary form the engine loads
   determinism  emit this target's simulation digests, or compare several targets'
   doctor     check the development environment
+  new        create a game project from a template
+  templates  list the project templates `new` can instantiate
+  compile    check or build a game project, summarising its diagnostics
+  project-test  run a game project's tests, summarising the results
+  headless   build and run a project or sample headless, reporting its digest
+  shot       build and run a project or sample in capture mode, writing a PNG
+  doc        list the engine crates, print one's README and API, or search them
+  texture    convert an image: resize, mip chain, block compression
+  atlas      pack a directory of images into one atlas image
+  font-bake  rasterise a glyph set into an atlas (coverage or distance field)
+  navmesh-bake  bake a navigation mesh from a model's triangles
+  asset-info  identify a file by its content and report what it holds
+  image-info  report an image or texture file's header facts
+  audio-info  report a WAV file's facts
+
+project and asset commands (their flags follow the command name):
+  renew new <name>
+      --template <name>            3d, 2d, ui or headless (default 3d); `renew templates` lists them
+      --path <dir>                 the directory the project directory is created in (default: here)
+      --engine <path|git>          how the project names the engine: path dependencies on a checkout, or the git remote
+      --rev <rev>                  with --engine git: the tag or commit to pin (default: the tag of this tool's version)
+  renew templates
+  renew compile
+      --project <dir>              the game project's directory (default: the one containing the current directory)
+      --check                      type-check only (`cargo check`) instead of building
+      --release                    build with the release profile
+      --timeout <secs>             stop the build or run after this many seconds (default 900)
+  renew project-test
+      --project <dir>              the game project's directory (default: the one containing the current directory)
+      --filter <text>              run only the tests whose name contains this
+      --timeout <secs>             stop the build or run after this many seconds (default 900)
+  renew headless [<sample>]
+      --project <dir>              the game project's directory (default: the one containing the current directory)
+      --ticks <n>                  simulation ticks to run (default 600)
+      --seed <n>                   the run's seed (default: the game's own)
+      --repeat <n>                 run this many times and compare the digests (default 1)
+      --features <list>            cargo features to build with (repeatable)
+      --timeout <secs>             stop the build or run after this many seconds (default 900)
+  renew shot [<sample>]
+      --out <png>                  where the PNG is written (required)
+      --project <dir>              the game project's directory (default: the one containing the current directory)
+      --ticks <n>                  ticks to simulate before the picture (default 120)
+      --size <WxH>                 picture size in pixels (default 1280x720)
+      --seed <n>                   the run's seed (default: the game's own)
+      --features <list>            cargo features to build with (repeatable)
+      --timeout <secs>             stop the build or run after this many seconds (default 900)
+  renew doc [<crate>]
+      --search <terms>             list README and API lines containing every term
+  renew texture
+      --from <image>               the image to read (PNG, JPEG, TGA, BMP, QOI, HDR, EXR, DDS, KTX2) (required)
+      --out <path>                 where to write; the extension picks the format (.png .tga .bmp .qoi .hdr .exr .dds) (required)
+      --resize <WxH>               resize first (Lanczos-style filter)
+      --mips                       write the whole mip chain (needs .dds)
+      --compress <bc1|bc3|bc4|bc5> block-compress every level (needs .dds)
+      --linear                     treat the colour as linear data, not sRGB (normal maps, masks)
+  renew atlas
+      --from <dir>                 the directory of images to pack (searched recursively) (required)
+      --out <png>                  where the atlas PNG is written (required)
+      --max-size <WxH>             the largest atlas to try (default 4096x4096)
+      --padding <n>                empty pixels between images (default 1)
+      --table <json>               also write the rectangle table to this JSON file
+  renew font-bake
+      --from <font>                the TrueType / OpenType font (required)
+      --out <png>                  where the atlas PNG is written (required)
+      --size <px>                  pixels per em (default 32)
+      --mode <coverage|sdf|msdf>   what each texel stores (default coverage)
+      --chars <text>               the characters to bake (default printable ASCII)
+      --atlas <WxH>                atlas size in texels (default 512x512)
+      --spread <n>                 distance-field range in texels (default 4)
+      --table <json>               also write the glyph table to this JSON file
+  renew navmesh-bake
+      --from <model>               the model whose triangles are the level (glTF, GLB, OBJ, STL, PLY, cooked) (required)
+      --out <obj>                  where the navigation polygons are written, as OBJ (required)
+      --cell-size <m>              voxel width in metres (default 0.25)
+      --cell-height <m>            voxel height in metres (default 0.125)
+      --agent-radius <m>           agent radius in metres (default 0.4)
+      --agent-height <m>           agent height in metres (default 2)
+      --max-climb <m>              highest step an agent climbs, metres (default 0.4)
+      --max-slope <deg>            steepest walkable slope, degrees (default 45)
+  renew asset-info
+      --from <file>                the file to identify (required)
+  renew image-info
+      --from <file>                the image or texture file (required)
+  renew audio-info
+      --from <file>                the WAV file (required)
 
 options:
   --json            emit one machine-readable JSON document on stdout
@@ -55,6 +140,10 @@ options:
                     was enabled
   --all-features    (build, test, bench, lint) enable every feature of every
                     member -- the coverage-complete build a verifier asks for
+  --codec <name>    (asset-pack only) write the indexed pack format with this
+                    codec: none, rle or lz4 (what the app's pack mount reads)
+  --cooked          (asset-import only) write the cooked model, keeping
+                    materials, nodes, skins and clips, instead of the mesh blob
   --help, -h        print this text; `renew help` does the same
 
 Everything after `run <sample>` goes to the sample untouched, including
@@ -81,6 +170,37 @@ executes once — the fast run-proof mode CI's benchmark stage uses), not a
 pass-through: the flag is rejected on every other subcommand. The JSON
 envelope does not distinguish smoke from a full bench run — the caller
 knows which mode it invoked, and the envelope shape stays uniform.
+
+## Game projects and assets
+
+These subcommands take their flags after their name (`--json` anywhere).
+Their JSON document is the shared envelope followed by the subcommand's own
+fields; the logic lives in the library (`renew_cli::tasks`), which the
+`renew-mcp` server calls in-process.
+
+| Subcommand | What it does |
+|---|---|
+| `new <name>` | create a project from `templates/` (`3d`, `2d`, `ui`, `headless`): path dependencies on the engine checkout found here, beside here, or where the tool was built; otherwise the git repository at `--rev` (default the tag `v<version>`). Writes `Cargo.toml`, `src/main.rs`, `README.md`, `AGENTS.md` and an identical `CLAUDE.md`, `.mcp.json`, `.gitignore`; refuses a non-empty directory |
+| `templates` | list the templates |
+| `compile` | `cargo build` (or `--check`) of a project with `--message-format=json`; errors and warnings summarised, at most 50, each cut to 4000 characters |
+| `project-test` | `cargo test` of a project; passed / failed / ignored counts, failing test names |
+| `headless [<sample>]` | build, run `--headless --ticks N --json`, report the digest; `--repeat N` runs N times and reports whether the digests agree |
+| `shot [<sample>]` | build, run `--shot <out> --ticks N --size WxH --json`, check the PNG reads back |
+| `doc [<crate>]` | the crate list from the manifests; one crate's README and API summary (its `pub` declarations with their first doc line); `--search` over all of them |
+| `texture` | decode any supported image; resize; mip chain; BC1/3/4/5; write by extension |
+| `atlas` | pack a directory of images into one atlas PNG and a rectangle table |
+| `font-bake` | coverage, SDF or MSDF glyph atlas and glyph metrics |
+| `navmesh-bake` | voxel-bake a level model's triangles, write the polygons as OBJ |
+| `asset-info`, `image-info`, `audio-info` | identify a file and report what it holds |
+
+`asset-pack --codec none|rle|lz4` writes the indexed pack format (LZ4
+entries are what the app framework's `AssetsPlugin::pack` mounts);
+`asset-inspect` reads both formats; `asset-import --cooked` writes the cooked
+model instead of the mesh blob.
+
+Every child process (cargo, the project's binary) runs with standard input
+closed, a time limit (`--timeout <secs>`, default 900) and at most 1 MiB of
+each output stream kept.
 
 ## Which trees this tool works in
 

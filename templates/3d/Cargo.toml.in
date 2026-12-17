@@ -1,0 +1,26 @@
+[package]
+name = "{{name}}"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# This project is its own workspace, even when it sits inside another one.
+[workspace]
+
+[dependencies]
+# The application framework: window, device, fixed-step loop, input, the
+# headless and capture run modes. `render` adds the scene renderer plugin,
+# `canvas` the 2D overlay drawn over it.
+renew-app = { {{engine:crates/app}}, features = ["render", "canvas", "audio"] }
+renew-render = { {{engine:crates/render}} }
+renew-post = { {{engine:crates/post}} }
+renew-mesh = { {{engine:crates/mesh}} }
+# Deterministic fixed-point rigid bodies and the number types they use.
+renew-rigid = { {{engine:crates/rigid}} }
+renew-fixed = { {{engine:crates/fixed}} }
+
+# The engine's crates are compiled with optimisation even in a debug
+# build: physics and rendering are slow without it, your own code stays
+# quick to build.
+[profile.dev.package."*"]
+opt-level = 2

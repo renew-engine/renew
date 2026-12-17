@@ -1,0 +1,25 @@
+[package]
+name = "{{name}}"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# This project is its own workspace, even when it sits inside another one.
+[workspace]
+
+[features]
+# A picture of the simulation in capture mode (`--shot`) and in a window.
+# Build with `--no-default-features` for a binary with no GPU, window or
+# audio code at all: a dedicated server, a batch simulation.
+default = ["view"]
+view = ["renew-app/gpu", "renew-app/window", "dep:renew-render2d"]
+
+[dependencies]
+# Headless only unless `view` is on: no winit, no Vulkan, no audio device.
+renew-app = { {{engine:crates/app}}, default-features = false }
+renew-render2d = { {{engine:crates/render2d}}, optional = true }
+renew-fixed = { {{engine:crates/fixed}} }
+renew-rng = { {{engine:crates/rng}} }
+
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,22 @@
+[package]
+name = "{{name}}"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# This project is its own workspace, even when it sits inside another one.
+[workspace]
+
+[dependencies]
+# The application framework. `render` adds the scene renderer plugin, `ui`
+# the interface plugin (which brings the canvas it paints on).
+renew-app = { {{engine:crates/app}}, features = ["render", "ui", "audio"] }
+renew-render = { {{engine:crates/render}} }
+renew-mesh = { {{engine:crates/mesh}} }
+# The UI toolkit's types (element ids, events).
+renew-ui = { {{engine:crates/ui}} }
+
+# The engine's crates are compiled with optimisation even in a debug
+# build; your own code stays quick to build.
+[profile.dev.package."*"]
+opt-level = 2

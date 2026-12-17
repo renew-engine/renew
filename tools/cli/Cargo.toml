@@ -32,6 +32,17 @@ renew-ui = { path = "../../crates/ui" }
 # reads a file, hands the bytes over, and writes back what comes out.
 renew-mesh = { path = "../../crates/mesh" }
 
+# The project and asset subcommands are faces over these: texture
+# processing and atlases, font atlases, navigation baking, WAV facts, and
+# the LZ4 codec the app's pack mount reads.
+renew-image = { path = "../../crates/image" }
+renew-png = { path = "../../crates/png" }
+renew-font = { path = "../../crates/font" }
+renew-nav = { path = "../../crates/nav" }
+renew-fixed = { path = "../../crates/fixed" }
+renew-audio = { path = "../../crates/audio" }
+renew-save = { path = "../../crates/save" }
+
 # Test-only, and already approved for exactly this use: the entry covering
 # it scopes it to dev-dependencies in test code, never linked into shipped
 # code. The hand-rolled JSON reader is the third parser of external input

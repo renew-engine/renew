@@ -88,12 +88,31 @@ name = "renew-cli"
 version = "0.1.1"
 dependencies = [
  "renew-asset",
+ "renew-audio",
+ "renew-fixed",
+ "renew-font",
+ "renew-image",
  "renew-mesh",
+ "renew-nav",
+ "renew-png",
+ "renew-save",
  "renew-ui",
 ]
 
 [[package]]
+name = "renew-diag"
+version = "0.1.1"
+
+[[package]]
+name = "renew-event"
+version = "0.1.1"
+
+[[package]]
 name = "renew-fixed"
+version = "0.1.1"
+
+[[package]]
+name = "renew-font"
 version = "0.1.1"
 
 [[package]]
@@ -117,6 +136,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-image"
+version = "0.1.1"
+dependencies = [
+ "renew-jpeg",
+ "renew-png",
+]
+
+[[package]]
+name = "renew-jpeg"
+version = "0.1.1"
+
+[[package]]
 name = "renew-json"
 version = "0.1.1"
 
@@ -133,6 +164,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-nav"
+version = "0.1.1"
+dependencies = [
+ "renew-fixed",
+ "renew-rng",
+]
+
+[[package]]
 name = "renew-net"
 version = "0.1.1"
 dependencies = [
@@ -140,8 +179,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-platform"
+version = "0.1.1"
+dependencies = [
+ "renew-diag",
+ "renew-event",
+]
+
+[[package]]
 name = "renew-png"
 version = "0.1.1"
+
+[[package]]
+name = "renew-rng"
+version = "0.1.1"
+
+[[package]]
+name = "renew-save"
+version = "0.1.1"
+dependencies = [
+ "renew-json",
+ "renew-platform",
+]
 
 [[package]]
 name = "renew-trace"

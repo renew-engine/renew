@@ -1688,7 +1688,14 @@ version = "0.1.1"
 dependencies = [
  "proptest",
  "renew-asset",
+ "renew-audio",
+ "renew-fixed",
+ "renew-font",
+ "renew-image",
  "renew-mesh",
+ "renew-nav",
+ "renew-png",
+ "renew-save",
  "renew-ui",
 ]
 
@@ -1803,6 +1810,16 @@ name = "renew-math"
 version = "0.1.1"
 dependencies = [
  "proptest",
+]
+
+[[package]]
+name = "renew-mcp"
+version = "0.1.1"
+dependencies = [
+ "renew-assets",
+ "renew-cli",
+ "renew-json",
+ "renew-png",
 ]
 
 [[package]]

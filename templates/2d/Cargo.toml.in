@@ -1,0 +1,24 @@
+[package]
+name = "{{name}}"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# This project is its own workspace, even when it sits inside another one.
+[workspace]
+
+[dependencies]
+# The application framework: window, device, fixed-step loop, input, the
+# headless and capture run modes.
+renew-app = { {{engine:crates/app}}, features = ["audio"] }
+# Batched 2D sprites from one atlas.
+renew-render2d = { {{engine:crates/render2d}} }
+# Deterministic fixed-point 2D collision, the number types, a seeded generator.
+renew-physics2d = { {{engine:crates/physics2d}} }
+renew-fixed = { {{engine:crates/fixed}} }
+renew-rng = { {{engine:crates/rng}} }
+
+# The engine's crates are compiled with optimisation even in a debug
+# build; your own code stays quick to build.
+[profile.dev.package."*"]
+opt-level = 2

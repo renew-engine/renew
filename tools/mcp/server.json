@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.renew-engine/renew-mcp",
+  "title": "renew",
+  "description": "Build, test, run headless and screenshot renew game projects; process assets; read engine docs.",
+  "repository": {
+    "url": "https://github.com/renew-engine/renew",
+    "source": "github"
+  },
+  "version": "0.1.1",
+  "packages": [
+    {
+      "registryType": "cargo",
+      "identifier": "renew-mcp",
+      "version": "0.1.1",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

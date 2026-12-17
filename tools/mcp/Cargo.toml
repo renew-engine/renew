@@ -1,0 +1,35 @@
+[package]
+name = "renew-mcp"
+description = "Model Context Protocol server (stdio) for renew game projects: build, test, run headless, capture screenshots, process assets, read the engine documentation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[package.metadata.renew]
+purpose = "A Model Context Protocol server over stdio that exposes one game project and the engine's documentation to an MCP client, confined to the project directory."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = false
+
+# The server is a face over the `renew` tool's library: every tool call is
+# one of its subcommands, run in-process. JSON in and out goes through the
+# engine's own reader and writer; the path gate is the asset system's.
+[dependencies]
+renew-cli = { path = "../cli" }
+renew-json = { path = "../../crates/json" }
+renew-assets = { path = "../../crates/assets" }
+
+[dev-dependencies]
+# The integration test decodes the screenshot the server returns.
+renew-png = { path = "../../crates/png" }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "renew-mcp"
+path = "src/main.rs"

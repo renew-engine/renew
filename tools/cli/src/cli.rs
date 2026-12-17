@@ -22,11 +22,25 @@ pub enum Command {
     Replay,
     Determinism,
     UiCompile,
+    New,
+    Templates,
+    Compile,
+    ProjectTest,
+    Headless,
+    Shot,
+    Doc,
+    Texture,
+    Atlas,
+    FontBake,
+    NavmeshBake,
+    AssetInfo,
+    ImageInfo,
+    AudioInfo,
 }
 
 impl Command {
     /// Every subcommand, in the order `usage` lists them.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 31] = [
         Self::Configure,
         Self::Build,
         Self::Test,
@@ -44,6 +58,20 @@ impl Command {
         Self::UiCompile,
         Self::Determinism,
         Self::Doctor,
+        Self::New,
+        Self::Templates,
+        Self::Compile,
+        Self::ProjectTest,
+        Self::Headless,
+        Self::Shot,
+        Self::Doc,
+        Self::Texture,
+        Self::Atlas,
+        Self::FontBake,
+        Self::NavmeshBake,
+        Self::AssetInfo,
+        Self::ImageInfo,
+        Self::AudioInfo,
     ];
 
     /// The name the subcommand is invoked by.
@@ -67,7 +95,46 @@ impl Command {
             Self::Replay => "replay",
             Self::Determinism => "determinism",
             Self::UiCompile => "ui-compile",
+            Self::New => "new",
+            Self::Templates => "templates",
+            Self::Compile => "compile",
+            Self::ProjectTest => "project-test",
+            Self::Headless => "headless",
+            Self::Shot => "shot",
+            Self::Doc => "doc",
+            Self::Texture => "texture",
+            Self::Atlas => "atlas",
+            Self::FontBake => "font-bake",
+            Self::NavmeshBake => "navmesh-bake",
+            Self::AssetInfo => "asset-info",
+            Self::ImageInfo => "image-info",
+            Self::AudioInfo => "audio-info",
         }
+    }
+
+    /// The flag table of a subcommand whose flags follow its name and
+    /// are parsed from a table rather than by the scanner in [`parse`].
+    /// `None` for the subcommands the scanner owns.
+    #[must_use]
+    pub fn spec(self) -> Option<&'static Spec> {
+        let spec = match self {
+            Self::New => &NEW,
+            Self::Templates => &TEMPLATES,
+            Self::Compile => &COMPILE,
+            Self::ProjectTest => &PROJECT_TEST,
+            Self::Headless => &HEADLESS,
+            Self::Shot => &SHOT,
+            Self::Doc => &DOC,
+            Self::Texture => &TEXTURE,
+            Self::Atlas => &ATLAS,
+            Self::FontBake => &FONT_BAKE,
+            Self::NavmeshBake => &NAVMESH_BAKE,
+            Self::AssetInfo => &ASSET_INFO,
+            Self::ImageInfo => &IMAGE_INFO,
+            Self::AudioInfo => &AUDIO_INFO,
+            _ => return None,
+        };
+        Some(spec)
     }
 
     /// Whether the subcommand names a sample and forwards the rest of
@@ -142,6 +209,20 @@ impl Command {
                 "emit this target's simulation digests, or compare several targets'"
             }
             Self::UiCompile => "compile a text document into the binary form the engine loads",
+            Self::New => "create a game project from a template",
+            Self::Templates => "list the project templates `new` can instantiate",
+            Self::Compile => "check or build a game project, summarising its diagnostics",
+            Self::ProjectTest => "run a game project's tests, summarising the results",
+            Self::Headless => "build and run a project or sample headless, reporting its digest",
+            Self::Shot => "build and run a project or sample in capture mode, writing a PNG",
+            Self::Doc => "list the engine crates, print one's README and API, or search them",
+            Self::Texture => "convert an image: resize, mip chain, block compression",
+            Self::Atlas => "pack a directory of images into one atlas image",
+            Self::FontBake => "rasterise a glyph set into an atlas (coverage or distance field)",
+            Self::NavmeshBake => "bake a navigation mesh from a model's triangles",
+            Self::AssetInfo => "identify a file by its content and report what it holds",
+            Self::ImageInfo => "report an image or texture file's header facts",
+            Self::AudioInfo => "report a WAV file's facts",
         }
     }
 
@@ -253,6 +334,490 @@ pub struct Invocation {
     /// the coverage-complete mode a verifier asks for when "green over
     /// what, exactly?" must have the widest answer this tool can give.
     pub all_features: bool,
+    /// `asset-pack` only (parse enforces): write the indexed pack format
+    /// with this codec (`none`, `rle` or `lz4`). Absent keeps the original
+    /// pack format, byte for byte.
+    pub codec: Option<String>,
+    /// `asset-import` only (parse enforces): write the cooked model
+    /// (materials, nodes, skins and clips kept) instead of the canonical
+    /// mesh blob.
+    pub cooked: bool,
+    /// The table-parsed subcommands ([`Command::spec`]): their positional
+    /// argument and flags. Empty for every other subcommand.
+    pub options: Options,
+}
+
+/// One flag of a table-parsed subcommand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FlagSpec {
+    /// The flag as typed, `--` included.
+    pub flag: &'static str,
+    /// The placeholder for its value; `None` for a switch.
+    pub value: Option<&'static str>,
+    /// Parsing refuses the subcommand without it.
+    pub required: bool,
+    /// Each occurrence is kept; otherwise a second one is refused.
+    pub repeatable: bool,
+    /// One line for the usage text.
+    pub help: &'static str,
+}
+
+/// The command line of a table-parsed subcommand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spec {
+    /// The positional argument's placeholder and whether it is required.
+    pub positional: Option<(&'static str, bool)>,
+    /// Every flag it accepts.
+    pub flags: &'static [FlagSpec],
+}
+
+/// What a table-parsed subcommand was given.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    /// The positional argument, when the subcommand takes one.
+    pub positional: Option<String>,
+    /// `(flag, value)` for each valued flag, in command-line order.
+    pub values: Vec<(String, String)>,
+    /// Each switch given.
+    pub switches: Vec<String>,
+}
+
+impl Options {
+    /// The value of a single-valued flag.
+    #[must_use]
+    pub fn value(&self, flag: &str) -> Option<&str> {
+        self.values
+            .iter()
+            .find(|(name, _)| name == flag)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Every value of a repeatable flag, in order.
+    pub fn values_of<'a>(&'a self, flag: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+        self.values
+            .iter()
+            .filter(move |(name, _)| name == flag)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Whether a switch was given.
+    #[must_use]
+    pub fn switch(&self, flag: &str) -> bool {
+        self.switches.iter().any(|name| name == flag)
+    }
+}
+
+const fn valued(flag: &'static str, value: &'static str, help: &'static str) -> FlagSpec {
+    FlagSpec {
+        flag,
+        value: Some(value),
+        required: false,
+        repeatable: false,
+        help,
+    }
+}
+
+const fn needed(flag: &'static str, value: &'static str, help: &'static str) -> FlagSpec {
+    FlagSpec {
+        flag,
+        value: Some(value),
+        required: true,
+        repeatable: false,
+        help,
+    }
+}
+
+const fn switch(flag: &'static str, help: &'static str) -> FlagSpec {
+    FlagSpec {
+        flag,
+        value: None,
+        required: false,
+        repeatable: false,
+        help,
+    }
+}
+
+const fn repeated(flag: &'static str, value: &'static str, help: &'static str) -> FlagSpec {
+    FlagSpec {
+        flag,
+        value: Some(value),
+        required: false,
+        repeatable: true,
+        help,
+    }
+}
+
+const PROJECT_FLAG: FlagSpec = valued(
+    "--project",
+    "<dir>",
+    "the game project's directory (default: the one containing the current directory)",
+);
+const TIMEOUT_FLAG: FlagSpec = valued(
+    "--timeout",
+    "<secs>",
+    "stop the build or run after this many seconds (default 900)",
+);
+const FEATURES_FLAG: FlagSpec = repeated(
+    "--features",
+    "<list>",
+    "cargo features to build with (repeatable)",
+);
+
+static NEW: Spec = Spec {
+    positional: Some(("<name>", true)),
+    flags: &[
+        valued(
+            "--template",
+            "<name>",
+            "3d, 2d, ui or headless (default 3d); `renew templates` lists them",
+        ),
+        valued(
+            "--path",
+            "<dir>",
+            "the directory the project directory is created in (default: here)",
+        ),
+        valued(
+            "--engine",
+            "<path|git>",
+            "how the project names the engine: path dependencies on a checkout, or the git remote",
+        ),
+        valued(
+            "--rev",
+            "<rev>",
+            "with --engine git: the tag or commit to pin (default: the tag of this tool's version)",
+        ),
+    ],
+};
+
+static TEMPLATES: Spec = Spec {
+    positional: None,
+    flags: &[],
+};
+
+static COMPILE: Spec = Spec {
+    positional: None,
+    flags: &[
+        PROJECT_FLAG,
+        switch(
+            "--check",
+            "type-check only (`cargo check`) instead of building",
+        ),
+        switch("--release", "build with the release profile"),
+        TIMEOUT_FLAG,
+    ],
+};
+
+static PROJECT_TEST: Spec = Spec {
+    positional: None,
+    flags: &[
+        PROJECT_FLAG,
+        valued(
+            "--filter",
+            "<text>",
+            "run only the tests whose name contains this",
+        ),
+        TIMEOUT_FLAG,
+    ],
+};
+
+static HEADLESS: Spec = Spec {
+    positional: Some(("[<sample>]", false)),
+    flags: &[
+        PROJECT_FLAG,
+        valued("--ticks", "<n>", "simulation ticks to run (default 600)"),
+        valued("--seed", "<n>", "the run's seed (default: the game's own)"),
+        valued(
+            "--repeat",
+            "<n>",
+            "run this many times and compare the digests (default 1)",
+        ),
+        FEATURES_FLAG,
+        TIMEOUT_FLAG,
+    ],
+};
+
+static SHOT: Spec = Spec {
+    positional: Some(("[<sample>]", false)),
+    flags: &[
+        needed("--out", "<png>", "where the PNG is written"),
+        PROJECT_FLAG,
+        valued(
+            "--ticks",
+            "<n>",
+            "ticks to simulate before the picture (default 120)",
+        ),
+        valued(
+            "--size",
+            "<WxH>",
+            "picture size in pixels (default 1280x720)",
+        ),
+        valued("--seed", "<n>", "the run's seed (default: the game's own)"),
+        FEATURES_FLAG,
+        TIMEOUT_FLAG,
+    ],
+};
+
+static DOC: Spec = Spec {
+    positional: Some(("[<crate>]", false)),
+    flags: &[valued(
+        "--search",
+        "<terms>",
+        "list README and API lines containing every term",
+    )],
+};
+
+static TEXTURE: Spec = Spec {
+    positional: None,
+    flags: &[
+        needed(
+            "--from",
+            "<image>",
+            "the image to read (PNG, JPEG, TGA, BMP, QOI, HDR, EXR, DDS, KTX2)",
+        ),
+        needed(
+            "--out",
+            "<path>",
+            "where to write; the extension picks the format (.png .tga .bmp .qoi .hdr .exr .dds)",
+        ),
+        valued("--resize", "<WxH>", "resize first (Lanczos-style filter)"),
+        switch("--mips", "write the whole mip chain (needs .dds)"),
+        valued(
+            "--compress",
+            "<bc1|bc3|bc4|bc5>",
+            "block-compress every level (needs .dds)",
+        ),
+        switch(
+            "--linear",
+            "treat the colour as linear data, not sRGB (normal maps, masks)",
+        ),
+    ],
+};
+
+static ATLAS: Spec = Spec {
+    positional: None,
+    flags: &[
+        needed(
+            "--from",
+            "<dir>",
+            "the directory of images to pack (searched recursively)",
+        ),
+        needed("--out", "<png>", "where the atlas PNG is written"),
+        valued(
+            "--max-size",
+            "<WxH>",
+            "the largest atlas to try (default 4096x4096)",
+        ),
+        valued(
+            "--padding",
+            "<n>",
+            "empty pixels between images (default 1)",
+        ),
+        valued(
+            "--table",
+            "<json>",
+            "also write the rectangle table to this JSON file",
+        ),
+    ],
+};
+
+static FONT_BAKE: Spec = Spec {
+    positional: None,
+    flags: &[
+        needed("--from", "<font>", "the TrueType / OpenType font"),
+        needed("--out", "<png>", "where the atlas PNG is written"),
+        valued("--size", "<px>", "pixels per em (default 32)"),
+        valued(
+            "--mode",
+            "<coverage|sdf|msdf>",
+            "what each texel stores (default coverage)",
+        ),
+        valued(
+            "--chars",
+            "<text>",
+            "the characters to bake (default printable ASCII)",
+        ),
+        valued("--atlas", "<WxH>", "atlas size in texels (default 512x512)"),
+        valued(
+            "--spread",
+            "<n>",
+            "distance-field range in texels (default 4)",
+        ),
+        valued(
+            "--table",
+            "<json>",
+            "also write the glyph table to this JSON file",
+        ),
+    ],
+};
+
+static NAVMESH_BAKE: Spec = Spec {
+    positional: None,
+    flags: &[
+        needed(
+            "--from",
+            "<model>",
+            "the model whose triangles are the level (glTF, GLB, OBJ, STL, PLY, cooked)",
+        ),
+        needed(
+            "--out",
+            "<obj>",
+            "where the navigation polygons are written, as OBJ",
+        ),
+        valued("--cell-size", "<m>", "voxel width in metres (default 0.25)"),
+        valued(
+            "--cell-height",
+            "<m>",
+            "voxel height in metres (default 0.125)",
+        ),
+        valued(
+            "--agent-radius",
+            "<m>",
+            "agent radius in metres (default 0.4)",
+        ),
+        valued(
+            "--agent-height",
+            "<m>",
+            "agent height in metres (default 2)",
+        ),
+        valued(
+            "--max-climb",
+            "<m>",
+            "highest step an agent climbs, metres (default 0.4)",
+        ),
+        valued(
+            "--max-slope",
+            "<deg>",
+            "steepest walkable slope, degrees (default 45)",
+        ),
+    ],
+};
+
+static ASSET_INFO: Spec = Spec {
+    positional: None,
+    flags: &[needed("--from", "<file>", "the file to identify")],
+};
+
+static IMAGE_INFO: Spec = Spec {
+    positional: None,
+    flags: &[needed("--from", "<file>", "the image or texture file")],
+};
+
+static AUDIO_INFO: Spec = Spec {
+    positional: None,
+    flags: &[needed("--from", "<file>", "the WAV file")],
+};
+
+/// Parse the rest of a table-parsed subcommand's line.
+///
+/// `json` carries a `--json` seen before the subcommand name; `--json`
+/// is also accepted anywhere after it, and `help` anywhere asks for the
+/// usage text, as it does on every other subcommand.
+fn parse_spec(
+    command: Command,
+    spec: &Spec,
+    mut json: bool,
+    rest: &mut core::slice::Iter<'_, String>,
+) -> Result<Parsed, ParseError> {
+    let mut options = Options::default();
+    while let Some(argument) = rest.next() {
+        let text = argument.as_str();
+        match text {
+            "--json" => {
+                json = true;
+                continue;
+            }
+            "help" | "--help" | "-h" => return Ok(Parsed::Help { json }),
+            _ => {}
+        }
+        if let Some(flag) = spec.flags.iter().find(|flag| flag.flag == text) {
+            match flag.value {
+                Some(_) => {
+                    let value = rest.next().ok_or(ParseError::MissingValue(flag.flag))?;
+                    if !flag.repeatable && options.value(flag.flag).is_some() {
+                        return Err(ParseError::UnexpectedArgument(format!(
+                            "{} given twice",
+                            flag.flag
+                        )));
+                    }
+                    options.values.push((flag.flag.to_string(), value.clone()));
+                }
+                None => {
+                    if !options.switch(flag.flag) {
+                        options.switches.push(flag.flag.to_string());
+                    }
+                }
+            }
+            continue;
+        }
+        if text.starts_with('-') && text.len() > 1 {
+            return Err(ParseError::UnexpectedArgument(text.to_string()));
+        }
+        match spec.positional {
+            Some(_) if options.positional.is_none() => options.positional = Some(text.to_string()),
+            _ => return Err(ParseError::UnexpectedArgument(text.to_string())),
+        }
+    }
+    if let Some((placeholder, true)) = spec.positional
+        && options.positional.is_none()
+    {
+        return Err(ParseError::MissingOption {
+            command: command.name(),
+            option: placeholder,
+        });
+    }
+    for flag in spec.flags {
+        if flag.required && options.value(flag.flag).is_none() {
+            return Err(ParseError::MissingOption {
+                command: command.name(),
+                option: required_text(flag),
+            });
+        }
+    }
+    Ok(Parsed::Run(Invocation {
+        json,
+        options,
+        ..Invocation::bare(command)
+    }))
+}
+
+/// A required flag as a missing-option message names it, placeholder
+/// included. Every required flag is listed here once, so the text is a
+/// `'static` literal rather than an allocation per error.
+fn required_text(flag: &FlagSpec) -> &'static str {
+    match flag.flag {
+        "--from" => "--from <path>",
+        "--out" => "--out <path>",
+        _ => flag.flag,
+    }
+}
+
+impl Invocation {
+    /// An invocation of `command` with nothing else set.
+    #[must_use]
+    pub fn bare(command: Command) -> Self {
+        Self {
+            command,
+            json: false,
+            smoke: false,
+            report: None,
+            sample: None,
+            sample_args: Vec::new(),
+            trace: None,
+            pack: None,
+            from: None,
+            out: None,
+            images: None,
+            verify: false,
+            compare: Vec::new(),
+            emit: None,
+            target: None,
+            features: Vec::new(),
+            all_features: false,
+            codec: None,
+            cooked: false,
+            options: Options::default(),
+        }
+    }
 }
 
 /// What parsing decided: run a subcommand, or show usage on request.
@@ -370,6 +935,8 @@ pub fn parse(arguments: &[String]) -> Result<Parsed, ParseError> {
     let mut all_features = false;
     let mut emit: Option<String> = None;
     let mut target: Option<String> = None;
+    let mut codec: Option<String> = None;
+    let mut cooked = false;
     let mut sample: Option<String> = None;
     let mut sample_args: Vec<String> = Vec::new();
     // The separator, if it comes at all, comes immediately after the
@@ -464,6 +1031,11 @@ pub fn parse(arguments: &[String]) -> Result<Parsed, ParseError> {
                 from = Some(path.clone());
             }
             "--verify" => verify = true,
+            "--codec" => {
+                let name = rest.next().ok_or(ParseError::MissingValue("--codec"))?;
+                codec = Some(name.clone());
+            }
+            "--cooked" => cooked = true,
             "help" | "--help" | "-h" => help = true,
             other => {
                 if help {
@@ -481,7 +1053,37 @@ pub fn parse(arguments: &[String]) -> Result<Parsed, ParseError> {
                     return Err(ParseError::UnexpectedArgument(other.to_string()));
                 }
                 match Command::from_name(other) {
-                    Some(found) => command = Some(found),
+                    Some(found) => {
+                        if let Some(spec) = found.spec() {
+                            // The table-parsed subcommands own every
+                            // flag after their name; one typed before it
+                            // belongs to the scanner's vocabulary and is
+                            // not theirs.
+                            if let Some(stray) = scanned_flag(
+                                smoke,
+                                report.is_some(),
+                                trace.as_ref().map(|(flag, _)| *flag),
+                                &[
+                                    ("--pack", pack.is_some()),
+                                    ("--from", from.is_some()),
+                                    ("--out", out.is_some()),
+                                    ("--images", images.is_some()),
+                                    ("--verify", verify),
+                                    ("--compare", !compare.is_empty()),
+                                    ("--features", !features.is_empty()),
+                                    ("--all-features", all_features),
+                                    ("--emit", emit.is_some()),
+                                    ("--target", target.is_some()),
+                                    ("--codec", codec.is_some()),
+                                    ("--cooked", cooked),
+                                ],
+                            ) {
+                                return Err(ParseError::UnexpectedArgument(stray.to_string()));
+                            }
+                            return parse_spec(found, spec, json, &mut rest);
+                        }
+                        command = Some(found);
+                    }
                     None => return Err(ParseError::UnknownCommand(other.to_string())),
                 }
             }
@@ -509,6 +1111,20 @@ pub fn parse(arguments: &[String]) -> Result<Parsed, ParseError> {
         verify,
     )?;
     check_determinism_mode(command, emit.as_deref(), &compare, target.as_deref())?;
+    // `--codec` and `--cooked` each belong to one subcommand.
+    if codec.is_some() && command != Some(Command::AssetPack) {
+        return Err(ParseError::UnexpectedArgument("--codec".to_string()));
+    }
+    if let Some(name) = codec.as_deref()
+        && !matches!(name, "none" | "rle" | "lz4")
+    {
+        return Err(ParseError::UnexpectedArgument(format!(
+            "--codec {name}: the codecs are none, rle and lz4"
+        )));
+    }
+    if cooked && command != Some(Command::AssetImport) {
+        return Err(ParseError::UnexpectedArgument("--cooked".to_string()));
+    }
 
     match command {
         Some(command) => Ok(Parsed::Run(Invocation {
@@ -529,9 +1145,35 @@ pub fn parse(arguments: &[String]) -> Result<Parsed, ParseError> {
             target,
             features,
             all_features,
+            codec,
+            cooked,
+            options: Options::default(),
         })),
         None => Err(ParseError::NoCommand),
     }
+}
+
+/// The first scanner-owned flag that was typed, if any: what a
+/// table-parsed subcommand refuses when it appears before its name.
+fn scanned_flag(
+    smoke: bool,
+    report: bool,
+    trace: Option<&'static str>,
+    others: &[(&'static str, bool)],
+) -> Option<&'static str> {
+    if smoke {
+        return Some("--smoke");
+    }
+    if report {
+        return Some("--report");
+    }
+    if let Some(flag) = trace {
+        return Some(flag);
+    }
+    others
+        .iter()
+        .find(|(_, given)| *given)
+        .map(|(flag, _)| *flag)
 }
 
 /// `--emit`, `--compare` and `--target` belong to `determinism` and
@@ -808,6 +1450,26 @@ pub fn usage() -> String {
         let summary = command.summary();
         let _ = writeln!(text, "  {name:<9}  {summary}");
     }
+    text.push_str("\nproject and asset commands (their flags follow the command name):\n");
+    for command in Command::ALL {
+        let Some(spec) = command.spec() else {
+            continue;
+        };
+        let name = command.name();
+        let _ = write!(text, "  renew {name}");
+        if let Some((placeholder, _)) = spec.positional {
+            let _ = write!(text, " {placeholder}");
+        }
+        text.push('\n');
+        for flag in spec.flags {
+            let shape = match flag.value {
+                Some(value) => format!("{} {value}", flag.flag),
+                None => flag.flag.to_string(),
+            };
+            let required = if flag.required { " (required)" } else { "" };
+            let _ = writeln!(text, "      {shape:<28} {}{required}", flag.help);
+        }
+    }
     text.push_str(concat!(
         "\noptions:\n",
         "  --json            emit one machine-readable JSON document on stdout\n",
@@ -835,6 +1497,10 @@ pub fn usage() -> String {
         "                    was enabled\n",
         "  --all-features    (build, test, bench, lint) enable every feature of every\n",
         "                    member -- the coverage-complete build a verifier asks for\n",
+        "  --codec <name>    (asset-pack only) write the indexed pack format with this\n",
+        "                    codec: none, rle or lz4 (what the app's pack mount reads)\n",
+        "  --cooked          (asset-import only) write the cooked model, keeping\n",
+        "                    materials, nodes, skins and clips, instead of the mesh blob\n",
         "  --help, -h        print this text; `renew help` does the same\n",
         "\nEverything after `run <sample>` goes to the sample untouched, including\n",
         "flags renew itself knows: `renew run hello_triangle --json` gives the sample\n",
@@ -865,25 +1531,172 @@ mod tests {
 
     /// The invocation a bare subcommand parses to.
     fn plain(command: Command) -> Invocation {
-        Invocation {
-            command,
-            json: false,
-            smoke: false,
-            report: None,
-            sample: None,
-            sample_args: Vec::new(),
-            trace: None,
-            pack: None,
-            from: None,
-            out: None,
-            images: None,
-            verify: false,
-            compare: Vec::new(),
-            emit: None,
-            target: None,
-            features: Vec::new(),
-            all_features: false,
+        Invocation::bare(command)
+    }
+
+    /// The shortest line a table-parsed subcommand accepts, and what it
+    /// parses to: the required positional and required flags, each with a
+    /// placeholder value.
+    fn minimal_spec_line(command: Command, spec: &Spec) -> (Vec<&'static str>, Invocation) {
+        let mut line = vec![command.name()];
+        let mut options = Options::default();
+        if let Some((_, true)) = spec.positional {
+            line.push("thing");
+            options.positional = Some("thing".to_string());
         }
+        for flag in spec.flags.iter().filter(|flag| flag.required) {
+            line.extend([flag.flag, "value"]);
+            options
+                .values
+                .push((flag.flag.to_string(), "value".to_string()));
+        }
+        (
+            line,
+            Invocation {
+                options,
+                ..plain(command)
+            },
+        )
+    }
+
+    #[test]
+    fn table_parsed_flags_follow_the_name_and_are_checked() {
+        assert_eq!(
+            parse(&arguments(&[
+                "--json",
+                "new",
+                "game",
+                "--template",
+                "2d",
+                "--path",
+                "games"
+            ])),
+            Ok(Parsed::Run(Invocation {
+                json: true,
+                options: Options {
+                    positional: Some("game".to_string()),
+                    values: vec![
+                        ("--template".to_string(), "2d".to_string()),
+                        ("--path".to_string(), "games".to_string()),
+                    ],
+                    switches: Vec::new(),
+                },
+                ..plain(Command::New)
+            }))
+        );
+        assert_eq!(
+            parse(&arguments(&["new"])),
+            Err(ParseError::MissingOption {
+                command: "new",
+                option: "<name>",
+            })
+        );
+        assert_eq!(
+            parse(&arguments(&["texture", "--from", "a.png"])),
+            Err(ParseError::MissingOption {
+                command: "texture",
+                option: "--out <path>",
+            })
+        );
+        assert_eq!(
+            parse(&arguments(&[
+                "texture", "--mips", "--from", "a.png", "--out", "a.dds", "--mips"
+            ])),
+            Ok(Parsed::Run(Invocation {
+                options: Options {
+                    positional: None,
+                    values: vec![
+                        ("--from".to_string(), "a.png".to_string()),
+                        ("--out".to_string(), "a.dds".to_string()),
+                    ],
+                    switches: vec!["--mips".to_string()],
+                },
+                ..plain(Command::Texture)
+            }))
+        );
+        // Repeatable flags accumulate; others refuse a second value.
+        let parsed = parse(&arguments(&[
+            "headless",
+            "--features",
+            "a",
+            "--features",
+            "b",
+        ]));
+        assert!(
+            matches!(&parsed, Ok(Parsed::Run(inv)) if inv.options.values_of("--features").count() == 2),
+            "{parsed:?}"
+        );
+        assert!(matches!(
+            parse(&arguments(&["shot", "--out", "a.png", "--out", "b.png"])),
+            Err(ParseError::UnexpectedArgument(_))
+        ));
+        // A scanner flag before a table-parsed name is not that command's.
+        assert_eq!(
+            parse(&arguments(&["--from", "x", "texture", "--out", "y"])),
+            Err(ParseError::UnexpectedArgument("--from".to_string()))
+        );
+        assert_eq!(
+            parse(&arguments(&["doc", "renew-app", "extra"])),
+            Err(ParseError::UnexpectedArgument("extra".to_string()))
+        );
+        assert_eq!(
+            parse(&arguments(&["new", "--help"])),
+            Ok(Parsed::Help { json: false })
+        );
+    }
+
+    #[test]
+    fn codec_and_cooked_belong_to_their_one_subcommand() {
+        assert_eq!(
+            parse(&arguments(&[
+                "asset-pack",
+                "--from",
+                "d",
+                "--pack",
+                "p",
+                "--codec",
+                "lz4"
+            ])),
+            Ok(Parsed::Run(Invocation {
+                from: Some("d".to_string()),
+                pack: Some("p".to_string()),
+                codec: Some("lz4".to_string()),
+                ..plain(Command::AssetPack)
+            }))
+        );
+        assert!(matches!(
+            parse(&arguments(&[
+                "asset-pack",
+                "--from",
+                "d",
+                "--pack",
+                "p",
+                "--codec",
+                "zip"
+            ])),
+            Err(ParseError::UnexpectedArgument(_))
+        ));
+        assert_eq!(
+            parse(&arguments(&[
+                "asset-inspect",
+                "--pack",
+                "p",
+                "--codec",
+                "lz4"
+            ])),
+            Err(ParseError::UnexpectedArgument("--codec".to_string()))
+        );
+        assert_eq!(
+            parse(&arguments(&[
+                "asset-pack",
+                "--from",
+                "d",
+                "--pack",
+                "p",
+                "--cooked"
+            ])),
+            Err(ParseError::UnexpectedArgument("--cooked".to_string()))
+        );
     }
 
     /// Every subcommand except the one a flag belongs to. Derived from
@@ -980,7 +1793,10 @@ mod tests {
                         },
                     )
                 }
-                _ => (vec![name], plain(command)),
+                _ => match command.spec() {
+                    Some(spec) => minimal_spec_line(command, spec),
+                    None => (vec![name], plain(command)),
+                },
             };
             assert_eq!(
                 parse(&arguments(&line)),

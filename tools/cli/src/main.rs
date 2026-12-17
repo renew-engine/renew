@@ -55,6 +55,7 @@ fn run(invocation: &Invocation) -> ExitCode {
         Command::AssetPack => run_asset_pack(
             invocation.from.as_deref().unwrap_or_default(),
             invocation.pack.as_deref().unwrap_or_default(),
+            invocation.codec.as_deref(),
             invocation.json,
         ),
         Command::AssetInspect => run_asset_inspect(
@@ -67,8 +68,23 @@ fn run(invocation: &Invocation) -> ExitCode {
             invocation.from.as_deref().unwrap_or_default(),
             invocation.out.as_deref().unwrap_or_default(),
             invocation.images.as_deref(),
+            invocation.cooked,
             invocation.json,
         ),
+        Command::New
+        | Command::Templates
+        | Command::Compile
+        | Command::ProjectTest
+        | Command::Headless
+        | Command::Shot
+        | Command::Doc
+        | Command::Texture
+        | Command::Atlas
+        | Command::FontBake
+        | Command::NavmeshBake
+        | Command::AssetInfo
+        | Command::ImageInfo
+        | Command::AudioInfo => run_task(invocation),
         // Parsing guarantees both paths, as it does for the pack.
         Command::UiCompile => run_ui_compile(
             invocation.from.as_deref().unwrap_or_default(),
@@ -334,22 +350,190 @@ fn asset_files(
     Ok(())
 }
 
-/// `renew asset-pack` -- build a pack from a directory.
-fn run_asset_pack(from: &str, pack_path: &str, json_mode: bool) -> ExitCode {
+/// One task-module subcommand: run it, then say what happened in
+/// whichever form was asked for.
+fn run_task(invocation: &Invocation) -> ExitCode {
     let started = Instant::now();
-    match build_pack(Path::new(from), Path::new(pack_path)) {
+    let command = invocation.command.name();
+    let mut observer = renew_cli::tasks::StderrObserver::new(!invocation.json);
+    let context = match renew_cli::tasks::Context::from_environment() {
+        Ok(context) => context,
+        Err(error) => return asset_failure(command, &error.to_string(), invocation.json, started),
+    };
+    match renew_cli::tasks::run(invocation, &context, &mut observer) {
+        Ok(outcome) => {
+            let exit = i64::from(!outcome.ok);
+            if invocation.json {
+                let status = if outcome.ok { "ok" } else { "failed" };
+                let mut fields = envelope_base(command, status, exit, started, "");
+                fields.extend(outcome.fields);
+                emit_stdout_line(&Value::Object(fields).render());
+            } else {
+                emit_stdout(&outcome.text);
+            }
+            if outcome.ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Err(error) => asset_failure(command, &error.to_string(), invocation.json, started),
+    }
+}
+
+/// `renew asset-pack` -- build a pack from a directory.
+fn run_asset_pack(from: &str, pack_path: &str, codec: Option<&str>, json_mode: bool) -> ExitCode {
+    let started = Instant::now();
+    let built = match codec {
+        None => build_pack(Path::new(from), Path::new(pack_path)),
+        Some(codec) => build_indexed_pack(Path::new(from), Path::new(pack_path), codec),
+    };
+    match built {
         Ok(count) => {
             if json_mode {
                 let mut fields = envelope_base("asset-pack", "ok", 0, started, "");
                 fields.push(("entries".to_string(), Value::Number(count)));
                 fields.push(("pack".to_string(), Value::String(pack_path.to_string())));
+                if let Some(codec) = codec {
+                    fields.push(("codec".to_string(), Value::String(codec.to_string())));
+                    fields.push(("format".to_string(), Value::String("indexed".to_string())));
+                }
                 emit_stdout_line(&Value::Object(fields).render());
             } else {
-                emit_stdout(&format!("packed {count} entries into {pack_path}\n"));
+                let how = codec.map_or_else(String::new, |codec| {
+                    format!(" (indexed format, codec {codec})")
+                });
+                emit_stdout(&format!("packed {count} entries into {pack_path}{how}\n"));
             }
             ExitCode::SUCCESS
         }
         Err(message) => asset_failure("asset-pack", &message, json_mode, started),
+    }
+}
+
+/// The indexed (format 2) pack, its entries compressed with `codec`
+/// where that makes them smaller.
+/// Sorted by name, so the same directory always gives the same bytes,
+/// whatever order the file system lists it in.
+fn build_indexed_pack(from: &Path, pack_path: &Path, codec: &str) -> Result<i64, String> {
+    renew_cli::tasks::media::write_pack(from, pack_path, codec)
+        .map(|count| i64::try_from(count).unwrap_or(i64::MAX))
+        .map_err(|error| error.to_string())
+}
+
+/// `asset-inspect` on an indexed (format 2) pack.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the two output forms of one listing, side by side"
+)]
+fn run_indexed_inspect(
+    pack_path: &str,
+    bytes: &[u8],
+    verify: bool,
+    json_mode: bool,
+    started: Instant,
+) -> ExitCode {
+    let pack = match renew_asset::IndexedPack::parse(bytes) {
+        Ok(pack) => pack,
+        Err(error) => {
+            return asset_failure(
+                "asset-inspect",
+                &format!("{pack_path}: {error}"),
+                json_mode,
+                started,
+            );
+        }
+    };
+    let lz4 = renew_cli::tasks::Lz4Codec;
+    let rle = renew_asset::RleCodec;
+    let codecs: [&dyn renew_asset::PackCodec; 2] = [&lz4, &rle];
+    let bad: Vec<String> = if verify {
+        pack.damaged(bytes, &codecs)
+            .into_iter()
+            .map(ToString::to_string)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let ok = bad.is_empty();
+    let codec_name = |id: u32| -> String {
+        if id == 0 {
+            "stored".to_string()
+        } else {
+            String::from_utf8_lossy(&id.to_le_bytes()).into_owned()
+        }
+    };
+    if json_mode {
+        let items: Vec<Value> = pack
+            .entries()
+            .iter()
+            .map(|entry| {
+                Value::Object(vec![
+                    (
+                        "name".to_string(),
+                        Value::String(pack.name(entry).to_string()),
+                    ),
+                    (
+                        "hash".to_string(),
+                        Value::String(format!("{:016x}", entry.hash)),
+                    ),
+                    (
+                        "bytes".to_string(),
+                        Value::Number(i64::try_from(entry.raw_len).unwrap_or(i64::MAX)),
+                    ),
+                    (
+                        "stored_bytes".to_string(),
+                        Value::Number(i64::try_from(entry.stored_len).unwrap_or(i64::MAX)),
+                    ),
+                    ("codec".to_string(), Value::String(codec_name(entry.codec))),
+                ])
+            })
+            .collect();
+        let mut fields = envelope_base(
+            "asset-inspect",
+            if ok { "ok" } else { "failed" },
+            i64::from(!ok),
+            started,
+            "",
+        );
+        fields.push(("format".to_string(), Value::String("indexed".to_string())));
+        fields.push(("verified".to_string(), Value::Bool(verify)));
+        fields.push((
+            "mismatched".to_string(),
+            Value::Array(bad.iter().map(|n| Value::String(n.clone())).collect()),
+        ));
+        fields.push(("entries".to_string(), Value::Array(items)));
+        emit_stdout_line(&Value::Object(fields).render());
+    } else {
+        let widest = pack.names().map(str::len).max().unwrap_or(0);
+        let mut report = String::new();
+        for entry in pack.entries() {
+            let _ = writeln!(
+                report,
+                "{:<width$}  {:>10}  {:>10}  {:<6}  {:016x}",
+                pack.name(entry),
+                entry.raw_len,
+                entry.stored_len,
+                codec_name(entry.codec),
+                entry.hash,
+                width = widest
+            );
+        }
+        for name in &bad {
+            let _ = writeln!(report, "MISMATCH {name}");
+        }
+        let checked = match (verify, bad.len()) {
+            (false, _) => String::new(),
+            (true, 0) => ", verified".to_string(),
+            (true, failed) => format!(", {failed} FAILED verification"),
+        };
+        let _ = writeln!(report, "{} entries (indexed format){checked}", pack.len());
+        emit_stdout(&report);
+    }
+    if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }
 
@@ -391,6 +575,9 @@ fn run_asset_inspect(pack_path: &str, verify: bool, json_mode: bool) -> ExitCode
             );
         }
     };
+    if renew_asset::IndexedPack::is_indexed(&bytes) {
+        return run_indexed_inspect(pack_path, &bytes, verify, json_mode, started);
+    }
     let pack = match renew_asset::Pack::read(&bytes) {
         Ok(pack) => pack,
         Err(error) => {
@@ -818,10 +1005,15 @@ fn beyond_geometry(
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the read, the optional cooked scene and the writes, in order"
+)]
 fn run_asset_import(
     from: &str,
     out_path: &str,
     images_dir: Option<&str>,
+    cooked: bool,
     json_mode: bool,
 ) -> ExitCode {
     let started = Instant::now();
@@ -899,12 +1091,46 @@ fn run_asset_import(
     };
     let (tables, unreadable) = (beyond.tables, beyond.unreadable);
 
+    // The cooked form is the whole scene, read once more through the
+    // importer that keeps hierarchy, materials, skins and clips; files a
+    // glTF names beside itself are looked up next to it, inside its
+    // folder only.
+    let cooked_bytes = if cooked {
+        let folder = Path::new(from)
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+        let mut resolver = |name: &str| -> Option<Vec<u8>> {
+            let inside = renew_mesh::import::inside(name)?;
+            std::fs::read(folder.join(inside)).ok()
+        };
+        match renew_mesh::import::model(
+            &bytes,
+            &renew_mesh::import::ImportOptions::default(),
+            &mut resolver,
+        ) {
+            Ok(scene) => Some((renew_mesh::cooked::write(&scene), scene_counts(&scene))),
+            Err(refusal) => {
+                return import_failure(
+                    &format!("{from}: {refusal}"),
+                    Some(refusal.name()),
+                    json_mode,
+                    started,
+                );
+            }
+        }
+    } else {
+        None
+    };
+
     // The file is not read again after this, and it can be as large as
     // the model: holding it across the write was a quarter of this
     // command's peak for nothing.
     drop(bytes);
 
-    let blob = renew_mesh::blob::write(&mesh);
+    let (blob, cooked_counts) = match cooked_bytes {
+        Some((bytes, counts)) => (bytes, Some(counts)),
+        None => (renew_mesh::blob::write(&mesh), None),
+    };
     // One direct write, for the reason `ui-compile` gives: a build-time
     // tool whose output is regenerated by rerunning it.
     if let Err(error) = std::fs::write(out_path, &blob) {
@@ -940,9 +1166,31 @@ fn run_asset_import(
         format,
         out_path,
         blob_bytes: blob.len(),
+        cooked: cooked_counts.as_ref(),
         json_mode,
         started,
     })
+}
+
+/// What a cooked model holds, counted for the report.
+struct SceneCounts {
+    meshes: usize,
+    nodes: usize,
+    materials: usize,
+    skins: usize,
+    clips: usize,
+    images: usize,
+}
+
+fn scene_counts(scene: &renew_mesh::scene::Scene) -> SceneCounts {
+    SceneCounts {
+        meshes: scene.meshes.len(),
+        nodes: scene.nodes.len(),
+        materials: scene.materials.len(),
+        skins: scene.skins.len(),
+        clips: scene.clips.len(),
+        images: scene.images.len(),
+    }
 }
 
 /// Everything one successful import has to say for itself.
@@ -963,6 +1211,8 @@ struct Import<'a> {
     format: &'a str,
     out_path: &'a str,
     blob_bytes: usize,
+    /// Set when the cooked model was written instead of the mesh blob.
+    cooked: Option<&'a SceneCounts>,
     json_mode: bool,
     started: Instant,
 }
@@ -972,6 +1222,10 @@ struct Import<'a> {
 /// Split from the import itself because reading a model and describing
 /// one are different jobs, and the description is the half that grows
 /// every time the reader below learns a new table.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the two output forms of one report, side by side"
+)]
 fn report_import(report: &Import<'_>) -> ExitCode {
     let triangles = i64::try_from(report.mesh.triangles()).unwrap_or(i64::MAX);
     let size = i64::try_from(report.blob_bytes).unwrap_or(i64::MAX);
@@ -1056,12 +1310,55 @@ fn report_import(report: &Import<'_>) -> ExitCode {
             ),
         ));
         fields.push(("refusal".to_string(), Value::Null));
+        fields.push((
+            "output".to_string(),
+            Value::String(
+                if report.cooked.is_some() {
+                    "cooked"
+                } else {
+                    "mesh-blob"
+                }
+                .to_string(),
+            ),
+        ));
+        if let Some(counts) = report.cooked {
+            let number = |n: usize| Value::Number(i64::try_from(n).unwrap_or(i64::MAX));
+            fields.push((
+                "cooked".to_string(),
+                Value::Object(vec![
+                    ("meshes".to_string(), number(counts.meshes)),
+                    ("nodes".to_string(), number(counts.nodes)),
+                    ("materials".to_string(), number(counts.materials)),
+                    ("skins".to_string(), number(counts.skins)),
+                    ("clips".to_string(), number(counts.clips)),
+                    ("images".to_string(), number(counts.images)),
+                ]),
+            ));
+        }
         emit_stdout_line(&Value::Object(fields).render());
     } else {
+        let form = if report.cooked.is_some() {
+            "a cooked model"
+        } else {
+            ""
+        };
         emit_stdout(&format!(
-            "read {triangles} triangles of {format} into {out_path} ({size} bytes)\n"
+            "read {triangles} triangles of {format} into {out_path}{}{form} ({size} bytes)\n",
+            if form.is_empty() { "" } else { " as " }
         ));
-        if let Some(tables) = report.tables {
+        if let Some(counts) = report.cooked {
+            emit_stdout(&format!(
+                "  {} meshes, {} nodes, {} materials, {} skins, {} clips, {} images\n",
+                counts.meshes,
+                counts.nodes,
+                counts.materials,
+                counts.skins,
+                counts.clips,
+                counts.images
+            ));
+        }
+        // The cooked counts above already name materials and images.
+        if let Some(tables) = report.tables.filter(|_| report.cooked.is_none()) {
             let (materials, images) = (tables.materials.len(), tables.images.len());
             if materials > 0 || images > 0 {
                 emit_stdout(&format!(
