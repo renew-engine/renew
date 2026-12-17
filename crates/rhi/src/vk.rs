@@ -12,17 +12,28 @@
 //! messenger callback, and the one mapped-memory read site.
 
 pub mod alloc;
+pub mod bind;
 pub mod binding;
 pub mod buffer;
 pub mod debug;
 pub mod depth;
 pub mod device;
+pub mod format;
+pub mod frame;
+pub mod gpipeline;
+pub mod image;
+pub mod image_io;
 pub mod mesh;
+pub mod mesh_upload;
 pub mod offscreen;
 pub mod pass;
 pub mod pipeline;
+pub mod pipeline_cache;
 pub mod render_image;
+pub mod sampler;
+pub mod static_buffer;
 #[cfg(feature = "present")]
 pub mod swapchain;
 pub mod texture;
 pub mod transition;
+pub mod upload;

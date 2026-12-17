@@ -119,6 +119,13 @@ pub struct MeshDesc<'a> {
     /// is a later change; its trigger is a measured index-bandwidth
     /// figure, not the arithmetic that it would be smaller.
     pub indices: &'a [u32],
+    /// 16-bit indices, used instead of [`Self::indices`] when not empty
+    /// (the two are never both filled). Typed, for the same reason the
+    /// 32-bit list is: the element type is the format.
+    pub indices16: &'a [u16],
+    /// Whether the mesh lives in device-local memory, uploaded through a
+    /// staging buffer.
+    pub device_local: bool,
 }
 
 impl<'a> MeshDesc<'a> {
@@ -134,7 +141,32 @@ impl<'a> MeshDesc<'a> {
             vertices,
             vertex_stride,
             indices,
+            indices16: &[],
+            device_local: false,
         }
+    }
+
+    /// `vertices` divided into records of `vertex_stride` bytes, walked
+    /// by 16-bit `indices` — half the index memory for any mesh of at
+    /// most 65536 vertices. Such a mesh is always device-local.
+    #[must_use]
+    pub fn with_u16_indices(vertices: &'a [u8], vertex_stride: u32, indices: &'a [u16]) -> Self {
+        Self {
+            vertices,
+            vertex_stride,
+            indices: &[],
+            indices16: indices,
+            device_local: true,
+        }
+    }
+
+    /// Place the mesh in device-local memory, uploaded once through a
+    /// staging buffer, instead of memory the host can also see. The
+    /// right choice for any static mesh.
+    #[must_use]
+    pub fn device_local(mut self) -> Self {
+        self.device_local = true;
+        self
     }
 }
 
@@ -260,7 +292,7 @@ fn layout_for(
 pub(crate) struct MeshInner {
     pub(crate) shared: Rc<DeviceShared>,
     pub(crate) buffer: vk::Buffer,
-    memory: vk::DeviceMemory,
+    pub(crate) memory: vk::DeviceMemory,
     /// Byte offset of the index region within [`Self::buffer`].
     pub(crate) index_offset: u64,
     /// Indices, which is what an indexed draw counts.
@@ -270,6 +302,10 @@ pub(crate) struct MeshInner {
     pub(crate) vertex_count: u32,
     /// The stride the drawing pipeline must agree with.
     pub(crate) vertex_stride: u32,
+    /// The width of one stored index.
+    pub(crate) index_type: vk::IndexType,
+    /// The last general-path frame that retained this mesh.
+    pub(crate) frame_stamp: core::cell::Cell<u64>,
 }
 
 impl Drop for MeshInner {
@@ -316,6 +352,7 @@ impl Drop for MeshInner {
 /// of items, in any number of passes, on any number of targets. That is
 /// the difference from a per-frame buffer, whose slot regions belong to
 /// whichever target last submitted against them.
+#[derive(Clone)]
 pub struct Mesh {
     pub(crate) inner: Rc<MeshInner>,
 }
@@ -419,6 +456,9 @@ impl Device {
         // compiled out, the same verdict is returned instead. Every value
         // in the message is bound first, so no call hides in a region
         // that runs only when the assertion fails.
+        if desc.device_local || !desc.indices16.is_empty() {
+            return self.create_mesh_device_local(desc);
+        }
         let checked = check_desc(desc);
         let vertices = desc.vertices.len();
         let stride = desc.vertex_stride;
@@ -549,6 +589,8 @@ impl Device {
                 index_count: u32::try_from(desc.indices.len()).unwrap_or(u32::MAX),
                 vertex_count: layout.vertex_count,
                 vertex_stride: desc.vertex_stride,
+                index_type: vk::IndexType::UINT32,
+                frame_stamp: core::cell::Cell::new(0),
             }),
         })
     }

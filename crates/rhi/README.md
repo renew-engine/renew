@@ -1,23 +1,23 @@
 # renew-rhi
 
-The engine's only doorway to the GPU: device bring-up, render targets,
-and the v0 draw path, over Vulkan. A frame is described, not scripted:
-the caller composes a `RenderDesc` — a list of `Pass`es, each rendering
-into the target's surface or a render image, with `Item`s (a pipeline,
-optionally the geometry it walks, optionally this frame's bytes,
-optionally the bindings it samples) drawn in order — on its own stack, and
-hands it to a target's `render`. Correctness is provable headless — the
+The engine's only interface to the GPU, over Vulkan: device bring-up,
+render targets and the v0 draw path. The caller describes a frame as data:
+it composes a `RenderDesc` on its own stack (a list of `Pass`es, each
+rendering into the target's surface or a render image, with `Item`s drawn
+in order: a pipeline, optionally the geometry it walks, this frame's bytes
+and the bindings it samples) and hands it to a target's `render`. The
 offscreen target renders and reads back pixels without a window or a
-display server, and the golden-image tests attest the bytes.
+display server, so golden-image tests check the bytes headless.
 
 - `Device` — the GPU context, built from a plain-data `DeviceDesc`
   (validation policy: `Off` / `IfAvailable` / `Required`). Deterministic
   adapter choice: discrete > integrated > virtual > software, then
   lowest device id; requires Vulkan 1.3 dynamic rendering and
   synchronization2 plus a graphics queue.
-- `OffscreenTarget` — a fixed-size RGBA8 image with a synchronous
-  `render(&RenderDesc)` and CPU readback (`read_back_into`). The
-  correctness spine.
+- `OffscreenTarget` — a fixed-size image (RGBA8 sRGB, or any colour
+  format through `create_offscreen_target_with`, float ones included)
+  with a synchronous `render(&RenderDesc)` and CPU readback
+  (`read_back_into`). The correctness spine.
 - `WindowTarget` (feature `present`, default on) — surface + swapchain
   over an opaque window handle; `render(&RenderDesc)` returns
   `Presented` or `NeedsResize` (resizes and minimized windows are
@@ -123,14 +123,147 @@ display server, and the golden-image tests attest the bytes.
   through `PipelineDesc::depth_mesh` pipelines: no fragment stage, no
   color attachment, `TargetFormat::DepthOnly`.
 - `Mesh` — vertex and index bytes written once at creation and read-only
-  to the GPU thereafter, in one allocation. Indices are `&[u32]`, and
+  to the GPU thereafter, in one allocation. Indices are `&[u32]` (or
+  `&[u16]` through `MeshDesc::with_u16_indices`), and
   **every index is checked against the vertex count at creation**: an
   out-of-range index is data no validation layer here reads, so creation
   is the only place it can be caught.
 - `Texture` — a sampled RGBA8 image, filled once from host bytes during
   creation and immutable thereafter.
 - `Sampler` — filter and address mode; `SamplerDesc::atlas()` is
-  nearest and clamped.
+  nearest and clamped. `SamplerInfo` (below) is the full description.
+
+## The general frame path
+
+Beside the vocabulary above there is a second, general one, built for a
+full renderer: `Frame` → `FramePass` → `Draw`, executed by
+`OffscreenTarget::render_frame` and `WindowTarget::render_frame`. A frame
+is one path or the other; the two share the device, both targets,
+`Sampler`, `Mesh`, per-frame `Buffer`s and `Texture`, and nothing in the
+first path changed to make room for the second.
+
+- `Format` — one pixel-format enum for everything: 8-bit `R`/`Rg`/`Rgba`
+  (linear and sRGB, RGBA and BGRA order), 16- and 32-bit float in one,
+  two and four channels, `Rg11b10Float`, `Rgb10a2Unorm`, `Depth32Float`,
+  a packed `DepthStencil`, and BC1/3/4/5/7 where the adapter has them
+  (`Limits::bc_textures`).
+- `Image` — the one GPU image type: a texture, a render target, or both.
+  2D, cube, 2D array or 3D; mip chains; 4x multisampled render targets.
+  Contents persist across frames. Data arrives through `Image::write`
+  (any region of any level, at any time — a glyph into an atlas),
+  `write_levels` (a caller-supplied chain) and `generate_mips` (linear
+  blits); `read_back` returns any level of any uncompressed image,
+  floats included. Images live in device-local memory and every transfer
+  goes through a staging buffer: synchronously on the device's transfer
+  lane, or — `write_deferred` — queued (bounded, with covered writes
+  dropped, and kept until a frame carrying it has reached the GPU) and
+  recorded at the top of the next frame, which is how a texture changes
+  every frame without waiting for the frames in flight. Layouts are
+  tracked per mip level and layer and moved by the recorder, so an image
+  rendered by one pass is sampled by any later pass or frame, may be
+  rendered again after that, and one level or layer may be rendered while
+  another is sampled. An attachment rendered again in the layout it is
+  already in (a depth prepass then the main pass, a scene then an overlay
+  on the surface, the next frame while the last is in flight) still gets
+  a barrier ordering it after the earlier writes.
+- `SamplerInfo` — separate min/mag/mip filters, per-axis `Wrap`
+  (repeat, mirrored, clamp to edge or border), anisotropy clamped to the
+  adapter, LOD range and bias, border colour, and a comparison for
+  hardware shadow filtering (`SamplerInfo::shadow()`).
+- `BindGroupLayout` / `BindGroup` — up to 32 entries per set and 4 sets
+  per pipeline: sampled images (whole, or an `ImageSlice` of their
+  layers and mip levels — one cascade, one cube face, one level — seen
+  as a plain 2D image), uniform blocks (to
+  `Limits::max_uniform_block_bytes`), read-only storage buffers, each
+  visible to the vertex stage, the fragment stage or both;
+  `UniformBlockDynamic` entries take a per-draw byte offset. A group is
+  written once and immutable. Buffer entries read per-frame `Buffer`s:
+  the group holds one written set per frame slot, each pointing at its
+  slot's region.
+- `GraphicsPipeline` — explicit vertex layouts over up to 4 buffer slots
+  (`VertexFormat`, per-vertex or per-instance), bind-group layouts, a
+  push-constant block visible to both stages, up to
+  `Limits::max_color_targets` colour targets each with its own
+  `BlendState` (alpha, premultiplied, additive, multiply, or any
+  factors) and write mask, `DepthStencilState` (any `Compare`, write
+  on/off, constant and slope bias with clamp, depth clamp, stencil),
+  `Topology`, `Facing`, sample count and alpha-to-coverage. A pipeline's
+  target formats and sample count must equal those of the pass it draws
+  in. General pipelines are created through one device-wide pipeline
+  cache: `Device::pipeline_cache_data` hands its bytes out to be kept
+  between runs and `load_pipeline_cache` takes them back. The driver's
+  bytes travel in the crate's own envelope (magic, version, length, a
+  64-bit hash of the payload), so a file that is truncated, damaged
+  anywhere, or written by another adapter or driver build is refused
+  before the driver sees a byte of it.
+- `Draw` / `DrawList` — a draw owns shared handles to what it names, so
+  it has no lifetime and a `DrawList` is kept and refilled every frame:
+  a `Mesh` or vertex/index streams, index and vertex ranges, base
+  vertex, an instance range (`gl_InstanceIndex` starts at the first
+  instance), viewport, scissor, stencil reference, and its push-constant
+  bytes.
+- `Stream` — a CPU byte arena flushed into a per-frame buffer once per
+  frame: immediate geometry, instance records, per-draw blocks. It grows
+  when a frame needs more and otherwise allocates nothing.
+- `StaticBuffer` — the buffer whose contents persist: device-local,
+  uploaded once, changed only by `update`. A vertex or index buffer of a
+  draw (any slot, so a static mesh may have several streams) and a
+  uniform block or storage buffer of a bind group.
+- `FramePass` — colour targets (the surface or any mip and layer of an
+  image, optionally resolving a multisampled one), an optional
+  `DepthTarget` (clear, load, or read-only — a pass may test against a
+  depth image and sample it at once), and up to eight draw lists drawn
+  in order, so separate systems share a pass without sharing a list.
+- `MeshDesc::device_local` and `MeshDesc::with_u16_indices` — static
+  geometry uploaded once through staging into device-local memory, with
+  16- or 32-bit indices.
+- `WindowTarget::set_present_mode` (vsync, mailbox, immediate, falling
+  back to vsync) and `render_frame_captured` (a presented frame's pixels
+  as RGBA8).
+
+**No fixed ceilings.** The general path's per-frame bookkeeping —
+retained resources, barriers, the layout journal — lives in vectors the
+target owns and reuses, and a resource remembers the last frame that
+retained it, so thousands of draws over hundreds of distinct resources
+cost one hold each and a steady-state frame allocates nothing (pinned by
+`tests/general_zero_alloc.rs`).
+
+**What the general path asks of its caller.** Per-frame buffers keep one
+region per frame in flight and do not carry bytes from one frame to the
+next: whatever a frame reads from a buffer, that frame writes
+(`Frame::writes`). A per-frame buffer is used by one live target at a
+time: the first target to use it owns it until that target is dropped,
+after which the next target to use it takes it over (a resized offscreen
+view, a window target recreated after a lost surface); a frame on a
+second target while the owner is alive is refused. A pass does not
+sample a subresource it renders into, except through a read-only depth
+target — but layouts are tracked per mip level and layer, so a pass may
+render one level or layer of an image while sampling another through an
+`ImageSlice` (a mip chain built level by level, one cascade read while
+the next is drawn). The surface has no depth of its own on this path: a
+depth image at the surface's size is the caller's, recreated on resize.
+
+**A malformed frame is refused whole, in every build profile.** Before
+anything is done with a frame — before a buffer is written, a queued
+upload consumed, a layout moved or any GPU call made — the whole of it
+is checked: targets exist, are render targets and agree in size and
+sample count; pipelines match their passes; every declared set and
+vertex slot is fed; every vertex, instance and index range lies inside
+the buffer it reads; viewports and depth clears are finite and in
+range; nothing samples what was never written. A frame that fails
+returns `TargetError::InvalidFrame` naming the rule, and the next frame
+is unaffected. Builder calls that cannot be honoured (a set or slot
+index out of range, too many targets) do not panic: they mark the draw
+or pass, and its frame is refused by name. What cannot be checked
+without reading the data — the index values of a stream, base-vertex
+arithmetic — is bounded by the device's robust buffer access, enabled
+whenever the adapter offers it and reported by
+`Limits::robust_buffer_access`; on an adapter without it those reads are
+not bounded (an out-of-range index reads outside its buffer). It is on
+in every build: there is no switch to turn it off for shipping. Creation
+calls likewise return `Err` for anything outside the crate's or the
+adapter's limits, never an assertion, and samplers replace values that
+are not finite or out of the adapter's range with stated ones.
 
 ## Contract
 
@@ -189,20 +322,41 @@ does — except in the CI rendering lane (`RENEW_GOLDEN=1`), where a
 skip is a failure. The present smoke test opens a real window and
 presents frames where a display exists.
 
+The general frame path has its own suites: `tests/general.rs` renders
+every feature group offscreen under `Validation::Required` and reads
+pixels back (it skips, loudly, where the validation layer is not
+installed — point `VK_LAYER_PATH` at the SDK's layer directory to run
+it); `tests/general_refusals.rs` holds what must be refused or
+sanitised and the regressions; `tests/general_zero_alloc.rs` pins the
+steady-state frame at zero engine-side allocations; and
+`tests/present_general.rs` (its own harness, a small window that closes
+itself) presents general frames in every present mode, through a
+rebuild, a zero-sized surface and a captured frame.
+
 ## Status
 
-Early-stage: the surface is exactly device + two target kinds + the
-pass vocabulary + three pipeline shapes + per-draw sampled bindings and
-one uniform block + render images + geometry — per-vertex and
-per-instance input, vertex-stage push constants, indexed draws,
-target-owned depth, and render-to-texture with one shared barrier walk
-exist; no MSAA, no multiple render targets, no storage buffers and no
-compute, two fixed descriptor-set layouts (a combined image sampler at
-binding 0, repeated per declared slot; and a dynamic uniform buffer at
-binding 0, at most one) — grown only when a consumer demands it. Mesh memory is
-host-visible rather than device-local, which is a recorded decision with
-a written reopening trigger (a real-GPU frame-time measurement showing
-vertex fetch matters) and not an oversight. The `[package.metadata.renew]` table
+Two frame vocabularies over one device. The first (`RenderDesc`) is the
+original narrow path — two target kinds, three pipeline shapes, per-draw
+sampled bindings and one uniform block, kinded render images, at most
+four render images a frame — and stays as it was for everything built on
+it. The general path (`Frame`, above) is where new rendering code
+belongs.
+
+What is not there, on either path: compute shaders, indirect and
+multi-draw, sampling a multisampled image, HDR or non-sRGB swapchain
+formats, and more than one swapchain per window. Readbacks, mip
+generation, `Image::write`, static buffer and device-local mesh creation
+are synchronous, one submission each (only `write_deferred` rides a
+frame). Every image, buffer and mesh has a device memory allocation of
+its own; there is no sub-allocator. Each bind group
+owns a small descriptor pool of its own rather than sharing a
+device-wide one. A `Mesh` is device-local only when its description asks
+(`MeshDesc::device_local`, or 16-bit indices); `MeshDesc::new` keeps the
+host-visible placement it always had. The window target's general path
+(`render_frame`, present modes, capture) is exercised on a real window
+by `tests/present_general.rs`; its failure paths (a failed acquire or
+submit) are not, because the fault-injection harness that drives the
+first path's is not extended to it. The `[package.metadata.renew]` table
 in [Cargo.toml](https://github.com/renew-engine/renew/blob/main/crates/rhi/Cargo.toml) is authoritative for maturity and manifest
 metadata. Contract lints live in [clippy.toml](https://github.com/renew-engine/renew/blob/main/crates/rhi/clippy.toml): thread
 spawning, clock reads, and filesystem access are rejected at lint time.

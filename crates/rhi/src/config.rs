@@ -33,6 +33,22 @@ pub enum Validation {
     Required,
 }
 
+/// How a window target hands finished frames to the display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum PresentMode {
+    /// Wait for the display's refresh: no tearing, latency of up to one
+    /// refresh. Always available.
+    #[default]
+    Vsync,
+    /// Replace the waiting frame with the newest one: no tearing, low
+    /// latency, the GPU runs unthrottled.
+    Mailbox,
+    /// Show each frame as soon as it is finished: lowest latency, may
+    /// tear.
+    Immediate,
+}
+
 /// What kind of adapter the device runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]

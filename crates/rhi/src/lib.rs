@@ -3,6 +3,13 @@
 //! caller, instanced draws, sampled textures, target-owned depth, and
 //! render-to-texture through kinded render images — over Vulkan.
 //!
+//! Beside that first vocabulary ([`RenderDesc`]) sits the general one a
+//! full renderer is built on: a [`Frame`] of [`FramePass`]es over any
+//! number of [`Image`]s in any [`Format`], drawn by [`Draw`]s through
+//! [`GraphicsPipeline`]s that bind [`BindGroup`]s of sampled images,
+//! uniform blocks and storage buffers. A frame uses one vocabulary or
+//! the other; both run on either target.
+//!
 //! # Contract
 //!
 //! - **The GPU API never leaks.** No Vulkan (or windowing) type appears
@@ -72,12 +79,29 @@ pub mod srgb;
 mod vk;
 
 pub use config::{
-    AdapterInfo, AdapterKind, Color, DeviceDesc, Extent, SurfaceTransform, Validation,
+    AdapterInfo, AdapterKind, Color, DeviceDesc, Extent, PresentMode, SurfaceTransform, Validation,
 };
 pub use error::{DeviceError, PipelineError, TargetError};
+pub use vk::bind::{
+    BindEntry, BindGroup, BindGroupLayout, BindKind, LayoutEntry, MAX_BIND_ENTRIES,
+    MAX_BIND_GROUPS, MAX_BINDING_NUMBER, MAX_DYNAMIC_OFFSETS, Stages,
+};
 pub use vk::binding::{Binding, BindingDesc, BindingSource, MAX_SAMPLED_BINDINGS};
 pub use vk::buffer::{Buffer, BufferUsage};
 pub use vk::device::{Device, HostAllocationStats, ValidationReport};
+pub use vk::format::{Compare, Format, Limits};
+pub use vk::frame::{
+    BufferWrite, ColorTarget, DepthTarget, Draw, DrawList, Frame, FramePass, IndexFormat,
+    MAX_COLOR_TARGETS, MAX_PASS_DRAW_LISTS, ScissorRect, Stream, Target, Viewport, bytes,
+};
+pub use vk::gpipeline::{
+    BlendComponent, BlendFactor, BlendOp, BlendState, ColorTargetState, ColorWrites,
+    DepthStencilState, GraphicsPipeline, GraphicsPipelineDesc, MAX_VERTEX_STREAMS, StencilFace,
+    StencilOp, StencilState, StepMode, Topology, VertexAttr, VertexFormat, VertexLayout,
+    packed_vertex_attributes,
+};
+pub use vk::image::{Image, ImageDesc, ImageKind, ImageSlice};
+pub use vk::image_io::*;
 pub use vk::mesh::{Mesh, MeshDesc};
 pub use vk::offscreen::OffscreenTarget;
 pub use vk::pass::{
@@ -90,6 +114,8 @@ pub use vk::pipeline::{
     Shaders, TargetFormat, VertexAttribute,
 };
 pub use vk::render_image::{RenderImage, RenderImageDesc, RenderImageKind};
+pub use vk::sampler::*;
+pub use vk::static_buffer::StaticBuffer;
 #[cfg(feature = "present")]
 pub use vk::swapchain::{PresentOutcome, WindowTarget};
 pub use vk::texture::{Texture, TextureContent, TextureDesc};

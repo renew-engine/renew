@@ -92,6 +92,25 @@ pub enum TargetError {
         chain: &'static str,
     },
     DeviceLost,
+    /// The adapter cannot create an image of this format for the use
+    /// asked of it (sampling, rendering, or block compression).
+    FormatUnsupported {
+        /// The refused format's name.
+        format: &'static str,
+    },
+    /// The request is outside what the adapter (or this crate) offers;
+    /// `what` names the limit.
+    Unsupported {
+        /// The limit that was exceeded, for the diagnostic.
+        what: &'static str,
+    },
+    /// A general frame broke one of its contracts. It was refused whole,
+    /// before anything was written or sent to the GPU, so the target and
+    /// everything the frame names are as they were.
+    InvalidFrame {
+        /// The rule the frame broke.
+        reason: &'static str,
+    },
 }
 
 impl fmt::Display for TargetError {
@@ -111,6 +130,11 @@ impl fmt::Display for TargetError {
                 )
             }
             Self::DeviceLost => write!(f, "device lost"),
+            Self::FormatUnsupported { format } => {
+                write!(f, "the adapter cannot create a {format} image for this use")
+            }
+            Self::Unsupported { what } => write!(f, "unsupported: {what}"),
+            Self::InvalidFrame { reason } => write!(f, "frame refused: {reason}"),
         }
     }
 }
@@ -138,6 +162,12 @@ pub enum PipelineError {
         call: &'static str,
         code: i32,
     },
+    /// The description asks for something the adapter (or this crate)
+    /// does not offer; `what` names it.
+    Unsupported {
+        /// What was refused, for the diagnostic.
+        what: &'static str,
+    },
 }
 
 impl fmt::Display for PipelineError {
@@ -153,6 +183,7 @@ impl fmt::Display for PipelineError {
                 )
             }
             Self::Creation { call, code } => write!(f, "{call} failed (code {code})"),
+            Self::Unsupported { what } => write!(f, "unsupported: {what}"),
         }
     }
 }
@@ -257,6 +288,40 @@ mod tests {
                 }
                 .to_string(),
                 "-2",
+            ),
+        ];
+        for (text, needle) in cases {
+            assert!(text.contains(needle), "`{text}` missing `{needle}`");
+        }
+    }
+
+    #[test]
+    fn refusals_say_what_was_refused() {
+        let cases: Vec<(String, &str)> = vec![
+            (
+                TargetError::FormatUnsupported { format: "Bc7Srgb" }.to_string(),
+                "cannot create a Bc7Srgb image",
+            ),
+            (
+                TargetError::Unsupported {
+                    what: "4x multisampling",
+                }
+                .to_string(),
+                "unsupported: 4x multisampling",
+            ),
+            (
+                TargetError::InvalidFrame {
+                    reason: "a pass needs at least one target",
+                }
+                .to_string(),
+                "frame refused: a pass needs at least one target",
+            ),
+            (
+                PipelineError::Unsupported {
+                    what: "depth clamp",
+                }
+                .to_string(),
+                "unsupported: depth clamp",
             ),
         ];
         for (text, needle) in cases {

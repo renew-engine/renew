@@ -105,11 +105,15 @@ pub enum BufferUsage {
 pub(crate) struct BufferInner {
     pub(crate) shared: Rc<DeviceShared>,
     pub(crate) buffer: vk::Buffer,
-    memory: vk::DeviceMemory,
-    /// Host address of the whole mapped allocation.
+    pub(crate) memory: vk::DeviceMemory,
+    /// Host address of the whole mapped allocation. Null for a
+    /// [`StaticBuffer`](crate::StaticBuffer), which is never mapped and
+    /// which no host write path can be handed.
     pub(crate) mapped: *mut u8,
     /// Distance between slot regions: `>= capacity`, and a multiple of
-    /// `max(SLOT_ALIGN, minUniformBufferOffsetAlignment)`.
+    /// `max(SLOT_ALIGN, minUniformBufferOffsetAlignment)`. Zero for a
+    /// [`StaticBuffer`](crate::StaticBuffer): one region, read by every
+    /// slot.
     ///
     /// **Not merely `SLOT_ALIGN`-aligned, and the difference is load-
     /// bearing.** A region read as a uniform block is reached by a dynamic
@@ -132,11 +136,59 @@ pub(crate) struct BufferInner {
     pub(crate) slot_stride: u64,
     /// Per-frame capacity in bytes, as the caller asked for it.
     pub(crate) capacity: usize,
-    /// The one target this buffer may be used with, recorded on first
-    /// use. Slot regions are semantically owned by whichever target last
-    /// submitted against them; a second target's ring would race the
-    /// first's reads with no fence relating them.
-    pub(crate) owner: core::cell::Cell<Option<usize>>,
+    /// The one live target this buffer may be used with, recorded on
+    /// first use. Slot regions are semantically owned by whichever target
+    /// last submitted against them; a second live target's ring would race
+    /// the first's reads with no fence relating them. Held weakly: when
+    /// the owning target is dropped (its `Drop` quiesces the device first)
+    /// the claim lapses and the next target to use the buffer takes it.
+    /// Read and replaced only through [`claim`](Self::claim) and
+    /// [`held_by_another`](Self::held_by_another).
+    pub(crate) owner: core::cell::Cell<Option<std::rc::Weak<()>>>,
+    /// The last general-path frame that retained this buffer.
+    pub(crate) frame_stamp: core::cell::Cell<u64>,
+    /// Set when a growing [`Stream`](crate::Stream) replaced this buffer:
+    /// nothing writes it again, so a frame that still names it is refused.
+    pub(crate) retired: core::cell::Cell<bool>,
+}
+
+/// One render target's liveness, by which per-frame buffers know their
+/// owner. The target holds the only strong reference; a buffer records a
+/// weak one, so the claim ends exactly when the target is dropped — not
+/// when it is moved (an address would change), and not never (a serial
+/// would outlive it). A `Weak` keeps its allocation alive, so a later
+/// target can never be mistaken for a dead one at the same address.
+#[derive(Default)]
+pub(crate) struct TargetLife(Rc<()>);
+
+impl BufferInner {
+    /// Whether a target other than `target`, and still alive, owns this
+    /// buffer. Changes nothing.
+    pub(crate) fn held_by_another(&self, target: &TargetLife) -> bool {
+        let held = self.owner.take();
+        let another = held.as_ref().is_some_and(|owner| {
+            owner.strong_count() > 0 && !core::ptr::eq(owner.as_ptr(), Rc::as_ptr(&target.0))
+        });
+        self.owner.set(held);
+        another
+    }
+
+    /// Claim this buffer for `target`: taken when it has no owner or its
+    /// owner was dropped, kept when `target` already owns it. `false`,
+    /// leaving the claim alone, when another live target owns it.
+    pub(crate) fn claim(&self, target: &TargetLife) -> bool {
+        match self.owner.take() {
+            Some(owner) if owner.strong_count() > 0 => {
+                let mine = core::ptr::eq(owner.as_ptr(), Rc::as_ptr(&target.0));
+                self.owner.set(Some(owner));
+                mine
+            }
+            _ => {
+                self.owner.set(Some(Rc::downgrade(&target.0)));
+                true
+            }
+        }
+    }
 }
 
 impl Drop for BufferInner {
@@ -167,6 +219,7 @@ impl Drop for BufferInner {
 
 /// A per-frame buffer. Cheap to clone a reference to; the handle owns
 /// nothing the target is not also keeping alive while it is in use.
+#[derive(Clone)]
 pub struct Buffer {
     pub(crate) inner: Rc<BufferInner>,
 }
@@ -229,7 +282,11 @@ impl Device {
     /// # Errors
     ///
     /// [`TargetError`] naming the Vulkan call that refused;
-    /// [`TargetError::DeviceLost`] on a poisoned device.
+    /// [`TargetError::DeviceLost`] on a poisoned device;
+    /// [`TargetError::Unsupported`] for a capacity whose allocation (one
+    /// aligned region per frame slot) overflows or is larger than the
+    /// adapter's largest host-visible heap — refused before any driver
+    /// call.
     ///
     /// Among those refusals is *no suitable memory type*, which this path
     /// can now reach on an adapter it previously could not: the buffer
@@ -262,18 +319,34 @@ impl Device {
         // vertex floor above, and the adapter's own uniform-offset
         // granularity, because a dynamic offset that is not a multiple
         // of it is a usage violation rather than a slow path.
-        let align = SLOT_ALIGN.max(self.shared.uniform_offset_alignment.max(1));
-        let per_slot = (capacity as u64).div_ceil(align) * align;
-        let total = per_slot.checked_mul(MAX_FRAME_SLOTS as u64);
-        // Same boundary, same retained refusal: an overflowed size would
-        // hand the driver a wrapped number with the caller's bytes later
-        // copied against the unwrapped one.
-        assert!(
-            total.is_some(),
-            "per-frame capacity overflows the allocation size"
-        );
-        let slot_stride = per_slot;
-        let total = total.unwrap_or(0);
+        // Both alignments are powers of two, so the larger is a multiple
+        // of the other: a slot region then starts where either a uniform
+        // or a storage range may.
+        let align = SLOT_ALIGN
+            .max(self.shared.uniform_offset_alignment.max(1))
+            .max(u64::from(self.shared.caps.limits.storage_offset_alignment));
+        // SAFETY: instance and physical device live via the spine.
+        let memory_properties = unsafe {
+            self.shared
+                .instance
+                .get_physical_device_memory_properties(self.shared.physical)
+        };
+        // Same boundary, refused rather than wrapped: an overflowed size
+        // would hand the driver a wrapped number (zero, for the largest
+        // capacities) with the caller's bytes later copied against the
+        // unwrapped one. Every step is checked, the round-up included, and
+        // no allocation larger than the largest heap it could come from
+        // reaches the driver.
+        let sizes = (capacity as u64)
+            .checked_next_multiple_of(align)
+            .and_then(|per_slot| Some((per_slot, per_slot.checked_mul(MAX_FRAME_SLOTS as u64)?)))
+            .filter(|&(_, total)| total <= largest_host_heap(&memory_properties));
+        let Some((slot_stride, total)) = sizes else {
+            return Err(TargetError::Unsupported {
+                what: "a per-frame buffer larger than the adapter's largest host-visible \
+                       memory heap",
+            });
+        };
 
         // Gated like every other resource constructor in this crate, and
         // after the contract checks for the same reason they are: a
@@ -298,7 +371,12 @@ impl Device {
 
         let info = vk::BufferCreateInfo::default()
             .size(total)
-            .usage(vk::BufferUsageFlags::VERTEX_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER)
+            .usage(
+                vk::BufferUsageFlags::VERTEX_BUFFER
+                    | vk::BufferUsageFlags::UNIFORM_BUFFER
+                    | vk::BufferUsageFlags::INDEX_BUFFER
+                    | vk::BufferUsageFlags::STORAGE_BUFFER,
+            )
             .sharing_mode(vk::SharingMode::EXCLUSIVE);
         // SAFETY: device live; info local.
         let buffer = unsafe {
@@ -311,12 +389,6 @@ impl Device {
 
         // SAFETY: buffer live.
         let requirements = unsafe { shared.device.get_buffer_memory_requirements(buffer) };
-        // SAFETY: instance and physical device live via the spine.
-        let memory_properties = unsafe {
-            shared
-                .instance
-                .get_physical_device_memory_properties(shared.physical)
-        };
         let memory_type = pick_memory_type(
             &memory_properties,
             requirements.memory_type_bits,
@@ -367,9 +439,25 @@ impl Device {
                 slot_stride,
                 capacity,
                 owner: core::cell::Cell::new(None),
+                frame_stamp: core::cell::Cell::new(0),
+                retired: core::cell::Cell::new(false),
             }),
         })
     }
+}
+
+/// The size of the largest heap a host-visible, coherent memory type
+/// lives in: no per-frame buffer can be larger.
+fn largest_host_heap(properties: &vk::PhysicalDeviceMemoryProperties) -> u64 {
+    let wanted = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+    let count = (properties.memory_type_count as usize).min(properties.memory_types.len());
+    properties.memory_types[..count]
+        .iter()
+        .filter(|memory_type| memory_type.property_flags.contains(wanted))
+        .filter_map(|memory_type| properties.memory_heaps.get(memory_type.heap_index as usize))
+        .map(|heap| heap.size)
+        .max()
+        .unwrap_or(0)
 }
 
 /// Which block buffers a frame has already written, so a block named by
@@ -427,8 +515,8 @@ impl BlockWrites {
 /// **One implementation, called by both targets**, for the reason the
 /// binding bind is one: the slot arithmetic here and the dynamic offset
 /// there are one agreement, and two copies of it drift. `owner` is the
-/// calling target's identity, for the one-target rule per-frame buffers
-/// carry.
+/// calling target's liveness token, for the one-live-target rule
+/// per-frame buffers carry.
 ///
 /// It lives here rather than beside the frame walk because the walk's
 /// module denies `unsafe` and this writes through a mapping; the safe
@@ -440,7 +528,8 @@ impl BlockWrites {
 /// Bytes longer than the buffer's per-frame capacity — retained, because
 /// the length bounds a write into mapped device memory. The frame
 /// contract already refused the case by name; this is the memory-safety
-/// boundary behind it.
+/// boundary behind it. Also a block buffer that another *live* target
+/// owns (retained, see the claim below).
 ///
 /// # Safety
 ///
@@ -462,7 +551,7 @@ impl BlockWrites {
 pub(crate) unsafe fn write_uniform_blocks(
     item: &Item<'_>,
     shared: &Rc<DeviceShared>,
-    owner: usize,
+    owner: &TargetLife,
     slot: usize,
     written: &mut BlockWrites,
 ) {
@@ -481,28 +570,22 @@ pub(crate) unsafe fn write_uniform_blocks(
             Rc::ptr_eq(&buffer.shared, shared),
             "uniform buffer and target come from different devices"
         );
-        match buffer.owner.get() {
-            None => buffer.owner.set(Some(owner)),
-            // **Retained, unlike the instance path's twin.** Two targets
-            // writing one buffer's slot regions race with no fence
-            // relating them — a torn read and a wrong picture, reported
-            // by nothing. That was survivable while per-frame buffers
-            // were instance streams, which are target-local in practice;
-            // a block is the opposite, exactly the resource an app shares
-            // between a window and an offscreen preview. Debug-only here
-            // would leave the case it was written for unguarded in the
-            // builds that ship.
-            //
-            // The token is the target's address, which cannot tell a
-            // moved target from a different one — recorded as debt rather
-            // than fixed here, because a monotonic target id is a change
-            // to both targets and to the instance path beside them.
-            Some(held) => assert!(
-                held == owner,
-                "a per-frame buffer belongs to one target: its slot regions are owned by \
-                 whichever target last submitted against them"
-            ),
-        }
+        // **Retained, unlike the instance path's twin.** Two live targets
+        // writing one buffer's slot regions race with no fence relating
+        // them — a torn read and a wrong picture, reported by nothing. A
+        // block is exactly the resource an app shares between a window and
+        // an offscreen preview, so debug-only here would leave the case it
+        // was written for unguarded in the builds that ship.
+        //
+        // The claim is the target's liveness token: it survives the target
+        // being moved and lapses when the target is dropped, so a target
+        // that replaces another (a resized offscreen view, a restored
+        // window) takes the buffer over.
+        assert!(
+            buffer.claim(owner),
+            "a per-frame buffer belongs to one live target: its slot regions are owned by \
+             whichever target last submitted against them"
+        );
         assert!(
             bytes.len() <= buffer.capacity,
             "uniform data exceeds the block buffer's per-frame capacity"
