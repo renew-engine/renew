@@ -154,7 +154,7 @@ pub fn pick(grid: &Grid, origin: Vec3, direction: Vec3, reach: Fixed) -> Option<
             _ => (0, 0, step[2]),
         };
         cell = cell.offset(dx, dy, dz);
-        next[axis] = next[axis] + delta[axis];
+        next[axis] += delta[axis];
 
         if grid.is_solid(cell) {
             return Some(Pick {

@@ -57,6 +57,12 @@ pub fn saturations() -> Saturations {
 }
 
 /// Record one saturation. Called only from the arithmetic that saturated.
+///
+/// Cold and never inlined, deliberately: every operator carries a call to
+/// this on its overflow branch, and keeping it out of line is what leaves
+/// the operators themselves small enough to inline into their callers.
+#[cold]
+#[inline(never)]
 pub(crate) fn record() {
     SATURATIONS.with(|count| count.set(count.get().saturating_add(1)));
 }

@@ -303,13 +303,13 @@ impl Cube {
             }
             let Some((time, normal)) = self.first_hit(remaining) else {
                 // Nothing in the way: spend what is left and finish.
-                self.position = self.position + remaining;
+                self.position += remaining;
                 break;
             };
             if is_ground(normal) {
                 grounded = true;
             }
-            self.position = self.position + remaining * time;
+            self.position += remaining * time;
             let unspent = remaining * (Fixed::ONE - time);
             remaining = unspent.slide_along(normal);
         }

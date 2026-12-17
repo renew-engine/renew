@@ -118,7 +118,7 @@ pub fn sweep(
         // routes any surprise through the no-progress check below rather than
         // inventing a distance.
         let step = (gap - skin).checked_div(approach).unwrap_or(Fixed::ZERO);
-        time = time + step;
+        time += step;
         if time > Fixed::ONE {
             break;
         }

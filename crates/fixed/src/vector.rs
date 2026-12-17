@@ -44,15 +44,20 @@ fn normalising_shift(largest: u64) -> u32 {
 ///   directly — which is the thing a float vector cannot offer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Vec2 {
+    /// The x component.
     pub x: Fixed,
+    /// The y component.
     pub y: Fixed,
 }
 
 /// A three-dimensional vector. See [`Vec2`] for the contract; it is the same.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Vec3 {
+    /// The x component.
     pub x: Fixed,
+    /// The y component (up).
     pub y: Fixed,
+    /// The z component.
     pub z: Fixed,
 }
 
@@ -75,12 +80,14 @@ impl Vec2 {
 
     /// From components.
     #[must_use]
+    #[inline]
     pub const fn new(x: Fixed, y: Fixed) -> Self {
         Self { x, y }
     }
 
     /// From whole numbers, which is how most call sites write a constant.
     #[must_use]
+    #[inline]
     pub const fn from_ints(x: i32, y: i32) -> Self {
         Self {
             x: Fixed::from_int(x),
@@ -90,6 +97,7 @@ impl Vec2 {
 
     /// The dot product.
     #[must_use]
+    #[inline]
     pub fn dot(self, other: Self) -> Fixed {
         self.x.saturating_mul(other.x) + self.y.saturating_mul(other.y)
     }
@@ -98,6 +106,7 @@ impl Vec2 {
     /// lifted into the plane. Positive when `other` is counter-clockwise of
     /// `self`, which is what a winding test reads.
     #[must_use]
+    #[inline]
     pub fn cross(self, other: Self) -> Fixed {
         self.x.saturating_mul(other.y) - self.y.saturating_mul(other.x)
     }
@@ -109,6 +118,7 @@ impl Vec2 {
     /// vectors that compare equal by squared length may compare unequal by
     /// length.
     #[must_use]
+    #[inline]
     pub fn length_squared(self) -> Fixed {
         self.dot(self)
     }
@@ -121,6 +131,7 @@ impl Vec2 {
     /// below 182 raw units squares to *zero* there, which is how a direction
     /// can appear to have no length at all. Nothing is lost here.
     #[must_use]
+    #[inline]
     pub fn length_squared_wide(self) -> crate::Wide {
         self.x.wide_mul(self.x) + self.y.wide_mul(self.y)
     }
@@ -131,12 +142,14 @@ impl Vec2 {
     /// vectors where narrowing first would have lost them entirely — a
     /// one-raw-unit vector has length one here and had length zero before.
     #[must_use]
+    #[inline]
     pub fn length(self) -> Fixed {
         self.length_squared_wide().sqrt()
     }
 
     /// The distance to another point.
     #[must_use]
+    #[inline]
     pub fn distance(self, other: Self) -> Fixed {
         (self - other).length()
     }
@@ -170,10 +183,19 @@ impl Vec2 {
             return None;
         }
         let shift = normalising_shift(largest);
-        let scaled = Self::new(
-            Fixed::from_bits(self.x.to_bits() << shift),
-            Fixed::from_bits(self.y.to_bits() << shift),
-        );
+        // Within a factor of four of the top of the range the length itself
+        // would saturate; a quarter of the vector has the same direction.
+        let scaled = if largest >= 1 << 61 {
+            Self::new(
+                Fixed::from_bits(self.x.to_bits() >> 2),
+                Fixed::from_bits(self.y.to_bits() >> 2),
+            )
+        } else {
+            Self::new(
+                Fixed::from_bits(self.x.to_bits() << shift),
+                Fixed::from_bits(self.y.to_bits() << shift),
+            )
+        };
         // Non-zero after the check above, and rescaling is what makes that
         // true: the largest component carries 38 significant bits, so its
         // square alone exceeds 2^60 and the length cannot round to zero.
@@ -193,6 +215,7 @@ impl Vec2 {
     /// because it rounds twice as often and neither form gains anything from
     /// exactness at the endpoints — this one is exact at both by construction.
     #[must_use]
+    #[inline]
     pub fn lerp(self, other: Self, t: Fixed) -> Self {
         let t = t.clamp(Fixed::ZERO, Fixed::ONE);
         self + (other - self) * t
@@ -204,6 +227,7 @@ impl Vec2 {
     /// displacement is what makes a body slide along a wall rather than stop
     /// at it.
     #[must_use]
+    #[inline]
     pub fn project_onto_unit(self, direction: Self) -> Self {
         direction * self.dot(direction)
     }
@@ -214,6 +238,7 @@ impl Vec2 {
     /// so the physics implementation does not spell it out at each call site
     /// and get the sign wrong at one of them.
     #[must_use]
+    #[inline]
     pub fn slide_along(self, normal: Self) -> Self {
         self - self.project_onto_unit(normal)
     }
@@ -228,6 +253,7 @@ impl Vec2 {
     /// [`Vec2::perpendicular`] remains for the quarter turn, and is not the
     /// same thing: it is exact, where this rounds.
     #[must_use]
+    #[inline]
     pub fn rotate(self, angle: crate::Angle) -> Self {
         let (sin, cos) = angle.sin_cos();
         Self::new(
@@ -239,9 +265,9 @@ impl Vec2 {
     /// Perpendicular, rotated a quarter turn counter-clockwise.
     ///
     /// Exact — a quarter turn is a swap and a negation, needing no
-    /// trigonometry, which is why this is available when general rotation is
-    /// not.
+    /// trigonometry, where [`Vec2::rotate`] by the same angle would round.
     #[must_use]
+    #[inline]
     pub fn perpendicular(self) -> Self {
         Self::new(-self.y, self.x)
     }
@@ -257,12 +283,14 @@ impl Vec3 {
 
     /// From components.
     #[must_use]
+    #[inline]
     pub const fn new(x: Fixed, y: Fixed, z: Fixed) -> Self {
         Self { x, y, z }
     }
 
     /// From whole numbers.
     #[must_use]
+    #[inline]
     pub const fn from_ints(x: i32, y: i32, z: i32) -> Self {
         Self {
             x: Fixed::from_int(x),
@@ -273,6 +301,7 @@ impl Vec3 {
 
     /// The dot product.
     #[must_use]
+    #[inline]
     pub fn dot(self, other: Self) -> Fixed {
         self.x.saturating_mul(other.x)
             + self.y.saturating_mul(other.y)
@@ -281,6 +310,7 @@ impl Vec3 {
 
     /// The cross product: a vector perpendicular to both.
     #[must_use]
+    #[inline]
     pub fn cross(self, other: Self) -> Self {
         Self::new(
             self.y.saturating_mul(other.z) - self.z.saturating_mul(other.y),
@@ -291,24 +321,28 @@ impl Vec3 {
 
     /// The squared length. See [`Vec2::length_squared`] on why to prefer it.
     #[must_use]
+    #[inline]
     pub fn length_squared(self) -> Fixed {
         self.dot(self)
     }
 
     /// The squared length at full width. See [`Vec2::length_squared_wide`].
     #[must_use]
+    #[inline]
     pub fn length_squared_wide(self) -> crate::Wide {
         self.x.wide_mul(self.x) + self.y.wide_mul(self.y) + self.z.wide_mul(self.z)
     }
 
     /// The length, floored. Computed through the full-width square.
     #[must_use]
+    #[inline]
     pub fn length(self) -> Fixed {
         self.length_squared_wide().sqrt()
     }
 
     /// The distance to another point.
     #[must_use]
+    #[inline]
     pub fn distance(self, other: Self) -> Fixed {
         (self - other).length()
     }
@@ -327,11 +361,21 @@ impl Vec3 {
             return None;
         }
         let shift = normalising_shift(largest);
-        let scaled = Self::new(
-            Fixed::from_bits(self.x.to_bits() << shift),
-            Fixed::from_bits(self.y.to_bits() << shift),
-            Fixed::from_bits(self.z.to_bits() << shift),
-        );
+        // Within a factor of four of the top of the range the length itself
+        // would saturate; a quarter of the vector has the same direction.
+        let scaled = if largest >= 1 << 61 {
+            Self::new(
+                Fixed::from_bits(self.x.to_bits() >> 2),
+                Fixed::from_bits(self.y.to_bits() >> 2),
+                Fixed::from_bits(self.z.to_bits() >> 2),
+            )
+        } else {
+            Self::new(
+                Fixed::from_bits(self.x.to_bits() << shift),
+                Fixed::from_bits(self.y.to_bits() << shift),
+                Fixed::from_bits(self.z.to_bits() << shift),
+            )
+        };
         // Non-zero after the check above, and rescaling is what makes that
         // true: the largest component carries 38 significant bits, so its
         // square alone exceeds 2^60 and the length cannot round to zero.
@@ -347,6 +391,7 @@ impl Vec3 {
 
     /// Linear interpolation, `t` clamped to `[0, 1]`.
     #[must_use]
+    #[inline]
     pub fn lerp(self, other: Self, t: Fixed) -> Self {
         let t = t.clamp(Fixed::ZERO, Fixed::ONE);
         self + (other - self) * t
@@ -354,6 +399,7 @@ impl Vec3 {
 
     /// `self` with its component along a unit `normal` removed.
     #[must_use]
+    #[inline]
     pub fn slide_along(self, normal: Self) -> Self {
         self - normal * self.dot(normal)
     }
@@ -365,6 +411,7 @@ impl Vec3 {
 
 impl Add for Vec2 {
     type Output = Self;
+    #[inline]
     fn add(self, other: Self) -> Self {
         Self::new(self.x + other.x, self.y + other.y)
     }
@@ -372,6 +419,7 @@ impl Add for Vec2 {
 
 impl Sub for Vec2 {
     type Output = Self;
+    #[inline]
     fn sub(self, other: Self) -> Self {
         Self::new(self.x - other.x, self.y - other.y)
     }
@@ -379,6 +427,7 @@ impl Sub for Vec2 {
 
 impl Neg for Vec2 {
     type Output = Self;
+    #[inline]
     fn neg(self) -> Self {
         Self::new(-self.x, -self.y)
     }
@@ -387,6 +436,7 @@ impl Neg for Vec2 {
 /// Scaled by a scalar. Saturating componentwise, like everything else here.
 impl Mul<Fixed> for Vec2 {
     type Output = Self;
+    #[inline]
     fn mul(self, factor: Fixed) -> Self {
         Self::new(self.x.saturating_mul(factor), self.y.saturating_mul(factor))
     }
@@ -394,6 +444,7 @@ impl Mul<Fixed> for Vec2 {
 
 impl Add for Vec3 {
     type Output = Self;
+    #[inline]
     fn add(self, other: Self) -> Self {
         Self::new(self.x + other.x, self.y + other.y, self.z + other.z)
     }
@@ -401,6 +452,7 @@ impl Add for Vec3 {
 
 impl Sub for Vec3 {
     type Output = Self;
+    #[inline]
     fn sub(self, other: Self) -> Self {
         Self::new(self.x - other.x, self.y - other.y, self.z - other.z)
     }
@@ -408,6 +460,7 @@ impl Sub for Vec3 {
 
 impl Neg for Vec3 {
     type Output = Self;
+    #[inline]
     fn neg(self) -> Self {
         Self::new(-self.x, -self.y, -self.z)
     }
@@ -415,6 +468,7 @@ impl Neg for Vec3 {
 
 impl Mul<Fixed> for Vec3 {
     type Output = Self;
+    #[inline]
     fn mul(self, factor: Fixed) -> Self {
         Self::new(
             self.x.saturating_mul(factor),

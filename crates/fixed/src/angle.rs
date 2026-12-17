@@ -107,12 +107,14 @@ impl Angle {
 
     /// From raw binary-angle units.
     #[must_use]
+    #[inline]
     pub const fn from_bits(bits: u32) -> Self {
         Self(bits)
     }
 
     /// The raw units.
     #[must_use]
+    #[inline]
     pub const fn to_bits(self) -> u32 {
         self.0
     }
@@ -164,6 +166,7 @@ impl Angle {
 
     /// The sine.
     #[must_use]
+    #[inline]
     pub fn sin(self) -> Fixed {
         let quadrant = self.0 >> 30;
         let within = self.0 & (QUARTER_TURN - 1);
@@ -180,18 +183,21 @@ impl Angle {
 
     /// The cosine, which is the sine a quarter turn ahead.
     #[must_use]
+    #[inline]
     pub fn cos(self) -> Fixed {
         Self(self.0.wrapping_add(QUARTER_TURN)).sin()
     }
 
     /// Both, for callers that need them together — which is every rotation.
     #[must_use]
+    #[inline]
     pub fn sin_cos(self) -> (Fixed, Fixed) {
         (self.sin(), self.cos())
     }
 }
 
 /// Sine over `[0, QUARTER_TURN]`, interpolated and rounded.
+#[inline]
 fn lookup(within: u32) -> Fixed {
     let index = (within >> STEP_BITS) as usize;
     // The endpoint: `within == QUARTER_TURN` indexes one past the last gap.
@@ -211,6 +217,7 @@ fn lookup(within: u32) -> Fixed {
 impl core::ops::Add for Angle {
     type Output = Self;
     /// Wrapping, which is exact: a full turn is the identity.
+    #[inline]
     fn add(self, other: Self) -> Self {
         Self(self.0.wrapping_add(other.0))
     }
@@ -219,6 +226,7 @@ impl core::ops::Add for Angle {
 impl core::ops::Sub for Angle {
     type Output = Self;
     /// Wrapping, which is exact.
+    #[inline]
     fn sub(self, other: Self) -> Self {
         Self(self.0.wrapping_sub(other.0))
     }
@@ -226,6 +234,7 @@ impl core::ops::Sub for Angle {
 
 impl core::ops::Neg for Angle {
     type Output = Self;
+    #[inline]
     fn neg(self) -> Self {
         Self(self.0.wrapping_neg())
     }

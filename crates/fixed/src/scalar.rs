@@ -56,12 +56,14 @@ impl Fixed {
 
     /// The raw Q47.16 pattern, for serialisation and tests.
     #[must_use]
+    #[inline]
     pub const fn from_bits(raw: i64) -> Self {
         Self(raw)
     }
 
     /// The raw pattern back out.
     #[must_use]
+    #[inline]
     pub const fn to_bits(self) -> i64 {
         self.0
     }
@@ -72,6 +74,7 @@ impl Fixed {
     /// shifted left by 16 fits an `i64` with room to spare, which makes this
     /// total and lets it be `const`.
     #[must_use]
+    #[inline]
     pub const fn from_int(value: i32) -> Self {
         Self((value as i64) << FRAC_BITS)
     }
@@ -88,6 +91,7 @@ impl Fixed {
     /// fails at the call site that wrote it, and in a `const` context it
     /// fails at compile time.
     #[must_use]
+    #[inline]
     pub const fn from_ratio(numerator: i32, denominator: i32) -> Self {
         assert!(
             denominator != 0,
@@ -100,6 +104,7 @@ impl Fixed {
 
     /// The whole part, truncated toward zero.
     #[must_use]
+    #[inline]
     pub const fn trunc_int(self) -> i64 {
         self.0 / ONE_RAW
     }
@@ -114,18 +119,21 @@ impl Fixed {
     /// shift, which works only for the current fractional width and
     /// silently stops being a floor if that width ever changes.
     #[must_use]
+    #[inline]
     pub const fn floor_int(self) -> i64 {
         self.0.div_euclid(ONE_RAW)
     }
 
     /// The fractional part, with the sign of the whole.
     #[must_use]
+    #[inline]
     pub const fn fract(self) -> Self {
         Self(self.0 % ONE_RAW)
     }
 
     /// Absolute value, saturating at [`Fixed::MAX`] for [`Fixed::MIN`].
     #[must_use]
+    #[inline]
     pub fn abs(self) -> Self {
         let Some(value) = self.0.checked_abs() else {
             saturation::record();
@@ -136,18 +144,21 @@ impl Fixed {
 
     /// -1, 0 or 1, as whole units.
     #[must_use]
+    #[inline]
     pub const fn signum(self) -> Self {
         Self(ONE_RAW * self.0.signum())
     }
 
     /// The smaller of two values.
     #[must_use]
+    #[inline]
     pub const fn min(self, other: Self) -> Self {
         if self.0 < other.0 { self } else { other }
     }
 
     /// The larger of two values.
     #[must_use]
+    #[inline]
     pub const fn max(self, other: Self) -> Self {
         if self.0 > other.0 { self } else { other }
     }
@@ -159,6 +170,7 @@ impl Fixed {
     /// If `low > high`, which is a contract violation rather than a value to
     /// interpret — the caller has said something they cannot mean.
     #[must_use]
+    #[inline]
     pub const fn clamp(self, low: Self, high: Self) -> Self {
         assert!(low.0 <= high.0, "Fixed::clamp needs low <= high");
         self.max(low).min(high)
@@ -177,6 +189,7 @@ impl Fixed {
     ///
     /// Saturates rather than wrapping, and counts when it does.
     #[must_use]
+    #[inline]
     pub fn saturating_mul(self, other: Self) -> Self {
         let product = i128::from(self.0) * i128::from(other.0);
         Self(narrow(round_shift(product)))
@@ -190,8 +203,28 @@ impl Fixed {
     /// returning a sentinel would put a NaN-shaped value into a type whose
     /// whole contract is that it has none.
     #[must_use]
+    #[inline]
     pub fn saturating_div(self, other: Self) -> Self {
         assert!(other.0 != 0, "Fixed division by zero");
+        // A numerator below 2^47 still fits 64 bits once it is shifted up
+        // sixteen, and a 64-bit division is several times cheaper than a
+        // 128-bit one. Same rounding rule, same bits: this path cannot
+        // saturate, because its quotient is below 2^63 by construction.
+        if self.0.unsigned_abs() < (1 << 47) {
+            let numerator = self.0.unsigned_abs() << FRAC_BITS;
+            let denominator = other.0.unsigned_abs();
+            let quotient = numerator / denominator;
+            let remainder = numerator % denominator;
+            // Ties away from zero: round up when twice the remainder reaches
+            // the divisor, written so the doubling cannot overflow.
+            let magnitude = quotient + u64::from(remainder >= denominator - remainder);
+            let magnitude = magnitude.cast_signed();
+            return Self(if (self.0 < 0) == (other.0 < 0) {
+                magnitude
+            } else {
+                -magnitude
+            });
+        }
         let numerator = i128::from(self.0) << FRAC_BITS;
         Self(narrow(round_div_i128(numerator, i128::from(other.0))))
     }
@@ -210,6 +243,7 @@ impl Fixed {
     /// If `self` is negative. See [`Fixed::checked_sqrt`] for the form that
     /// answers instead of refusing.
     #[must_use]
+    #[inline]
     pub fn sqrt(self) -> Self {
         assert!(self.0 >= 0, "Fixed::sqrt of a negative value");
         // The assertion above is the whole precondition, so the only `None`
@@ -219,9 +253,16 @@ impl Fixed {
 
     /// The square root, or `None` for a negative value.
     #[must_use]
+    #[inline]
     pub fn checked_sqrt(self) -> Option<Self> {
         if self.0 < 0 {
             return None;
+        }
+        // Below 2^47 the shifted value fits 64 bits, and the 64-bit root is
+        // the same floor at a fraction of the cost.
+        if self.0 < (1 << 47) {
+            let root = (self.0.cast_unsigned() << FRAC_BITS).isqrt();
+            return Some(Self(root.cast_signed()));
         }
         // Both casts are guarded by the sign check above: the widening is
         // value-preserving on a non-negative input, and the root of a value
@@ -238,6 +279,7 @@ impl Fixed {
 
     /// Add, or `None` if the result would not fit.
     #[must_use]
+    #[inline]
     pub const fn checked_add(self, other: Self) -> Option<Self> {
         match self.0.checked_add(other.0) {
             Some(sum) => Some(Self(sum)),
@@ -247,6 +289,7 @@ impl Fixed {
 
     /// Subtract, or `None` if the result would not fit.
     #[must_use]
+    #[inline]
     pub const fn checked_sub(self, other: Self) -> Option<Self> {
         match self.0.checked_sub(other.0) {
             Some(difference) => Some(Self(difference)),
@@ -263,6 +306,7 @@ impl Fixed {
     /// ordinary value that geometry produces constantly, and asserting on it
     /// would put a panic on a path that runs every frame.
     #[must_use]
+    #[inline]
     pub const fn checked_div(self, other: Self) -> Option<Self> {
         if other.0 == 0 {
             return None;
@@ -286,6 +330,7 @@ impl Fixed {
     /// thread to count on, and a caller asking this question wants the answer
     /// rather than a diagnostic.
     #[must_use]
+    #[inline]
     pub const fn checked_mul(self, other: Self) -> Option<Self> {
         let rounded = round_shift(self.0 as i128 * other.0 as i128);
         if rounded > i64::MAX as i128 || rounded < i64::MIN as i128 {
@@ -303,19 +348,24 @@ impl Fixed {
 
 /// Shift a 128-bit product right by the fractional bits, rounding to nearest
 /// with ties away from zero.
-const fn round_shift(product: i128) -> i128 {
+#[inline]
+pub(crate) const fn round_shift(product: i128) -> i128 {
+    // Symmetric, and without a branch on the sign — which in real data is a
+    // coin toss, and a mispredicted one costs more than the multiply.
+    // Adding half and flooring rounds ties upward: away from zero for a
+    // positive value, towards it for a negative one. Taking one more raw
+    // unit off a negative value first turns its ties the other way, and
+    // `product >> 127` is exactly that: -1 below zero, 0 otherwise.
+    //
+    // A product of two `i64`s is below 2^126 in magnitude, so nothing here
+    // can overflow.
     let half = 1i128 << (FRAC_BITS - 1);
-    if product >= 0 {
-        (product + half) >> FRAC_BITS
-    } else {
-        // Symmetric: round the magnitude, then restore the sign. Using the
-        // shift directly here is what makes the operation asymmetric.
-        -((-product + half) >> FRAC_BITS)
-    }
+    (product + half + (product >> 127)) >> FRAC_BITS
 }
 
 /// Divide, rounding to nearest with ties away from zero.
-const fn round_div(numerator: i64, denominator: i64) -> i64 {
+#[inline]
+pub(crate) const fn round_div(numerator: i64, denominator: i64) -> i64 {
     let (magnitude, negative) = match (numerator < 0, denominator < 0) {
         (false, false) => (numerator / denominator, false),
         (true, true) => ((-numerator) / (-denominator), false),
@@ -333,7 +383,8 @@ const fn round_div(numerator: i64, denominator: i64) -> i64 {
 }
 
 /// The 128-bit form of [`round_div`].
-const fn round_div_i128(numerator: i128, denominator: i128) -> i128 {
+#[inline]
+pub(crate) const fn round_div_i128(numerator: i128, denominator: i128) -> i128 {
     let negative = (numerator < 0) != (denominator < 0);
     let num = if numerator < 0 { -numerator } else { numerator };
     let den = if denominator < 0 {
@@ -351,7 +402,8 @@ const fn round_div_i128(numerator: i128, denominator: i128) -> i128 {
 }
 
 /// Bring a 128-bit result back to an `i64`, saturating and counting.
-fn narrow(value: i128) -> i64 {
+#[inline]
+pub(crate) fn narrow(value: i128) -> i64 {
     if value > i128::from(i64::MAX) {
         saturation::record();
         i64::MAX
@@ -370,6 +422,7 @@ fn narrow(value: i128) -> i64 {
 
 impl Add for Fixed {
     type Output = Self;
+    #[inline]
     fn add(self, other: Self) -> Self {
         let Some(sum) = self.0.checked_add(other.0) else {
             saturation::record();
@@ -381,6 +434,7 @@ impl Add for Fixed {
 
 impl Sub for Fixed {
     type Output = Self;
+    #[inline]
     fn sub(self, other: Self) -> Self {
         let Some(difference) = self.0.checked_sub(other.0) else {
             saturation::record();
@@ -392,6 +446,7 @@ impl Sub for Fixed {
 
 impl Neg for Fixed {
     type Output = Self;
+    #[inline]
     fn neg(self) -> Self {
         let Some(negated) = self.0.checked_neg() else {
             saturation::record();
@@ -403,6 +458,7 @@ impl Neg for Fixed {
 
 impl Mul for Fixed {
     type Output = Self;
+    #[inline]
     fn mul(self, other: Self) -> Self {
         self.saturating_mul(other)
     }
@@ -410,6 +466,7 @@ impl Mul for Fixed {
 
 impl Div for Fixed {
     type Output = Self;
+    #[inline]
     fn div(self, other: Self) -> Self {
         self.saturating_div(other)
     }
@@ -462,7 +519,7 @@ mod floor_tests {
                 over >= Fixed::ZERO && over < Fixed::ONE,
                 "{value:?} stands {over:?} above its floor of {floor}"
             );
-            value = value + step;
+            value += step;
         }
     }
 }
@@ -631,6 +688,104 @@ mod tests {
         assert_eq!(a - b, Fixed::from_bits(a.to_bits() - b.to_bits()));
         // And the operators saturate, since they are the same code path.
         assert_eq!(Fixed::MAX * Fixed::MAX, Fixed::MAX);
+    }
+
+    /// Division and the square root each have a 64-bit path for ordinary
+    /// magnitudes and a 128-bit one for the rest. They must be the same
+    /// function: a value that crosses the threshold between two steps of a
+    /// simulation may not change how it rounds.
+    #[test]
+    fn the_narrow_and_wide_paths_agree_across_their_threshold() {
+        let edge = 1i64 << 47;
+        let numerators = [
+            0,
+            1,
+            -1,
+            65_535,
+            -65_537,
+            123_456_789,
+            edge - 1,
+            edge,
+            edge + 1,
+            -(edge - 1),
+            -edge,
+            i64::MAX,
+            i64::MIN + 1,
+        ];
+        let denominators = [
+            1,
+            -1,
+            2,
+            3,
+            -7,
+            65_536,
+            65_537,
+            -98_765,
+            edge,
+            i64::MAX,
+            i64::MIN,
+        ];
+        for a in numerators {
+            for b in denominators {
+                let reference =
+                    super::narrow(super::round_div_i128(i128::from(a) << 16, i128::from(b)));
+                assert_eq!(
+                    Fixed::from_bits(a)
+                        .saturating_div(Fixed::from_bits(b))
+                        .to_bits(),
+                    reference,
+                    "{a} / {b}"
+                );
+            }
+        }
+        for raw in [
+            0,
+            1,
+            2,
+            65_535,
+            65_536,
+            1 << 40,
+            edge - 1,
+            edge,
+            edge + 1,
+            i64::MAX,
+        ] {
+            let reference = (u128::from(raw.cast_unsigned()) << 16).isqrt();
+            assert_eq!(
+                u128::from(Fixed::from_bits(raw).sqrt().to_bits().cast_unsigned()),
+                reference,
+                "sqrt of {raw}"
+            );
+        }
+    }
+
+    /// The product's rounding is written without a branch on the sign. It
+    /// must be the same function as the plain statement of the rule: round
+    /// the magnitude half up, then restore the sign.
+    #[test]
+    fn the_branchless_rounding_is_the_symmetric_rule() {
+        let plain = |product: i128| {
+            let half = 1i128 << 15;
+            if product >= 0 {
+                (product + half) >> 16
+            } else {
+                -((-product + half) >> 16)
+            }
+        };
+        let mut product = -400_000i128;
+        while product <= 400_000 {
+            assert_eq!(super::round_shift(product), plain(product), "{product}");
+            product += 1;
+        }
+        for big in [
+            1i128 << 80,
+            (1 << 126) - 1,
+            (1 << 100) + 32_768,
+            (1 << 100) + 32_767,
+        ] {
+            assert_eq!(super::round_shift(big), plain(big));
+            assert_eq!(super::round_shift(-big), plain(-big));
+        }
     }
 
     /// Division saturates like everything else rather than wrapping.
