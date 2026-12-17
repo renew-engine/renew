@@ -101,6 +101,9 @@ pub(crate) struct Consumer {
 /// A fresh ring, split into the two halves that share it.
 pub(crate) fn channel() -> (Producer, Consumer) {
     let ring = Arc::new(Mutex::new(CommandRing::new()));
+    // Locked once while it is built: where the mutex is boxed lazily on
+    // first use (macOS), that box is not left for the audio thread.
+    drop(ring.try_lock());
     (
         Producer {
             ring: Arc::clone(&ring),

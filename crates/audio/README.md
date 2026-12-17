@@ -1,80 +1,193 @@
 # renew-audio
 
-Sound as arithmetic: a fixed-voice mixer that fills an interleaved
-buffer, the command ring a game thread pushes into while an audio
-thread drains it, and a WAV reader that believes nothing a file's
-header claims.
+An audio engine as arithmetic: voices, 3D positioning, a bus graph with
+effects, synthesis, streaming and music, mixed into an interleaved
+`&mut [f32]`. Nothing here touches a device, a file or a clock (the
+platform crate carries the buffer to the speakers), so the whole engine
+runs, and is tested, on a machine with no sound hardware.
 
-Nothing here touches a device. The mixer fills a `&mut [f32]` and
-stops; carrying that buffer to speakers belongs to the platform crate,
-behind its own feature. That split is why this crate is testable,
-fuzzable, and buildable on a machine with no sound hardware at all.
+## Shape
 
-## Why it is a crate
+`engine(EngineConfig)` returns two halves:
 
-Mixing and decoding are policy over arithmetic — how many voices, what
-happens when they run out, which files are acceptable. Policy is
-removable; a device seam is not. An engine build without sound drops
-this crate and loses nothing else, which the build matrix proves by
-building and testing without it.
+- `AudioEngine` stays on the game thread. Every call becomes a command
+  on a bounded lock-free queue. It owns the handles, mirrors the bus
+  graph, pumps streams (`update()` once a frame) and hands back events.
+- `AudioRenderer` goes to the audio callback: `device.start(move |out|
+  renderer.fill(out))`. Kept on the calling thread instead, the same
+  `fill` is the offline renderer, and `advance(frames)` lets time pass
+  with no device at all.
+
+```rust
+let (mut audio, mut renderer) = engine(EngineConfig::new(channels, sample_rate));
+let shot = audio.load_wav(bytes)?;
+let voice = audio.play(shot, &PlayParams::new().volume(0.8).emitter(Emitter::at([4.0, 0.0, 2.0])));
+audio.update();
+while let Some(event) = audio.poll_event() { /* VoiceFinished, Marker, Looped, .. */ }
+```
 
 ## Contract
 
-- **The callback path allocates nothing and cannot panic.** Decoding,
-  resampling, and laying samples out for the device all happen in
-  `Mixer::load`, before the stream starts. What runs on the audio
-  thread copies, adds, and clamps, indexing only tables it owns. A
-  gate measures the allocation half over windows it first proves are
-  mixing.
-- **The audio thread never waits.** Commands cross on a fixed-capacity
-  ring. `Mixer::fill` *tries* for the lock; if the game thread holds
-  it, the callback mixes what it already has and takes the commands
-  next time. A few milliseconds of latency on an effect is inaudible.
-  A missed buffer deadline is not.
-- **Nothing a file claims is believed.** `wav::parse` checks every
-  header field against the bytes actually present — declared sizes
-  against the input's length, `block_align` and `byte_rate` against
-  their derived values — and refuses by name. A malformed sound is a
-  named error, never a wrong-shaped read.
-- **No clocks.** A voice advances by the samples it was asked for, and
-  voice-stealing order comes from a sequence number the mixer assigns.
-  A slow frame changes when a sound is heard, never what is heard.
-- **Capacity is refused by name.** Loading past the bank's size is a
-  caller sizing bug and fails with a retained assertion saying so,
-  rather than silently replacing a sound that some later frame plays.
+- **The callback takes no lock, allocates nothing and cannot wait.**
+  Commands, events and retired resources cross on single-producer
+  single-consumer queues; everything that allocates happens on the game
+  thread, and whatever the audio thread is done with is sent back to be
+  freed there. `tests/engine_zero_alloc.rs` measures it.
+- **The callback is total.** A release build aborts on a panic, so the
+  renderer has none to give: for any commands, any parameters and any
+  sample data it mixes every block, and every sample it writes is a
+  finite number within ±1. Numbers are held to documented ranges where
+  they enter (a NaN is ignored or takes a stated default; an effect's
+  ranges come from `Effect::param_range`) and again on the audio
+  thread; sample data is scrubbed at decode, at load and
+  wherever it enters a stage with memory; an effect that produces
+  something that is not a number is reset and its block silenced.
+  `tests/hostile.rs` drives the renderer with a seeded storm of hostile
+  calls to hold it to that.
+- **No command is dropped.** When the queue is full — the callback has
+  stalled — commands wait on the game side, in order, and a later
+  setting of the same value replaces the one waiting. Only new work (a
+  sound, a voice, an effect) is ever refused, and only after 65 536
+  commands are already waiting.
+- **No clocks.** Time is frames rendered (`AudioEngine::clock`). Mixing
+  happens in blocks of `BLOCK_FRAMES` (128); commands apply at block
+  boundaries; starts, stops and fades are exact to the frame. The same
+  commands at the same points give the same samples.
+- **Nothing clicks.** Every gain, pan, pitch, filter corner and effect
+  parameter is ramped or smoothed. A stop is a fade of at least
+  `MIN_FADE_FRAMES`; a voice cut short leaves a decaying offset on its
+  bus, not a step; a voice that comes in mid-sound from being virtual
+  ramps up from silence over a block.
+- **No subnormal numbers.** Arithmetic on them can cost many times a
+  normal operation, and no flush-to-zero mode is set (that would need
+  `unsafe` and would change the caller's own arithmetic). So every
+  recursion that decays towards zero stops at it or carries an
+  anti-denormal offset, and every sample is flushed to exactly zero
+  below 1e-30 (-600 dB) wherever it enters a stage with memory and where
+  it leaves for the device.
+- **A stalled renderer is visible.** `AudioEngine::pending_commands`
+  counts commands waiting for the audio thread; growing while `clock`
+  stands still means the output is gone.
+- **Nothing a file claims is believed.** Both WAV readers check every
+  declared length against the bytes present, and refuse by name.
+- **Conventions.** Gains are linear, times are seconds unless a name
+  says frames, positions are metres in a right-handed +Y-up world, and
+  the listener's right is `forward x up`. The mix is stereo inside; a
+  mono device gets the average and channels past the second stay silent.
 
 ## What is here
 
-- `wav` — `parse` returns a borrowed view over validated bytes, plus an
-  iterator decoding to `f32`. PCM16, mono or stereo, in the sample-rate
-  range a game uses; everything else is refused by name.
-- `mixer` — `MixerConfig` describes the device's buffers; `mixer()`
-  returns the `MixerHandle` a game keeps and the `Mixer` an audio
-  callback owns. `load` converts a sound once; `play` asks for one;
-  `fill` mixes.
+- **Voices** — one-shots and loops with loop regions (a lead-in before
+  the region is an intro), pause / resume / stop with fades and three
+  fade curves, seek, volume, pan, pitch through a windowed-sinc
+  interpolator whose cut-off drops when pitching up, a per-voice
+  low-pass, frame-exact delayed and scheduled starts and stops,
+  equal-power cross-fades, priorities, a real-voice cap with virtual
+  voices that keep their place (a virtual generator is moved on by
+  `Generator::skip`, which the built-in generators make cheap), stealing
+  when every handle is taken (the quietest first, a paused or muted
+  voice ranked by the level it will have again), and `SoundContainer`
+  (random, shuffle, round-robin; pitch and volume variation; an
+  instance limit). The interpolator keeps at least 16 taps per unit of
+  read ratio, so what could fold back lands above about 19 kHz (at a
+  48 kHz output) at every pitch up to 8x.
+- **3D** — `Listener` and `Emitter`: min/max distance with inverse,
+  linear, logarithmic or custom-curve rolloff, spread, a 2D/3D blend,
+  cones, Doppler, an occlusion amount, a distance low-pass and a reverb
+  send. Loudspeakers get equal-power panning from azimuth; headphones
+  get interaural time and level difference with head-shadow filtering.
+- **Buses** — a tree under the master with volume, a separate duck gain,
+  mute, solo, pause (voices hold their place), a pitch that applies to
+  every voice underneath, stop-all, sends, effect chains (an effect
+  added, removed or bypassed fades across a block), side-chain ducking
+  keyed from another bus, snapshots that blend bus volumes and effect
+  parameters over their time (every parameter of every effect can glide
+  at once), and peak / RMS meters that hold the
+  largest value since they were last read. Every bus has its own clock
+  (`bus_clock`) that stops while the bus is paused and runs at its
+  pitch; a voice can be started and stopped against it
+  (`StartTime::OnBus`, `stop_at_on_bus`).
+- **Effects** (`effects`) — biquad filters in seven shapes, parametric
+  EQ, delay, a feedback-delay-network reverb with presets, compressor,
+  look-ahead limiter (also on the master by default), distortion,
+  chorus, and `Capture`, a tap that hands a bus's signal to the game
+  thread. `Effect` is the trait for a game's own.
+- **Synthesis** (`synth`, `generators`) — band-limited oscillators,
+  white/pink/brown noise, ADSR, LFO, and `Generator`: a sample callback
+  that runs as a voice's source, steered through lock-free `Param`s.
+  Worked generators: a combustion engine from rpm and load, a formant
+  murmur (free-running, or one syllable at a time from the game), tyre
+  noise from speed and slip, wind, an enveloped tone.
+- **Streaming** — `Decoder` (pull frames, seek) is pumped ahead on the
+  game thread into a lock-free ring, so a stream is never held decoded.
+  `WavDecoder` streams WAV; any other codec plugs in by implementing
+  the trait or wrapping two closures in `FnDecoder`, from a crate that
+  knows both — neither needs to know the other.
+- **Music** (`music`) — tracks with tempo, intro + loop, layered stems
+  that start on one frame, playlists that cross-fade or join
+  gaplessly, transitions on the next beat, bar or end of the loop,
+  stingers, pause and resume. It keeps time by its bus's clock, so a
+  pause or a change of pitch moves the schedule with the music.
+- **Formats** (`wave`) — WAV PCM 8/16/24/32, float 32/64, IMA and
+  Microsoft ADPCM, the extensible header, `smpl` loop points and `cue `
+  markers; fold-down and fold-up of channels; conversion to the device
+  rate at load; writers for PCM16 and float.
+- **Analysis** (`analysis`) — peak, RMS, a single-frequency probe, a
+  magnitude spectrum, zero-crossing count, largest step: what the tests
+  judge the engine by, and what a level or spectrum display reads.
+- The original fixed-voice `mixer()` and the strict PCM16 reader
+  `wav::parse`, unchanged.
 
-Voice stealing takes the oldest playing voice, which is audible as one
-effect cut short rather than as an effect that never arrives.
+## What is not here
+
+- Output is stereo. There is no 5.1/7.1 bed and no measured-HRTF
+  convolution; headphone rendering is the time / level / shadow model.
+  There is one listener.
+- No per-voice effect chains beyond the built-in low-pass; effects live
+  on buses. No reverse playback, time-stretching or pitch-shifting
+  effect, and no loop counts (a loop runs until told to stop).
+- The bus graph is built by calls; there is no saved mixer layout.
+- No compressed formats of its own (no Ogg Vorbis, MP3 or FLAC decoder)
+  — only the seam they plug into.
+- Streams are decoded by `AudioEngine::update`; a game that stalls its
+  main thread for longer than `stream_buffer_seconds` will hear a gap
+  and get a `StreamUnderrun` event. At most 4096 passes of a stream's
+  loop region are decoded ahead, so a region shorter than about 27
+  frames keeps less than that buffer ahead. Virtual voices do not raise
+  marker events.
+- Images of content read faster than its rate that land between about
+  20 kHz and the output's Nyquist are only partly removed (16–50 dB down
+  near the top of that range). Removing them would need kernels twice as
+  long on every pitched voice, or a lower top end.
+- No audio input, and no device handling: that is the platform crate.
 
 ## Testing
 
-Unit tests pin the mixer's arms (silence, a sound ending mid-buffer,
-saturation, stealing, resampling, mono into stereo) and the ring's
-(order across many laps of its array, a full ring refusing, recovery
-after a producer panics while holding the lock). The reader carries a
-hand-asserted byte-layout anchor and third-party-encoded fixtures —
-because a writer and a reader making the same mistake are still
-inverses — beside property tests and a fuzz target with a committed
-corpus. The allocation gate measures fill-and-play windows it first
-proves are mixing; a stress test runs a flooding producer against a
-draining callback, which is what the scheduled sanitizer runs judge.
-
-The recorded fuzz corpus is replayed as a merge gate: every committed
-input under `fuzz/corpus/wav/` feeds `wav::parse` (result discarded) in
-a stable test that fails loudly if the corpus is missing or below its
-committed floor. A crash input, when one ever exists, additionally
-becomes a permanent named regression test beside this suite,
-independent of the corpus.
+Nobody listens to a test run, so the engine is rendered offline and
+measured: levels after gain and fades, the pan law, distance curves,
+Doppler by counting zero crossings, filter response against the design,
+the limiter's ceiling, loops and seeks without steps, frame-exact
+starts, bar-exact music transitions. `tests/scene.rs` plays a scripted
+twelve seconds — music, a pass-by, footsteps, speech that ducks the
+music, a snapshot — checks it renders identically twice, and leaves
+`audio_scene.wav` in the build's scratch directory. `tests/hostile.rs`
+is the storm described under the contract; `tests/review.rs` and
+`tests/review2.rs` hold one regression per defect a review found, each
+rendering the scenario that was wrong. `tests/perf.rs` is an ignored
+measurement, not a gate: on a
+busy machine, 64 positioned voices with a reverb and a delay bus
+measured 1.2–1.4% of one core at natural pitch (best of 120 short
+runs; median 1.4–2.3%), 2.4–2.7% with every voice pitched (median
+4.0–4.4%), and with headphone rendering 2.1–2.3% and 3.4–3.7% (median
+3.1–6.0%); eight engine generators cost about 2.3% together at any
+speed, idle included. On a busier machine: sixteen percussive notes
+held open cost 1.3% (as much as with a sustain); 192 engine generators
+under a real-voice cap of 8 cost 4.9% (64 real ones, 39%); eight voices
+read at 7.9x cost 0.8–1.2%. And `tests/engine_stress.rs` runs the two halves against each
+other on two threads until every voice started is accounted for. The
+strict WAV reader carries byte-layout anchors, property tests and a
+replayed fuzz corpus; the wide one is fed damaged files of every
+flavour it reads.
 
 ## Manifest
 

@@ -11,8 +11,9 @@
 //!   and neither lets its third-party vocabulary out.
 //! - **No ambient state.** A [`Clock`] is a value the caller owns and
 //!   passes; there is no global "current time", and nothing here reads
-//!   configuration from the environment, with one stated exception:
-//!   `locale::preferred_locales` asks it (off Windows) which languages
+//!   configuration from the environment, with two stated exceptions:
+//!   `fs::user_*_dir` asks the environment where per-user files belong,
+//!   and `locale::preferred_locales` asks it (off Windows) which languages
 //!   the user reads, because that is how those systems say so.
 //! - **Errors carry context.** Every filesystem error names its path;
 //!   every thread error names its thread. Crate-local enums only.

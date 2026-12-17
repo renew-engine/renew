@@ -1,0 +1,31 @@
+# Crate-local lint configuration (a crate-local file fully replaces the
+# workspace one, so the test allowances are repeated). Contract
+# tripwires: this crate encodes and verifies saves, and reaches files only through the platform crate —
+# it never reads a clock, never calls the standard library's filesystem
+# functions directly, and never spawns a thread.
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "this crate never reads a clock; a save's bytes are a pure function of what was put in it" },
+    { path = "std::time::SystemTime::now", reason = "this crate never reads a clock; a save's bytes are a pure function of what was put in it" },
+    { path = "std::fs::read", reason = "files are reached only through renew_platform::fs, the engine's one doorway to the filesystem" },
+    { path = "std::fs::read_to_string", reason = "files are reached only through renew_platform::fs, the engine's one doorway to the filesystem" },
+    { path = "std::fs::write", reason = "files are reached only through renew_platform::fs, the engine's one doorway to the filesystem" },
+    { path = "std::fs::File::open", reason = "files are reached only through renew_platform::fs, the engine's one doorway to the filesystem" },
+    { path = "std::fs::File::create", reason = "files are reached only through renew_platform::fs, the engine's one doorway to the filesystem" },
+    { path = "std::fs::copy", reason = "files are reached only through renew_platform::fs, the engine's one doorway to the filesystem" },
+    { path = "std::fs::metadata", reason = "files are reached only through renew_platform::fs, the engine's one doorway to the filesystem" },
+    { path = "std::fs::read_dir", reason = "files are reached only through renew_platform::fs, the engine's one doorway to the filesystem" },
+    { path = "std::fs::rename", reason = "files are reached only through renew_platform::fs, the engine's one doorway to the filesystem" },
+    { path = "std::fs::remove_file", reason = "files are reached only through renew_platform::fs, the engine's one doorway to the filesystem" },
+    { path = "std::io::Read::read_to_string", reason = "the whole-file road the fs bans would otherwise leave open" },
+    { path = "std::io::Read::read_to_end", reason = "the whole-file road the fs bans would otherwise leave open" },
+    { path = "std::thread::spawn", reason = "this crate never spawns; parallelism belongs to the job system" },
+    { path = "std::thread::Builder::spawn", reason = "the named-thread spelling of the same act" },
+]
+
+accept-comment-above-statement = true
+accept-comment-above-attributes = true

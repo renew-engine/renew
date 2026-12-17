@@ -1,8 +1,8 @@
 # renew-platform
 
 The engine's only interface to the operating system: a monotonic clock,
-whole-file I/O, named threads, the window, game controllers, audio
-output and UDP datagrams, each behind a thin, explicit API.
+files and directories, named threads, the window, game controllers,
+audio output and UDP datagrams, each behind a thin, explicit API.
 
 - `Clock` — a value the caller owns, anchored at `start()`, reporting
   integer nanoseconds (`elapsed_nanos`, saturating at ~584 years). No
@@ -14,6 +14,11 @@ output and UDP datagrams, each behind a thin, explicit API.
   size limit has to be enforced here, before the allocation — and it is
   applied to the bytes actually read, never to the size the filesystem
   claims, which can be stale or a lie about a growing file.
+  Beside them: directory listing and walking in a defined order,
+  metadata, bounded and ranged reads, creating, removing, renaming and
+  copying, synced and atomic writes, and the per-user data, config and
+  cache directories (`user_data_dir`, `user_config_dir`,
+  `user_cache_dir`).
 - `thread` — `spawn_named` and `ThreadHandle`: every engine thread
   carries a name, and a *joined* thread's panic surfaces as an error
   naming it. Dropping the handle detaches the thread — deliberate, and
@@ -180,8 +185,9 @@ output and UDP datagrams, each behind a thin, explicit API.
   readable only at bring-up gives a player no way out of a fullscreen
   they turned on. Exclusive fullscreen would need a monitor handle and a
   video mode, two windowing-library types this seam exists to keep out.
-- **No ambient state.** No global clock, no environment reads; everything
-  is a value or an explicit call.
+- **No ambient state.** No global clock, and no environment reads with
+  one stated exception — `fs::user_*_dir` asks the environment where
+  per-user files belong; everything else is a value or an explicit call.
 - **Errors carry context** — paths and thread names, in crate-local
   enums.
 - **Nothing here is simulation state.** The clock serves frame pacing and
@@ -248,8 +254,9 @@ but text.
 
 - **Integer nanoseconds only** — matches the fixed-timestep vocabulary
   and keeps time bit-exact in every context that touches it.
-- **Whole files only in v0** — the asset pipeline decides what streaming
-  looks like; guessing now would speculate its API.
+- **Whole files or one stated range, no streaming handles** — the asset
+  pipeline decides what streaming looks like; guessing now would
+  speculate its API.
 - **Named threads or no threads** — a nameless thread in a profiler or a
   panic message is a debugging tax nobody needs to pay.
 - **An icon is validated where the caller is, not where the window is**

@@ -50,9 +50,15 @@
 //!
 //! # What this is not
 //!
-//! Not a writer. Not a tree a caller can build or edit. Not a mapping to
-//! a caller's own types — there is no derive here, and adding one would
-//! be a second crate rather than a wider surface on this one.
+//! The reader ([`Json`], [`Value`]) is borrow-only: it never builds an
+//! owned tree and never writes. Those live in sibling modules that sit
+//! on top of it and never feed back into it: [`write`](mod@write) (a streaming
+//! writer), [`tree`] (an owned document a caller can build, edit and
+//! write), [`pointer`](mod@pointer) (RFC 6901 JSON Pointers), [`access`] (typed reads
+//! for configuration, every error carrying its path) and [`relaxed`]
+//! (comments and trailing commas in hand-written files). Not a mapping
+//! to a caller's own types — there is no derive here, and adding one
+//! would be a second crate rather than a wider surface on this one.
 //!
 //! Not a validator of anything above the grammar, either. Which member
 //! names mean what, which numbers are indices into which array, whether
@@ -94,6 +100,12 @@ mod number;
 mod parse;
 mod text;
 mod value;
+
+pub mod access;
+pub mod pointer;
+pub mod relaxed;
+pub mod tree;
+pub mod write;
 
 pub use error::{JsonError, JsonErrorKind};
 pub use text::{Chars, Str};

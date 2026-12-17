@@ -1,0 +1,31 @@
+# Crate-local lint configuration (a crate-local file fully replaces the
+# workspace one, so the test allowances are repeated). Contract
+# tripwires: this crate turns bytes into records and records into text —
+# it never reads a clock, never calls the standard library's filesystem
+# functions directly, and never spawns a thread.
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "this crate never reads a clock; a table is a pure function of its bytes" },
+    { path = "std::time::SystemTime::now", reason = "this crate never reads a clock; a table is a pure function of its bytes" },
+    { path = "std::fs::read", reason = "this crate never touches the filesystem; the caller reads the file and owns the bound on reading it" },
+    { path = "std::fs::read_to_string", reason = "this crate never touches the filesystem; the caller reads the file and owns the bound on reading it" },
+    { path = "std::fs::write", reason = "this crate never touches the filesystem; the caller reads the file and owns the bound on reading it" },
+    { path = "std::fs::File::open", reason = "this crate never touches the filesystem; the caller reads the file and owns the bound on reading it" },
+    { path = "std::fs::File::create", reason = "this crate never touches the filesystem; the caller reads the file and owns the bound on reading it" },
+    { path = "std::fs::copy", reason = "this crate never touches the filesystem; the caller reads the file and owns the bound on reading it" },
+    { path = "std::fs::metadata", reason = "this crate never touches the filesystem; the caller reads the file and owns the bound on reading it" },
+    { path = "std::fs::read_dir", reason = "this crate never touches the filesystem; the caller reads the file and owns the bound on reading it" },
+    { path = "std::fs::rename", reason = "this crate never touches the filesystem; the caller reads the file and owns the bound on reading it" },
+    { path = "std::fs::remove_file", reason = "this crate never touches the filesystem; the caller reads the file and owns the bound on reading it" },
+    { path = "std::io::Read::read_to_string", reason = "the whole-file road the fs bans would otherwise leave open" },
+    { path = "std::io::Read::read_to_end", reason = "the whole-file road the fs bans would otherwise leave open" },
+    { path = "std::thread::spawn", reason = "this crate never spawns; parallelism belongs to the job system" },
+    { path = "std::thread::Builder::spawn", reason = "the named-thread spelling of the same act" },
+]
+
+accept-comment-above-statement = true
+accept-comment-above-attributes = true
