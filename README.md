@@ -175,7 +175,7 @@ clicking, and the editor, when it arrives, will be one more client of these APIs
 
 ## The engine
 
-Thirty-three engine crates, five of them core. Everything outside the core is optional and
+Thirty-five engine crates, five of them core. Everything outside the core is optional and
 removable, and CI proves it *one crate at a time*: twenty-six configurations, each excluding one
 optional crate and everything that depends on it, every one built **and** tested.
 A twenty-seventh builds the minimal core alone and checks that no optional crate reached its graph.
@@ -183,7 +183,7 @@ A twenty-seventh builds the minimal core alone and checks that no optional crate
 | Group | Crates |
 |---|---|
 | **Core** | `diag` logging and sinks · `event` the input vocabulary · `math` vectors, matrices, quaternions · `memory` arenas, pools, a counting allocator · `platform` the only doorway to the OS |
-| **Simulation and runtime** | `world` *new* entities, queries, events, a 3D hierarchy and a schedule · `rigid` *new* rigid bodies, colliders and joints in fixed point · `fixed` Q47.16 arithmetic · `frame` the fixed-timestep loop · `ecs` sparse-set storage · `scene` transform hierarchies · `physics2d` and `physics3d` · `volume` chunked voxels · `particles` · `ui` layout solved in fixed point · `input` state and mapping · `rng` · `jobs` |
+| **Simulation and runtime** | `world` *new* entities, queries, events, a 3D hierarchy and a schedule · `rigid` *new* rigid bodies, colliders and joints in fixed point · `anim` *new* skeletal animation, blending, state machines and IK · `nav` *new* path search, navigation meshes and crowds · `fixed` Q47.16 arithmetic · `frame` the fixed-timestep loop · `ecs` sparse-set storage · `scene` transform hierarchies · `physics2d` and `physics3d` · `volume` chunked voxels · `particles` · `ui` layout solved in fixed point · `input` state and mapping · `rng` · `jobs` |
 | **Rendering** | `rhi` the GPU doorway · `render2d` sprites · `render3d` indexed geometry · `camera` views and projections · `snapshot` interpolation between ticks · `ui-render` |
 | **Content and IO** | `asset` content-addressed packs · `png` encoding with no dependencies · `json` a reader for untrusted metadata · `mesh` readers for the model files other tools write · `audio` mixing and playback · `net` lockstep datagrams · `replay` record a run and play it back · `trace` the recorded-input file format |
 
