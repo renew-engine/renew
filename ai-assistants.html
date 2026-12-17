@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building games with renew and an AI coding assistant | renew game engine</title>
+<meta name="description" content="How an AI coding assistant builds a game with renew: project templates with AGENTS.md, the renew-mcp Model Context Protocol server, headless runs with a deterministic digest, offscreen screenshots and JSON output from every command.">
+<link rel="canonical" href="https://renew-engine.github.io/renew/ai-assistants.html">
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="renew">
+<meta property="og:url" content="https://renew-engine.github.io/renew/ai-assistants.html">
+<meta property="og:title" content="Building games with renew and an AI coding assistant">
+<meta property="og:description" content="How an AI coding assistant builds a game with renew: project templates with AGENTS.md, the renew-mcp Model Context Protocol server, headless runs with a deterministic digest, offscreen screenshots and JSON output from every command.">
+<meta property="og:image" content="https://renew-engine.github.io/renew/og/ai-assistants.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="renew, a free and open-source game engine in Rust">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Building games with renew and an AI coding assistant">
+<meta name="twitter:description" content="How an AI coding assistant builds a game with renew: project templates with AGENTS.md, the renew-mcp Model Context Protocol server, headless runs with a deterministic digest, offscreen screenshots and JSON output from every command.">
+<meta name="twitter:image" content="https://renew-engine.github.io/renew/og/ai-assistants.png">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt">
+<link rel="stylesheet" href="site.css">
+<script>try{var t=localStorage.getItem("renew-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(_){}</script>
+<script type="application/ld+json">{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Home",
+     "item": "https://renew-engine.github.io/renew/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "AI assistants",
+     "item": "https://renew-engine.github.io/renew/ai-assistants.html"
+    }
+   ]
+  }
+ ]
+}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wide bar">
+    <a class="brand" href="" aria-label="renew home"><svg class="lockup" viewBox="0 0 207.4 34.7" width="104" height="17.4" aria-hidden="true" focusable="false"><defs><clipPath id="b1"><circle cx="67" cy="76" r="28.5"/></clipPath><clipPath id="b2"><circle cx="205" cy="76" r="28.5"/></clipPath></defs><g transform="translate(-4.42,-4.42)" fill="none" stroke="currentColor"><g transform="scale(0.68)" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round"><path d="M10,44 L10,22 A12,12 0 0 1 22,10 L42,10 A12,12 0 0 1 54,22 L54,42 A12,12 0 0 1 42,54 L32,54 A8,8 0 0 1 24,46 L24,26"/></g><g transform="translate(54.1,7.51) scale(0.5)" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"><g transform="translate(0,-47.5)"><path d="M4.5,47.5 V104.5"/><path d="M4.5,76 A24,24 0 0 1 28.5,52"/><path d="M43,76 H100" clip-path="url(#b1)"/><path d="M91,76 A24,24 0 1 0 86.66,89.77"/><path d="M114,104.5 V74 A22,22 0 0 1 158,74 V104.5"/><path d="M181,76 H238" clip-path="url(#b2)"/><path d="M229,76 A24,24 0 1 0 224.66,89.77"/><path d="M249,49 L264.5,92.5 L280,58.4 L295.5,92.5 L311,49"/></g></g></g></svg></a>
+    <nav aria-label="Main"><ul><li><a href="features/">Features</a></li><li><a href="showcase.html">Showcase</a></li><li><a href="ai-assistants.html" aria-current="page">AI assistants</a></li><li><a href="benchmarks.html">Benchmarks</a></li><li><a href="determinism.html">Determinism</a></li><li><a href="getting-started.html">Get started</a></li><li><a href="faq.html">FAQ</a></li><li><a href="https://github.com/renew-engine/renew">GitHub</a></li></ul></nav>
+    <button id="theme" class="theme" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+<main id="main">
+<article class="page"><div class="text">
+<p class="eyebrow">AI coding assistants</p>
+<h1>Building with renew and an AI coding assistant</h1>
+<p class="lead">An AI coding assistant can build a game with renew and check its own work without anyone watching the screen. renew provides project templates with notes for assistants, the <code>renew-mcp</code> MCP server, a command line that answers in JSON, and a deterministic simulation that summarises a run in one digest. This is what the project means by AI-first. The engine has no AI features of its own.</p>
+<h2>The verification loop</h2>
+<ol>
+<li>Change the code, then build and test from the command line: <code>cargo run --bin renew -- build</code> and <code>-- test</code>.</li>
+<li>Run the game headless to check behaviour. It prints one line with a digest of the simulation state. The same seed and inputs give the same digest, so a behaviour change shows up as a different line.</li>
+<li>Run it in capture mode to check the picture. Capture mode renders a chosen tick offscreen and writes a PNG the assistant can open.</li>
+<li>Reproduce a bug from a recording: <code>--record</code> writes every input event to a trace and <code>--replay</code> plays it back.</li>
+</ol>
+<pre><code>cargo run -p my-game -- --headless --ticks 600 --json
+cargo run -p my-game -- --shot tick120.png --ticks 120
+cargo run -p my-game -- --shot walk.png --shot-every 8 --ticks 240
+cargo run -p my-game -- --record session.trace
+cargo run -p my-game -- --headless --replay session.trace</code></pre>
+<h2>Start from a template</h2>
+<p><code>renew new</code> creates a game project from one of four templates (<code>3d</code>, <code>2d</code>, <code>ui</code>, <code>headless</code>). A new project builds, plays in a window, runs headless with a digest and writes screenshots. It includes an <code>AGENTS.md</code> (and an identical <code>CLAUDE.md</code>) that lists its commands and the engine's conventions, and a <code>.mcp.json</code> that registers the engine's MCP server.</p>
+<pre><code>cargo run --bin renew -- templates
+cargo run --bin renew -- new my-game --template 3d --path ..</code></pre>
+<h2>The MCP server</h2>
+<p><a href="https://github.com/renew-engine/renew/tree/main/tools/mcp"><code>renew-mcp</code></a> is a <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server over standard input and output. Its tools create a project from a template; check, build and test it with summarised diagnostics; run it headless; capture a screenshot, returned as an image; compare the digests of repeated runs; import models, process textures, pack atlases, bake fonts and navigation meshes, build asset packs and inspect files; and search and read the engine's crate documentation. It also serves the getting-started guide, each crate's README and API summary, and the templates as resources.</p>
+<p>The server stays inside the project. Every path is relative to <code>--root</code> and checked, and tools write only inside it and cargo's build directory. It runs no shell: the only child processes are cargo and the project's own binary, each with a time limit and capped output. Cargo runs offline unless the server is started with <code>--allow-network</code>.</p>
+<pre><code>cargo install --path tools/mcp            <span class="c"># from an engine checkout</span>
+renew-mcp --root /path/to/my-game         <span class="c"># what an MCP client runs</span></code></pre>
+<p>Client configuration for project files, JSON server maps, command-line clients and TOML is in <a href="https://github.com/renew-engine/renew/blob/main/tools/mcp/README.md"><code>tools/mcp/README.md</code></a>.</p>
+<h2>What an assistant can rely on</h2>
+<ul>
+<li>Every operation is a command: building, testing, running, rendering, recording, replaying, benchmarking and packing assets. renew has no editor and no step that needs a mouse.</li>
+<li>Every <code>renew</code> command takes <code>--json</code> and returns one document with a <code>schema_version</code>.</li>
+<li>The simulation is deterministic, so a test that passed once passes again with the same inputs, on any supported machine.</li>
+<li>Each crate's README lists what exists, its contract and what is not there yet, which keeps an assistant from assuming features that do not exist.</li>
+</ul>
+<h2>Where to point an assistant</h2>
+<ul>
+<li>The <a href="https://github.com/renew-engine/renew/blob/main/README.md">README</a> and each crate's README under <a href="https://github.com/renew-engine/renew/tree/main/crates"><code>crates/</code></a>.</li>
+<li><code>renew doc</code> for the crate list, <code>renew doc &lt;crate&gt;</code> for one crate's README and API summary, <code>renew doc --search "&lt;terms&gt;"</code> to search them.</li>
+<li><a href="llms.txt">llms.txt</a> and <a href="llms-full.txt">llms-full.txt</a> on this site: a plain-text summary of the engine.</li>
+</ul>
+</div></article>
+</main>
+<footer class="site-footer">
+  <div class="wide foot">
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="features/">Features</a> · <a href="benchmarks.html">Benchmarks</a> · <a href="faq.html">FAQ</a> · <a href="brand.html">Brand</a> · <a href="llms.txt">llms.txt</a></p>
+  </div>
+</footer>
+<script>(function(){var b=document.getElementById("theme");if(!b)return;function cur(){var t=document.documentElement.dataset.theme;if(t)return t;return matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}function label(){b.setAttribute("aria-label",cur()==="dark"?"Switch to light theme":"Switch to dark theme")}label();b.addEventListener("click",function(){var n=cur()==="dark"?"light":"dark";document.documentElement.dataset.theme=n;try{localStorage.setItem("renew-theme",n)}catch(_){}label()})})();</script>
+</body>
+</html>

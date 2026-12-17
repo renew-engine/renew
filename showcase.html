@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showcase: scenes rendered by renew | renew game engine</title>
+<meta name="description" content="Scenes rendered headless by the renew game engine: a skinned glTF character, a toon look, a PBR showroom, particle effects at night, a procedural world from day to night and a fixed-point wrecking ball, with the commands that make them.">
+<link rel="canonical" href="https://renew-engine.github.io/renew/showcase.html">
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="renew">
+<meta property="og:url" content="https://renew-engine.github.io/renew/showcase.html">
+<meta property="og:title" content="Showcase: scenes rendered by renew">
+<meta property="og:description" content="Scenes rendered headless by the renew game engine: a skinned glTF character, a toon look, a PBR showroom, particle effects at night, a procedural world from day to night and a fixed-point wrecking ball, with the commands that make them.">
+<meta property="og:image" content="https://renew-engine.github.io/renew/og/showcase.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="renew, a free and open-source game engine in Rust">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Showcase: scenes rendered by renew">
+<meta name="twitter:description" content="Scenes rendered headless by the renew game engine: a skinned glTF character, a toon look, a PBR showroom, particle effects at night, a procedural world from day to night and a fixed-point wrecking ball, with the commands that make them.">
+<meta name="twitter:image" content="https://renew-engine.github.io/renew/og/showcase.png">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt">
+<link rel="stylesheet" href="site.css">
+<script>try{var t=localStorage.getItem("renew-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(_){}</script>
+<script type="application/ld+json">{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Home",
+     "item": "https://renew-engine.github.io/renew/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Showcase",
+     "item": "https://renew-engine.github.io/renew/showcase.html"
+    }
+   ]
+  },
+  {
+   "@type": "CollectionPage",
+   "name": "Showcase: scenes rendered by renew",
+   "description": "Scenes rendered headless by the renew game engine: a skinned glTF character, a toon look, a PBR showroom, particle effects at night, a procedural world from day to night and a fixed-point wrecking ball, with the commands that make them.",
+   "url": "https://renew-engine.github.io/renew/showcase.html",
+   "inLanguage": "en",
+   "hasPart": [
+    {
+     "@type": "VideoObject",
+     "name": "renew showcase: Animated character",
+     "description": "A skinned glTF fox runs laps at golden hour. renew-model uploads its mesh, material and texture, turns its node hierarchy into a fixed-point renew-anim skeleton and samples the run clip into a skinning palette every frame. Four soft shadow cascades, height fog, bloom, ambient occlusion, depth of field that follows the fox, ACES tone mapping. The fox runs a whole number of strides per lap, so the loop has no seam.",
+     "contentUrl": "https://renew-engine.github.io/renew/media/hero.mp4",
+     "thumbnailUrl": "https://renew-engine.github.io/renew/media/hero.webp",
+     "uploadDate": "2026-12-15"
+    },
+    {
+     "@type": "VideoObject",
+     "name": "renew showcase: Toon shading",
+     "description": "The same shot cel-shaded: two light bands and a rim light over the fox's own texture, ink outlines on the fox and the land, and the post chain's outline pass from depth and normals.",
+     "contentUrl": "https://renew-engine.github.io/renew/media/toon.mp4",
+     "thumbnailUrl": "https://renew-engine.github.io/renew/media/toon.webp",
+     "uploadDate": "2026-12-15"
+    },
+    {
+     "@type": "VideoObject",
+     "name": "renew showcase: PBR showroom",
+     "description": "Five glTF sample models with every map their files carry: base colour, metallic-roughness, normal, occlusion and emissive. A high-dynamic-range studio panorama generated in code is the sky the metal reflects and the source of the ambient light. A soft-shadowed key spot light and a cool rim light.",
+     "contentUrl": "https://renew-engine.github.io/renew/media/showroom.mp4",
+     "thumbnailUrl": "https://renew-engine.github.io/renew/media/showroom.webp",
+     "uploadDate": "2026-12-15"
+    },
+    {
+     "@type": "VideoObject",
+     "name": "renew showcase: Particle effects",
+     "description": "Fire, smoke, sparks, snowfall and two light ribbons from renew-particles, drawn inside the scene renderer's frame and depth-tested against it. Fifty-one lights: 24 street lamps, 24 fireflies, two shadowed spot lights and the fire's flickering point light. The camera rides a closed Catmull-Rom path from renew-camera.",
+     "contentUrl": "https://renew-engine.github.io/renew/media/effects.mp4",
+     "thumbnailUrl": "https://renew-engine.github.io/renew/media/effects.webp",
+     "uploadDate": "2026-12-15"
+    },
+    {
+     "@type": "VideoObject",
+     "name": "renew showcase: Procedural world, day to night",
+     "description": "Terrain, a road swept along a path with kerbs and lane dashes, and trees and rocks scattered by Poisson disc, all generated by renew-geom. Over one period the sun sets, 24 street lamps fade in, the moon crosses and the sun rises. Sky, fog, ambient light and bloom follow the sun.",
+     "contentUrl": "https://renew-engine.github.io/renew/media/cycle.mp4",
+     "thumbnailUrl": "https://renew-engine.github.io/renew/media/cycle.webp",
+     "uploadDate": "2026-12-15"
+    },
+    {
+     "@type": "VideoObject",
+     "name": "renew showcase: Physics",
+     "description": "A 785 kg ball on a 4.46 m rope joint and 62 bricks, simulated by renew-rigid in Q47.16 fixed point at 64 ticks a second. After 256 ticks the world's digest is 287cc8b495be1624, the same headless and rendered.",
+     "contentUrl": "https://renew-engine.github.io/renew/media/wrecking.mp4",
+     "thumbnailUrl": "https://renew-engine.github.io/renew/media/wrecking.webp",
+     "uploadDate": "2026-12-15"
+    }
+   ]
+  }
+ ]
+}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wide bar">
+    <a class="brand" href="" aria-label="renew home"><svg class="lockup" viewBox="0 0 207.4 34.7" width="104" height="17.4" aria-hidden="true" focusable="false"><defs><clipPath id="b1"><circle cx="67" cy="76" r="28.5"/></clipPath><clipPath id="b2"><circle cx="205" cy="76" r="28.5"/></clipPath></defs><g transform="translate(-4.42,-4.42)" fill="none" stroke="currentColor"><g transform="scale(0.68)" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round"><path d="M10,44 L10,22 A12,12 0 0 1 22,10 L42,10 A12,12 0 0 1 54,22 L54,42 A12,12 0 0 1 42,54 L32,54 A8,8 0 0 1 24,46 L24,26"/></g><g transform="translate(54.1,7.51) scale(0.5)" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"><g transform="translate(0,-47.5)"><path d="M4.5,47.5 V104.5"/><path d="M4.5,76 A24,24 0 0 1 28.5,52"/><path d="M43,76 H100" clip-path="url(#b1)"/><path d="M91,76 A24,24 0 1 0 86.66,89.77"/><path d="M114,104.5 V74 A22,22 0 0 1 158,74 V104.5"/><path d="M181,76 H238" clip-path="url(#b2)"/><path d="M229,76 A24,24 0 1 0 224.66,89.77"/><path d="M249,49 L264.5,92.5 L280,58.4 L295.5,92.5 L311,49"/></g></g></g></svg></a>
+    <nav aria-label="Main"><ul><li><a href="features/">Features</a></li><li><a href="showcase.html" aria-current="page">Showcase</a></li><li><a href="ai-assistants.html">AI assistants</a></li><li><a href="benchmarks.html">Benchmarks</a></li><li><a href="determinism.html">Determinism</a></li><li><a href="getting-started.html">Get started</a></li><li><a href="faq.html">FAQ</a></li><li><a href="https://github.com/renew-engine/renew">GitHub</a></li></ul></nav>
+    <button id="theme" class="theme" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+<main id="main">
+<section class="page"><div class="text">
+<p class="eyebrow">Showcase</p>
+<h1>Scenes rendered by the engine</h1>
+<p class="lead">Every scene here is rendered headless by <a href="https://github.com/renew-engine/renew/tree/main/samples/showcase"><code>samples/showcase</code></a> through the app framework's capture mode, the scene renderer and its post-processing chain. Nothing is painted over or composited.</p>
+<p>Each video is one seamless loop at 1280 x 720 and 50 frames a second (64 for the physics scene), encoded as H.264 and VP9. The character and the showroom use public glTF sample models that <code>fetch-assets.sh</code> downloads and checks against pinned SHA-256 hashes; they are credited at the end of this page. Run any command below from a clone of the repository to make the same frames.</p>
+</div></section>
+<section class="scene"><div class="wide"><video class="shot" autoplay muted loop playsinline preload="metadata" width="1280" height="720" poster="media/hero.webp" aria-label="A low-poly red fox runs laps across a sunlit lawn at golden hour, with conifers and long tree shadows behind it"><source src="media/hero.webm" type="video/webm"><source src="media/hero.mp4" type="video/mp4"></video></div><div class="text">
+<h2>Animated character</h2><p>A skinned glTF fox runs laps at golden hour. <code>renew-model</code> uploads its mesh, material and texture, turns its node hierarchy into a fixed-point <code>renew-anim</code> skeleton and samples the run clip into a skinning palette every frame. Four soft shadow cascades, height fog, bloom, ambient occlusion, depth of field that follows the fox, ACES tone mapping. The fox runs a whole number of strides per lap, so the loop has no seam.</p>
+<pre><code>cargo run -p renew-sample-showcase --release -- --shot hero.png --tick-rate 50 --shot-every 1 --ticks 200 -- --scene hero --loop 4</code></pre></div></section>
+<section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/toon.webp" aria-label="The same fox and lawn cel-shaded, with flat bands of light and dark ink outlines on the fox and the trees"><source src="media/toon.webm" type="video/webm"><source src="media/toon.mp4" type="video/mp4"></video></div><div class="text">
+<h2>Toon shading</h2><p>The same shot cel-shaded: two light bands and a rim light over the fox's own texture, ink outlines on the fox and the land, and the post chain's outline pass from depth and normals.</p>
+<pre><code>cargo run -p renew-sample-showcase --release -- --shot toon.png --tick-rate 50 --shot-every 1 --ticks 200 -- --scene toon --loop 4</code></pre></div></section>
+<section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/showroom.webp" aria-label="A lantern, a boom box, a sci-fi helmet, a toy car and a corset on black pedestals in a dark studio, each turning slowly"><source src="media/showroom.webm" type="video/webm"><source src="media/showroom.mp4" type="video/mp4"></video></div><div class="text">
+<h2>PBR showroom</h2><p>Five glTF sample models with every map their files carry: base colour, metallic-roughness, normal, occlusion and emissive. A high-dynamic-range studio panorama generated in code is the sky the metal reflects and the source of the ambient light. A soft-shadowed key spot light and a cool rim light.</p>
+<pre><code>cargo run -p renew-sample-showcase --release -- --shot showroom.png --tick-rate 50 --shot-every 1 --ticks 400 -- --scene showroom --loop 8</code></pre></div></section>
+<section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/effects.webp" aria-label="A fire burns in a stone urn at night while snow falls, sparks and smoke rise and two blue light ribbons circle the urn"><source src="media/effects.webm" type="video/webm"><source src="media/effects.mp4" type="video/mp4"></video></div><div class="text">
+<h2>Particle effects</h2><p>Fire, smoke, sparks, snowfall and two light ribbons from <code>renew-particles</code>, drawn inside the scene renderer's frame and depth-tested against it. Fifty-one lights: 24 street lamps, 24 fireflies, two shadowed spot lights and the fire's flickering point light. The camera rides a closed Catmull-Rom path from <code>renew-camera</code>.</p>
+<pre><code>cargo run -p renew-sample-showcase --release -- --shot effects.png --tick-rate 50 --shot-every 1 --ticks 530 -- --scene effects --loop 8</code></pre></div></section>
+<section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/cycle.webp" aria-label="A generated landscape with a winding road, trees and a garden passes from afternoon through sunset to a lamp-lit night and back to day"><source src="media/cycle.webm" type="video/webm"><source src="media/cycle.mp4" type="video/mp4"></video></div><div class="text">
+<h2>Procedural world, day to night</h2><p>Terrain, a road swept along a path with kerbs and lane dashes, and trees and rocks scattered by Poisson disc, all generated by <code>renew-geom</code>. Over one period the sun sets, 24 street lamps fade in, the moon crosses and the sun rises. Sky, fog, ambient light and bloom follow the sun.</p>
+<pre><code>cargo run -p renew-sample-showcase --release -- --shot cycle.png --tick-rate 50 --shot-every 1 --ticks 600 -- --scene cycle --loop 12</code></pre></div></section>
+<section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/wrecking.webp" aria-label="A steel wrecking ball on a rope swings through a brick wall and the bricks tumble onto a checkered floor"><source src="media/wrecking.webm" type="video/webm"><source src="media/wrecking.mp4" type="video/mp4"></video></div><div class="text">
+<h2>Physics</h2><p>A 785 kg ball on a 4.46 m rope joint and 62 bricks, simulated by <code>renew-rigid</code> in Q47.16 fixed point at 64 ticks a second. After 256 ticks the world's digest is <code>287cc8b495be1624</code>, the same headless and rendered.</p>
+<pre><code>cargo run -p renew-sample-showcase --release -- --shot wrecking.png --shot-every 1 --ticks 384 -- --scene wrecking</code></pre></div></section>
+<section class="scene"><div class="text">
+<h2>Models and licences</h2>
+<p>The character and the showroom use models from the <a href="https://github.com/KhronosGroup/glTF-Sample-Assets">Khronos glTF Sample Assets</a> at commit <code>6927e3f72051</code>. They are not part of the repository. The Fox's rigging, animation and glTF conversion are under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, credited in the table below. Everything else shown is generated in code by the engine.</p>
+<div class="tablewrap"><table><thead><tr><th>Model</th><th>Author</th><th>Licence</th></tr></thead><tbody><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/Fox">Fox</a></td><td>Model: PixelMannen (CC0 1.0). Rigging and animation: &copy; 2014 tomkranis (CC BY 4.0). glTF conversion: &copy; 2017 @AsoboStudio and @scurest (CC BY 4.0).</td><td>Model CC0 1.0; rigging, animation and conversion CC BY 4.0</td></tr><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/SciFiHelmet">SciFi Helmet</a></td><td>Michael Pavlovic; glTF conversion: Norbert Nopper</td><td>CC0 1.0</td></tr><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/Lantern">Lantern</a></td><td>sbtron, &copy; 2017 Microsoft</td><td>CC0 1.0</td></tr><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/BoomBox">Boom Box</a></td><td>Microsoft</td><td>CC0 1.0</td></tr><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/ToyCar">Toy Car</a></td><td>Car model: Guido Odendahl. Extensions and scene: Eric Chadwick.</td><td>CC0 1.0</td></tr><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/Corset">Corset</a></td><td>Microsoft, &copy; 2017 UX3D</td><td>CC0 1.0</td></tr></tbody></table></div>
+</div></section>
+</main>
+<footer class="site-footer">
+  <div class="wide foot">
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="features/">Features</a> · <a href="benchmarks.html">Benchmarks</a> · <a href="faq.html">FAQ</a> · <a href="brand.html">Brand</a> · <a href="llms.txt">llms.txt</a></p>
+  </div>
+</footer>
+<script>(function(){var b=document.getElementById("theme");if(!b)return;function cur(){var t=document.documentElement.dataset.theme;if(t)return t;return matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}function label(){b.setAttribute("aria-label",cur()==="dark"?"Switch to light theme":"Switch to dark theme")}label();b.addEventListener("click",function(){var n=cur()==="dark"?"light":"dark";document.documentElement.dataset.theme=n;try{localStorage.setItem("renew-theme",n)}catch(_){}label()})})();</script>
+</body>
+</html>

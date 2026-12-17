@@ -1,90 +1,50 @@
 # renew
 
-> renew is an open-source game engine written in Rust, licensed Apache-2.0. Its
-> simulation core is bit-deterministic by construction: a fixed timestep over integer
-> nanoseconds, arithmetic in Q47.16 fixed point, no wall-clock reads, no unseeded
-> randomness, and no iteration-order-dependent state. Rendering goes through an internal
-> RHI backed by Vulkan via `ash`. Every capability is a library with a command-line face
-> that emits schema-versioned JSON, so a person, a script, or an agent drives the engine
-> through the same surface.
+> renew is a free, open-source game engine written in Rust and licensed under Apache-2.0. The simulation runs in Q47.16 fixed point on a fixed timestep over integer nanoseconds, so the same build, seed and inputs give bit-identical state. Rendering goes through an internal interface backed by Vulkan 1.3 (through ash, with MoltenVK on Apple platforms). Every capability is a library with a command that answers in schema-versioned JSON, and an MCP server and project templates let AI coding assistants build, run and test games. It is in early development: crates are at 0.1.1, APIs change, and no crate has reached stable maturity.
 
-Six samples ship with the engine (chess, cube, glide, hello_triangle, input_echo, leap);
-the four simulation samples (chess, cube, glide, leap) run headless and report a digest;
-hello_triangle and input_echo open a window and exercise the renderer and input path.
-
-renew is in early development. The crates are published at 0.1.1, but APIs are unstable and no module has reached
-`stable` maturity. It is not yet ready to build a game on. The project is developed in the
-open at https://github.com/renew-engine/renew.
+The `renew` crate on crates.io is an unrelated project, and the engine has nothing to do with subscription, licence or passport renewal. "AI-first", as the project uses it, means every capability is headless, scriptable and machine-readable; the engine has no AI features of its own.
 
 ## Key facts
 
-- Name: renew (also written "renew engine"); organization `renew-engine` on GitHub.
-- Language: Rust, edition 2024, stable toolchain 1.97 or newer.
-- License: Apache-2.0.
-- Publication: 27 of the 29 engine crates are on crates.io at 0.1.1 (all but renew-net
-  and renew-volume).
-- Platforms: Windows, Linux and macOS on the desktop run the full test suite. Android and iOS
-  are compiled and linted per target; their simulation digests are checked on an Android
-  emulator and an iOS simulator, which is not the same as running the suite there.
-- Graphics: Vulkan through the `ash` crate, behind an internal RHI whose public API names
-  no Vulkan type. MoltenVK on Apple platforms.
-- Windowing: `winit`, behind a default-on feature on the platform crate.
-- Structure: 29 engine crates, 5 of them core; every non-core crate is removable, and CI
-  builds and tests one configuration per removed crate to prove it.
-- Determinism scope: simulation code only. Presentation-side crates (cameras, particle
-  rendering, UI rendering) interpolate at display rate and are outside the digest.
+- Name: renew (the renew game engine). GitHub organisation renew-engine; crates are named renew-<name>.
+- License: Apache-2.0. Free, including for commercial games; no royalties.
+- Language: Rust, edition 2024, stable toolchain 1.97 or newer. Games are written in Rust; there is no scripting language.
+- Status: early development. 49 engine crates, five of them core; 27 are published on crates.io at 0.1.1.
+- Platforms: Windows, Linux and macOS run the full test suite. Android and iOS compile and pass the determinism check on an emulator and a simulator.
+- Graphics: Vulkan 1.3 through the ash crate behind an interface whose public API names no Vulkan type; MoltenVK on Apple platforms. Windowing: winit.
+- Determinism: simulation code only. CI emits simulation digests on five targets and compares them against each other on every commit. Rendering and audio are outside the guarantee.
+- Editor: none. Everything is done in code and from the command line.
+- AI coding assistants: renew new scaffolds projects (templates 3d, 2d, ui, headless) with AGENTS.md, an identical CLAUDE.md and a .mcp.json; renew-mcp (tools/mcp) is a Model Context Protocol server over stdio with tools to create, check, build, test, run headless, capture screenshots, check determinism, process assets and read the crate documentation.
 
-## Crates
+## Docs
 
-- renew-diag: log records, severity levels, and the sink interface (internal, core)
-- renew-event: the event vocabulary as plain data, no dependencies (internal, core)
-- renew-math: Vec2/3/4, Mat4, Quat, Aabb3 with documented layout (internal, core)
-- renew-memory: LinearArena, generation-checked Pool<T>, counting global allocator (internal, core)
-- renew-platform: the engine's only doorway to the OS: clock, files, threads, window (internal, core)
-- renew-fixed: Q47.16 fixed-point arithmetic for reproducible simulation
-- renew-frame: the fixed-timestep accumulator over integer nanoseconds
-- renew-ecs: sparse-set component storage with a defined iteration order
-- renew-jobs: a fixed-size worker pool with deterministic-chunk parallel_for
-- renew-rng: PCG32 with derived per-domain streams
-- renew-input: input state and action mapping over the event vocabulary
-- renew-replay: record a run to an input trace, replay it, compare digests
-- renew-trace: the recorded-input codec, a text format with a reader that refuses the unknown
-- renew-physics2d: bodies, shapes, broadphase, SAT narrowphase, raycasts, sweeps, slide resolution
-- renew-physics3d: the same surface in three dimensions, axis-aligned only
-- renew-scene: local placements, parenting, and a propagation pass over entity storage
-- renew-rhi: the GPU doorway: Vulkan through ash behind an engine interface
-- renew-render2d: sprites from an atlas, one instanced draw
-- renew-render3d: indexed geometry, depth-tested, in submission order
-- renew-camera: look-at view, reversed-depth perspective, inter-tick blending
-- renew-snapshot: two captures of one slot space blended by the interpolation factor
-- renew-particles: a fixed-capacity particle pool stepped at the simulation cadence
-- renew-ui: a retained widget tree solved in fixed point inside the simulation
-- renew-ui-render: retained snapshots blended at display rate, emitted as sprites
-- renew-audio: a fixed-voice mixer and WAV reader behind the platform's device seam
-- renew-asset: content-addressed asset packs, every entry verifiable against its digest
-- renew-png: PNG encoding with no dependencies
-- renew-volume: a chunked voxel volume: read, write, ray pick, box sweep, merged surface
-- renew-net: inputs-only lockstep datagrams, with a reader that validates rather than trusts
+- [Getting started](https://renew-engine.github.io/renew/getting-started.html): requirements, build, test, render a picture headless, the shape of a game
+- [Features](https://renew-engine.github.io/renew/features/): every area with what exists, what is not there yet, and its crates
+- [Working with AI coding assistants](https://renew-engine.github.io/renew/ai-assistants.html): headless runs with a digest, screenshots without a window, recorded input, JSON output
+- [Determinism](https://renew-engine.github.io/renew/determinism.html): what bit-for-bit reproduction across targets takes, and how it is checked
+- [Benchmarks](https://renew-engine.github.io/renew/benchmarks.html): measured timings with machine and method
+- [Showcase](https://renew-engine.github.io/renew/showcase.html): scenes rendered headless by the engine, with the commands that make them
+- [FAQ](https://renew-engine.github.io/renew/faq.html): license, readiness, platforms, editor, scripting, 2D, multiplayer
+- [README](https://github.com/renew-engine/renew/blob/main/README.md): the repository front page
+- [Full text for language models](https://renew-engine.github.io/renew/llms-full.txt): this site's content in one Markdown file
 
-## Command-line surface
+## Features
 
-One binary, `renew`, drives the workspace: `configure`, `build`, `test`, `bench`, `run`,
-`record`, `replay`, `lint`, `check`, `coverage`, `modules`, `asset-pack`, `asset-inspect`,
-`ui-compile`, `determinism`, `doctor`. Every command accepts `--json` and emits a single
-schema-versioned document.
+- [Rendering](https://renew-engine.github.io/renew/features/rendering.html): Forward+ HDR over Vulkan: PBR and cel materials, cascaded shadows, clustered lights, sky, fog and a full post-processing chain.
+- [Physics](https://renew-engine.github.io/renew/features/physics.html): Fixed-point 3D rigid bodies: eight collider shapes, joints, queries, events and continuous collision, reproducible bit for bit.
+- [Animation](https://renew-engine.github.io/renew/features/animation.html): Fixed-point skeletal animation: clips, blending, state machines, inverse kinematics, physics hand-over and retargeting.
+- [Navigation](https://renew-engine.github.io/renew/features/navigation.html): A*, jump-point search, flow fields, navigation-mesh baking and crowds with local avoidance, all deterministic.
+- [2D, UI and text](https://renew-engine.github.io/renew/features/ui.html): A GPU vector canvas, a UI framework with layout, themes and gamepad navigation, and TrueType/OpenType text.
+- [Gameplay objects](https://renew-engine.github.io/renew/features/world.html): Entities, queries, change detection, events, a 3D hierarchy and an ordered per-tick schedule.
+- [Audio](https://renew-engine.github.io/renew/features/audio.html): Voices, 3D sound with Doppler, a bus graph with effects and ducking, synthesis, streaming and music.
+- [Input](https://renew-engine.github.io/renew/features/input.html): Keyboard, mouse and gamepads as named actions, with rebinding, players, and record and replay.
+- [Assets and data](https://renew-engine.github.io/renew/features/content.html): glTF, OBJ, STL and PLY import; PNG, JPEG, WebP, EXR and more; hot reload, packs, saves and localisation.
+- [Procedural and effects](https://renew-engine.github.io/renew/features/procedural.html): Primitives, paths, sweeps, terrain and scattering; easing, springs and noise; particles, trails and ribbons.
+- [App framework](https://renew-engine.github.io/renew/features/app.html): One game type, three ways to run: windowed, headless with a digest, or capture mode writing PNGs.
 
-## Disambiguation
+## Optional
 
-"AI-first", as the project uses the term, means every capability is headless, scriptable,
-and machine-operable. It does not mean the engine ships AI features.
-
-renew is not related to the unrelated `renew` crate on crates.io (a deployment daemon),
-nor to any subscription, licence, or passport renewal service.
-
-## Links
-
-- Determinism, explained in depth: https://renew-engine.github.io/renew/determinism.html
-- Repository: https://github.com/renew-engine/renew
-- README: https://github.com/renew-engine/renew/blob/main/README.md
-- Contributing guide: https://github.com/renew-engine/renew/blob/main/CONTRIBUTING.md
-- License: https://github.com/renew-engine/renew/blob/main/LICENSE
+- [Contributing](https://github.com/renew-engine/renew/blob/main/CONTRIBUTING.md)
+- [License](https://github.com/renew-engine/renew/blob/main/LICENSE)
+- [Brand](https://renew-engine.github.io/renew/brand.html)
+- [Repository](https://github.com/renew-engine/renew)

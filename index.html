@@ -3,452 +3,189 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-
-<title>renew, an AI-first game engine in Rust</title>
-<meta name="description" content="renew is an open-source game engine in Rust: bit-deterministic fixed-timestep simulation in Q47.16 fixed point, Vulkan rendering through ash, and every capability driven from the command line. Apache-2.0, 29 modular crates, early development.">
+<title>renew: a free, open-source deterministic game engine in Rust</title>
+<meta name="description" content="renew is a free, open-source game engine in Rust with deterministic fixed-point simulation, Vulkan rendering, physics, animation, navigation and UI, a command line with JSON output and an MCP server.">
 <link rel="canonical" href="https://renew-engine.github.io/renew/">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
-<meta name="author" content="renew-engine">
-
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="renew">
 <meta property="og:url" content="https://renew-engine.github.io/renew/">
-<meta property="og:title" content="renew, an AI-first game engine in Rust">
-<meta property="og:description" content="Bit-deterministic fixed-timestep simulation, Vulkan rendering, and every capability operable from the command line. Open source under Apache-2.0.">
-<meta property="og:image" content="https://renew-engine.github.io/renew/renew-banner.png">
+<meta property="og:title" content="renew: a free, open-source deterministic game engine in Rust">
+<meta property="og:description" content="renew is a free, open-source game engine in Rust with deterministic fixed-point simulation, Vulkan rendering, physics, animation, navigation and UI, a command line with JSON output and an MCP server.">
+<meta property="og:image" content="https://renew-engine.github.io/renew/og/home.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="renew, a free and open-source game engine in Rust">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="renew, an AI-first game engine in Rust">
-<meta name="twitter:description" content="Bit-deterministic fixed-timestep simulation, Vulkan rendering, and every capability operable from the command line.">
-<meta name="twitter:image" content="https://renew-engine.github.io/renew/renew-banner.png">
-
-<link rel="icon" href="renew-icon.svg" type="image/svg+xml">
-<link rel="alternate icon" href="renew-icon-512.png">
-
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareSourceCode",
-  "name": "renew",
-  "alternateName": "renew engine",
-  "description": "An open-source game engine in Rust, built to be operated. Bit-deterministic fixed-timestep simulation, Vulkan rendering through ash, and a command-line face with machine-readable output on every capability.",
-  "url": "https://renew-engine.github.io/renew/",
-  "codeRepository": "https://github.com/renew-engine/renew",
-  "programmingLanguage": { "@type": "ComputerLanguage", "name": "Rust" },
-  "runtimePlatform": "Rust 1.97+",
-  "license": "https://www.apache.org/licenses/LICENSE-2.0",
-  "applicationCategory": "DeveloperApplication",
-  "operatingSystem": ["Windows", "Linux", "macOS", "Android", "iOS"],
-  "keywords": "game engine, Rust, deterministic simulation, fixed timestep, fixed point, Vulkan, ECS, replay, lockstep, CLI",
-  "author": {
+<meta name="twitter:title" content="renew: a free, open-source deterministic game engine in Rust">
+<meta name="twitter:description" content="renew is a free, open-source game engine in Rust with deterministic fixed-point simulation, Vulkan rendering, physics, animation, navigation and UI, a command line with JSON output and an MCP server.">
+<meta name="twitter:image" content="https://renew-engine.github.io/renew/og/home.png">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt">
+<link rel="stylesheet" href="site.css">
+<script>try{var t=localStorage.getItem("renew-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(_){}</script>
+<script type="application/ld+json">{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Home",
+     "item": "https://renew-engine.github.io/renew/"
+    }
+   ]
+  },
+  {
+   "@type": "SoftwareSourceCode",
+   "@id": "https://renew-engine.github.io/renew/#code",
+   "name": "renew",
+   "alternateName": [
+    "renew engine",
+    "renew game engine"
+   ],
+   "description": "renew is a free, open-source game engine written in Rust. It has a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output and an MCP server, so scripts and AI coding assistants can build, run and test a game headless.",
+   "url": "https://renew-engine.github.io/renew/",
+   "codeRepository": "https://github.com/renew-engine/renew",
+   "programmingLanguage": {
+    "@type": "ComputerLanguage",
+    "name": "Rust"
+   },
+   "runtimePlatform": "Rust 1.97 or newer",
+   "license": "https://www.apache.org/licenses/LICENSE-2.0",
+   "version": "0.1.1",
+   "author": {
     "@type": "Organization",
     "name": "renew-engine",
     "url": "https://github.com/renew-engine"
+   },
+   "keywords": "game engine, Rust, open source, deterministic simulation, fixed point, lockstep, Vulkan, PBR, physics, animation, navigation, CLI, headless, AI coding assistants"
+  },
+  {
+   "@type": "SoftwareApplication",
+   "@id": "https://renew-engine.github.io/renew/#app",
+   "name": "renew",
+   "applicationCategory": "DeveloperApplication",
+   "applicationSubCategory": "Game engine",
+   "operatingSystem": "Windows, Linux, macOS",
+   "softwareVersion": "0.1.1",
+   "license": "https://www.apache.org/licenses/LICENSE-2.0",
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+   },
+   "url": "https://renew-engine.github.io/renew/",
+   "downloadUrl": "https://github.com/renew-engine/renew",
+   "author": {
+    "@type": "Organization",
+    "name": "renew-engine",
+    "url": "https://github.com/renew-engine"
+   }
+  },
+  {
+   "@type": "WebSite",
+   "@id": "https://renew-engine.github.io/renew/#site",
+   "name": "renew",
+   "url": "https://renew-engine.github.io/renew/",
+   "inLanguage": "en",
+   "publisher": {
+    "@type": "Organization",
+    "name": "renew-engine",
+    "url": "https://github.com/renew-engine"
+   }
   }
-}
-</script>
-
-<style>
-/* Palette taken from the brand assets, which are strictly monochrome.
-   One container measure governs every block, so all edges line up. */
-:root{
-  --bg:#ffffff; --surface:#fafafa; --ink:#0a0a0a; --muted:#6e6e6e;
-  --faint:#8c8c8c; --rule:#e0e0e0; --code-bg:#f5f5f5;
-  --measure:46rem;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#0a0a0a; --surface:#141414; --ink:#f5f5f5; --muted:#a0a0a0;
-    --faint:#8c8c8c; --rule:#262626; --code-bg:#161616;
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#0a0a0a; --surface:#141414; --ink:#f5f5f5; --muted:#a0a0a0;
-    --faint:#8c8c8c; --rule:#262626; --code-bg:#161616;
-}
-
-*{box-sizing:border-box}
-body{
-  margin:0; background:var(--bg); color:var(--ink);
-  font:16px/1.68 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  -webkit-font-smoothing:antialiased;
-}
-.wrap{max-width:var(--measure);margin:0 auto;padding:0 1.5rem}
-a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
-a:hover{color:var(--muted)}
-a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-
-code,pre{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
-code{background:var(--code-bg);padding:.12em .38em;border-radius:2px;font-size:.9em;
-  overflow-wrap:anywhere}
-pre{
-  background:var(--code-bg);padding:1.15rem 1.35rem;border-radius:2px;
-  border:1px solid var(--rule);font-size:.8125rem;line-height:1.6;
-  margin:0 0 1.5rem;overflow-x:auto;text-align:left;
-}
-pre code{background:none;padding:0;font-size:1em;overflow-wrap:normal}
-
-header{text-align:center;padding:5rem 0;border-bottom:1px solid var(--rule)}
-header img{width:100%;max-width:100%;height:auto}
-.tagline{color:var(--muted);font-size:1.0625rem;margin:2rem 0 0;text-align:center}
-.links{margin-top:2rem;display:flex;gap:1.5rem;justify-content:center;flex-wrap:wrap}
-.links a{font-size:.75rem;font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
-  text-transform:uppercase;letter-spacing:.1em;text-decoration:none;color:var(--muted)}
-.links a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
-
-section{padding:4rem 0;border-bottom:1px solid var(--rule)}
-h2{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:.75rem;letter-spacing:.16em;text-transform:uppercase;
-  color:var(--faint);font-weight:500;margin:0 0 2rem;text-align:center}
-p{margin:0 0 1.25rem}
-.lead{font-size:1.0625rem}
-.note{color:var(--muted);font-size:.9375rem}
-.status{border:1px solid var(--rule);background:var(--surface);
-  padding:1.15rem 1.35rem;margin:0 0 2rem;border-radius:2px}
-.status p{margin:0;font-size:.9375rem}
-
-.grid{display:grid;gap:1px;grid-template-columns:repeat(2,1fr);background:var(--rule);
-  border:1px solid var(--rule);margin:2rem 0 0;border-radius:2px}
-.card{background:var(--bg);padding:1.6rem 1.4rem}
-.card h3{margin:0 0 .6rem;font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;
-  color:var(--ink);font-weight:500;font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
-.card p{margin:0;color:var(--muted);font-size:.9375rem}
-
-/* Fixed layout with percentage columns: the table can never exceed its
-   container, so there is no horizontal scrollbar at any width. */
-.tablewrap{margin:0}
-table{table-layout:fixed;border-collapse:collapse;width:100%;font-size:.8125rem}
-th,td{padding:.7rem .55rem;border-bottom:1px solid var(--rule);vertical-align:top;
-  text-align:left;overflow-wrap:anywhere}
-th{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-weight:500;color:var(--faint);font-size:.6875rem;
-  text-transform:uppercase;letter-spacing:.1em;border-bottom:1px solid var(--ink)}
-.modules th:nth-child(1),.modules td:nth-child(1){width:27%}
-.modules th:nth-child(3),.modules td:nth-child(3){width:19%}
-.gates th:nth-child(1),.gates td:nth-child(1){width:34%}
-.tag{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:.6875rem;color:var(--muted)}
-
-.shots{display:grid;gap:1px;grid-template-columns:repeat(3,1fr);background:var(--rule);
-  border:1px solid var(--rule);margin:0 0 1.25rem;border-radius:2px}
-.shot{background:var(--bg);padding:0}
-/* One aspect for all three cells so the row is not ragged. The
-   sample images differ (512x512 and 320x240), so they are contained
-   rather than cropped: cropping the 4:3 one would cut the player out
-   of frame. */
-.shot img{display:block;width:100%;height:auto;aspect-ratio:1/1;
-  object-fit:contain;background:var(--surface)}
-.shot{display:flex;flex-direction:column}
-.shot figcaption{margin-top:auto}
-.shot figcaption{padding:.85rem 1rem;color:var(--muted);font-size:.8125rem;margin-top:auto}
-.shot figcaption b{color:var(--ink);font-weight:500;font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:.75rem}
-figure{margin:0}
-
-footer{padding:4rem 0;text-align:center;color:var(--muted);font-size:.875rem}
-footer a{color:var(--muted)}
-
-@media (max-width:36rem){
-  .grid{grid-template-columns:1fr}
-  .shots{grid-template-columns:1fr}
-  header{padding:3.5rem 0}
-  section{padding:3rem 0}
-  table{font-size:.75rem}
-}
-</style>
+ ]
+}</script>
 </head>
 <body>
-
-<header>
-  <div class="wrap">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="renew-banner-wide.svg">
-      <source media="(prefers-color-scheme: light)" srcset="renew-banner-wide-light.svg">
-      <img src="renew-banner-wide.svg" alt="renew, an AI-first game engine in Rust" width="820">
-    </picture>
-    <p class="tagline">
-      A game engine in Rust, built to be operated. The simulation underneath is
-      bit-deterministic: same build, same seed, same inputs, same result, byte for byte.
-    </p>
-    <nav class="links">
-      <a href="https://github.com/renew-engine/renew">GitHub</a>
-      <a href="determinism.html">Determinism</a>
-      <a href="https://github.com/renew-engine/renew/blob/main/CONTRIBUTING.md">Contributing</a>
-      <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache-2.0</a>
-    </nav>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wide bar">
+    <a class="brand" href="" aria-label="renew home"><svg class="lockup" viewBox="0 0 207.4 34.7" width="104" height="17.4" aria-hidden="true" focusable="false"><defs><clipPath id="b1"><circle cx="67" cy="76" r="28.5"/></clipPath><clipPath id="b2"><circle cx="205" cy="76" r="28.5"/></clipPath></defs><g transform="translate(-4.42,-4.42)" fill="none" stroke="currentColor"><g transform="scale(0.68)" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round"><path d="M10,44 L10,22 A12,12 0 0 1 22,10 L42,10 A12,12 0 0 1 54,22 L54,42 A12,12 0 0 1 42,54 L32,54 A8,8 0 0 1 24,46 L24,26"/></g><g transform="translate(54.1,7.51) scale(0.5)" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"><g transform="translate(0,-47.5)"><path d="M4.5,47.5 V104.5"/><path d="M4.5,76 A24,24 0 0 1 28.5,52"/><path d="M43,76 H100" clip-path="url(#b1)"/><path d="M91,76 A24,24 0 1 0 86.66,89.77"/><path d="M114,104.5 V74 A22,22 0 0 1 158,74 V104.5"/><path d="M181,76 H238" clip-path="url(#b2)"/><path d="M229,76 A24,24 0 1 0 224.66,89.77"/><path d="M249,49 L264.5,92.5 L280,58.4 L295.5,92.5 L311,49"/></g></g></g></svg></a>
+    <nav aria-label="Main"><ul><li><a href="features/">Features</a></li><li><a href="showcase.html">Showcase</a></li><li><a href="ai-assistants.html">AI assistants</a></li><li><a href="benchmarks.html">Benchmarks</a></li><li><a href="determinism.html">Determinism</a></li><li><a href="getting-started.html">Get started</a></li><li><a href="faq.html">FAQ</a></li><li><a href="https://github.com/renew-engine/renew">GitHub</a></li></ul></nav>
+    <button id="theme" class="theme" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
   </div>
 </header>
-
-<section>
-  <div class="wrap">
-    <h2>What renew is</h2>
-    <p class="lead">
-      Most engines are built around an editor, and everything else reaches the engine
-      through whatever that editor exposes. renew is built the other way around. Every
-      capability is a library with a command-line face and machine-readable output, so a
-      developer at a terminal, a build script and an autonomous agent all drive it the same
-      way. That is what <em>AI-first</em> means here.
-    </p>
-    <div class="status">
-      <p>
-        <strong>Status: early development.</strong> The crates are published at 0.1.1, but
-        APIs change without notice and no module is <code>stable</code> yet, so this is not
-        something to start a shipping game on today. Everything on this page exists and is
-        covered by tests.
-      </p>
-    </div>
-    <div class="grid">
-      <div class="card">
-        <h3>Deterministic simulation</h3>
-        <p>Fixed timestep over integer nanoseconds, Q47.16 fixed point, no wall-clock reads,
-           no unseeded randomness, no iteration-order-dependent state. Replay and lockstep
-           fall out of that, because the simulation was built this way from the start.</p>
-      </div>
-      <div class="card">
-        <h3>Code-first, CLI-first</h3>
-        <p>Build, test, benchmark, asset work, running samples, all headless. Every command
-           takes <code>--json</code> and emits a schema-versioned document a script can
-           depend on.</p>
-      </div>
-      <div class="card">
-        <h3>Twenty-nine crates, five required</h3>
-        <p>Everything outside the core can be removed. CI builds and tests one configuration
-           per optional crate, with that crate and everything depending on it excluded.</p>
-      </div>
-      <div class="card">
-        <h3>Measured, never assumed</h3>
-        <p>Performance claims arrive with numbers and the configuration that produced them.
-           The steady-state frame loop is held to zero heap allocations through the engine's
-           allocators, counted in dev builds.</p>
-      </div>
-    </div>
+<main id="main">
+<section class="hero">
+  <div class="text">
+    <p class="eyebrow">Free and open source · Apache-2.0 · Rust</p>
+    <h1>An open-source, deterministic game engine in Rust</h1>
+    <p class="lead">renew is a free, open-source game engine written in Rust. It has a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output and an MCP server, so scripts and AI coding assistants can build, run and test a game headless.</p>
+    <p class="cta"><a class="button" href="getting-started.html">Get started</a><a class="button ghost" href="https://github.com/renew-engine/renew">View on GitHub</a></p>
   </div>
+  <div class="wide"><figure class="shot "><img src="media/day.webp" width="1280" height="720" fetchpriority="high" alt="A generated landscape in afternoon light: rolling hills, a winding road with lamp posts, conifers and rocks, and a stone plinth with a bronze urn, a chrome ring and cel-shaded blocks casting soft shadows"><figcaption>Rendered headless by <code>samples/showcase</code>: generated terrain, PBR and cel materials, cascaded shadows, height fog, bloom, ambient occlusion.</figcaption></figure></div>
 </section>
 
-<section>
-  <div class="wrap">
-    <h2>See it running</h2>
-    <p>
-      Every picture below was produced by the sample beneath it and is committed in the
-      repository.
-    </p>
-    <div class="shots">
-      <figure class="shot">
-        <img src="shot-arena.png" width="512" height="512" loading="lazy"
-             alt="A voxel arena seen from an isometric angle, its walls and floor lit">
-        <figcaption><b>cube</b><br>A voxel world with a walking, jumping, block-breaking player.</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="shot-digging.png" width="512" height="512" loading="lazy"
-             alt="First-person view of a voxel floor with a block broken out of it and debris particles">
-        <figcaption><b>cube</b><br>Breaking a block, with the particle pool stepped at the simulation's cadence.</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="shot-glide.png" width="320" height="240" loading="lazy"
-             alt="A side-scrolling game frame: a yellow bird between green pipes on a blue sky">
-        <figcaption><b>glide</b><br>A small complete game, playable in a window or driven from a trace.</figcaption>
-      </figure>
-    </div>
-    <p class="note">
-      Six samples ship with the engine. The four simulation samples run headless and answer
-      with a digest, and those are the runs CI checks on every target at once.
-    </p>
-<pre><code>$ cargo run -p renew-sample-cube --bin cube
-cube script=stand source=script ticks=600 digest=0xcbc2871e466a6bfc solids=5012 broken=0 placed=0 grounded=true
-
-$ cargo run -p renew-sample-leap --bin leap
-leap script=stand ticks=600 digest=0xd7058b85479adeb4 grounded=true wall=false
-
-$ cargo run -p renew-sample-chess --bin chess
-chess count depth=4 nodes=197281 result=ongoing</code></pre>
+<section class="band"><div class="text">
+  <div class="status"><p><strong>Early development.</strong> The published crates are at 0.1.1, APIs change without notice, and no crate has reached <code>stable</code> maturity. Everything on this site exists in the repository and runs. Pages say where a feature is partial.</p></div>
+</div><div class="wide">
+  <h2 class="label">Main features</h2>
+  <div class="trio">
+    <div><h3>Deterministic simulation</h3><p>Q47.16 fixed-point arithmetic, a fixed timestep over integer nanoseconds, a defined iteration order and seeded randomness. On every commit, CI compares simulation digests from five targets with each other. <a href="determinism.html">How it works</a>.</p></div>
+    <div><h3>Command line and MCP server</h3><p>One <code>renew</code> binary builds, tests, runs, screenshots, records, replays, benchmarks and packs assets, headless, with <code>--json</code> on every command. The <code>renew-mcp</code> server gives AI coding assistants the same operations. <a href="ai-assistants.html">Using renew with an AI assistant</a>.</p></div>
+    <div><h3>Modular crates</h3><p>49 crates for rendering, physics, animation, navigation, UI, audio, input, assets and saves. You can leave any crate outside the five-crate core out of a build.</p></div>
   </div>
-</section>
+</div></section>
 
-<section>
-  <div class="wrap">
-    <h2>Determinism you can check yourself</h2>
-    <p>
-      One command runs a pinned set of simulations and writes exactly what they produced:
-    </p>
-<pre><code>$ cargo run --bin renew -- determinism --emit windows.json
-wrote 15 digests for windows/x86_64 to windows.json</code></pre>
-<pre><code>{
-  "schema_version": 1,
-  "os": "windows",
-  "arch": "x86_64",
-  "toolchain": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
-  "digests": {
-    "chess/play-60/digest": "0x6bf0be22d95711ee",
-    "cube/build-900/digest": "0xce632722e5698fa1",
-    "cube/patrol-600/digest": "0x29559b5af5e634d2"
-    // 12 more, in key order
-  }
-}</code></pre>
-    <p>
-      CI produces that file on <strong>five targets</strong> every commit and holds them
-      against each other. Any disagreement fails the build.
-    </p>
-    <p>
-      <a href="determinism.html">Making a simulation reproduce bit-for-bit across targets</a>
-      sets out what that property costs in practice: why the arithmetic is fixed point
-      rather than floating, why the frame loop cannot read a clock, and why a digest
-      compared against a committed constant proves nothing about a second machine.
-    </p>
+<section class="band"><div class="wide">
+  <h2 class="label">Showcase</h2>
+  <div class="gallery">
+    <figure class="shot "><img src="media/night.webp" width="1280" height="720" loading="lazy" decoding="async" alt="The landscape at night: street lamps glowing with bloom, fireflies over the garden, spot lights and blue fog"><figcaption><b>Night.</b> Fifty lights, emissive bulbs and bloom.</figcaption></figure>
+    <figure class="shot "><img src="media/physics.webp" width="1280" height="720" loading="lazy" decoding="async" alt="A steel ball smashing through a brick wall, bricks scattering"><figcaption><b>Physics.</b> Fixed-point rigid bodies at 64 ticks a second.</figcaption></figure>
+    <figure class="shot "><img src="media/hud.webp" width="1280" height="720" loading="lazy" decoding="async" alt="A HUD over the landscape: vitals, a minimap, ability slots with cooldowns, a crosshair"><figcaption><b>HUD.</b> The 2D canvas over the finished 3D frame.</figcaption></figure>
   </div>
-</section>
+  <p class="more"><a href="showcase.html">All showcase scenes and how to render them</a></p>
+</div></section>
 
-<section>
-  <div class="wrap">
-    <h2>Quick start</h2>
-    <p>Requires stable <a href="https://rustup.rs">Rust</a> 1.97 or newer.</p>
-<pre><code>git clone https://github.com/renew-engine/renew
-cd renew
-cargo run --bin renew -- build
-cargo run --bin renew -- test
+<section class="band"><div class="wide">
+  <h2 class="label">Features</h2>
+  <div class="cards"><a class="card" href="features/rendering.html"><h3>Rendering</h3><p>Forward+ HDR over Vulkan: PBR and cel materials, cascaded shadows, clustered lights, sky, fog and a full post-processing chain.</p></a><a class="card" href="features/physics.html"><h3>Physics</h3><p>Fixed-point 3D rigid bodies: eight collider shapes, joints, queries, events and continuous collision, reproducible bit for bit.</p></a><a class="card" href="features/animation.html"><h3>Animation</h3><p>Fixed-point skeletal animation: clips, blending, state machines, inverse kinematics, physics hand-over and retargeting.</p></a><a class="card" href="features/navigation.html"><h3>Navigation</h3><p>A*, jump-point search, flow fields, navigation-mesh baking and crowds with local avoidance, all deterministic.</p></a><a class="card" href="features/ui.html"><h3>2D, UI and text</h3><p>A GPU vector canvas, a UI framework with layout, themes and gamepad navigation, and TrueType/OpenType text.</p></a><a class="card" href="features/world.html"><h3>Gameplay objects</h3><p>Entities, queries, change detection, events, a 3D hierarchy and an ordered per-tick schedule.</p></a><a class="card" href="features/audio.html"><h3>Audio</h3><p>Voices, 3D sound with Doppler, a bus graph with effects and ducking, synthesis, streaming and music.</p></a><a class="card" href="features/input.html"><h3>Input</h3><p>Keyboard, mouse and gamepads as named actions, with rebinding, players, and record and replay.</p></a><a class="card" href="features/content.html"><h3>Assets and data</h3><p>glTF, OBJ, STL and PLY import; PNG, JPEG, WebP, EXR and more; hot reload, packs, saves and localisation.</p></a><a class="card" href="features/procedural.html"><h3>Procedural and effects</h3><p>Primitives, paths, sweeps, terrain and scattering; easing, springs and noise; particles, trails and ribbons.</p></a><a class="card" href="features/app.html"><h3>App framework</h3><p>One game type, three ways to run: windowed, headless with a digest, or capture mode writing PNGs.</p></a><a class="card" href="determinism.html"><h3>Simulation core</h3><p>Q47.16 fixed point, a fixed timestep over integer nanoseconds, seeded random streams, and input recording and replay.</p></a></div>
+  <p class="more"><a href="features/">Every area, with what exists and what does not yet</a></p>
+</div></section>
 
-# a voxel world, drawn to a window
-cargo run --bin renew -- --features window run cube -- --window</code></pre>
-    <p>One binary drives the workspace the same way for people, scripts, and CI:</p>
-<pre><code>cargo run --bin renew -- help</code></pre>
-    <p class="note">
-      <code>configure</code>, <code>build</code>, <code>test</code>, <code>bench</code>,
-      <code>run</code>, <code>record</code>, <code>replay</code>, <code>lint</code>,
-      <code>check</code>, <code>coverage</code>, <code>modules</code>,
-      <code>asset-pack</code>, <code>asset-inspect</code>, <code>ui-compile</code>,
-      <code>determinism</code>, <code>doctor</code>. Each one takes <code>--json</code> and
-      answers with a single document carrying a <code>schema_version</code>.
-    </p>
-  </div>
-</section>
+<section class="band"><div class="text">
+  <h2 class="label">Run and check a game headless</h2>
+  <p>A game on the app framework runs three ways from the same binary: in a window, headless with a digest of its state, or in capture mode writing PNGs. A script, a CI job or an AI assistant checks behaviour by comparing digests and looks at the result as a picture.</p>
+<pre><code><span class="c"># the simulation, headless: one line with a digest of its state</span>
+cargo run -p my-game -- --headless --ticks 600
 
-<section>
-  <div class="wrap">
-    <h2>Modules</h2>
-    <p>
-      Everything outside the five core crates can be removed. CI builds and tests one
-      configuration per optional crate on every commit, with that crate and its dependents
-      excluded.
-    </p>
-    <div class="tablewrap">
-      <table class="modules">
-        <thead><tr><th>Crate</th><th>What it does</th><th>Maturity</th></tr></thead>
-        <tbody>
-          <tr><td><code>renew-diag</code></td><td>Log records, severity levels, and the sink interface the engine reports through</td><td><span class="tag">internal, core</span></td></tr>
-          <tr><td><code>renew-event</code></td><td>The event vocabulary (key codes, pointer buttons, event shapes) as plain data</td><td><span class="tag">internal, core</span></td></tr>
-          <tr><td><code>renew-math</code></td><td><code>Vec2/3/4</code>, <code>Mat4</code>, <code>Quat</code>, <code>Aabb3</code>, with documented layout and branchless kernels</td><td><span class="tag">internal, core</span></td></tr>
-          <tr><td><code>renew-memory</code></td><td><code>LinearArena</code>, a generation-checked <code>Pool&lt;T&gt;</code>, and a counting global allocator</td><td><span class="tag">internal, core</span></td></tr>
-          <tr><td><code>renew-platform</code></td><td>The engine's only doorway to the OS: clock, files, named threads, window</td><td><span class="tag">internal, core</span></td></tr>
-          <tr><td><code>renew-fixed</code></td><td>Q47.16 fixed-point arithmetic, the number type the simulation is written in</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-frame</code></td><td>The fixed-timestep loop: an accumulator over integer nanoseconds, clock passed in</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-ecs</code></td><td>Sparse-set storage with a defined iteration order</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-jobs</code></td><td>A fixed-size worker pool with a deterministic-chunk <code>parallel_for</code></td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-rng</code></td><td>Seeded, reproducible random numbers: PCG32 with derived per-domain streams</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-input</code></td><td>Input state and mapping, over the event vocabulary</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-replay</code></td><td>Recording a run and playing it back: event-to-trace translation both ways, and a tick-indexed loader</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-trace</code></td><td>The recorded-input file format: a line-oriented text codec whose reader refuses anything it does not understand</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-physics2d</code></td><td>Bodies, shapes, broadphase, SAT narrowphase, raycasts, sweeps, slide resolution</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-physics3d</code></td><td>The same surface in three dimensions, axis-aligned only</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-scene</code></td><td>Local placements, parenting, and a propagation pass composing them over entity storage</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-rhi</code></td><td>The GPU doorway: Vulkan through <code>ash</code>, behind an interface naming no Vulkan type</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-render2d</code></td><td>Sprites from an atlas, one instanced draw</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-render3d</code></td><td>Indexed geometry, depth-tested, in submission order</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-camera</code></td><td>Look-at view, reversed-depth perspective, and a blend between ticks</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-snapshot</code></td><td>Two captures of one slot space blended by the interpolation factor</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-particles</code></td><td>A fixed-capacity particle pool stepped at the simulation's cadence</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-ui</code></td><td>A widget tree solved in fixed point inside the simulation</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-ui-render</code></td><td>Retained snapshots blended at display rate, clipped on the CPU, emitted as sprites</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-audio</code></td><td>Mixing and playback, behind the platform's device seam</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-asset</code></td><td>Content-addressed asset packs, every entry verifiable against its digest</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-png</code></td><td>PNG encoding with no dependencies: pixels in, the bytes of a file out</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-volume</code></td><td>A chunked voxel volume: read, write, pick along a ray, sweep a box, and the merged surface</td><td><span class="tag">bootstrap</span></td></tr>
-          <tr><td><code>renew-net</code></td><td>Inputs-only lockstep datagrams, with a reader that proves each fact rather than trusting it</td><td><span class="tag">bootstrap</span></td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="note">
-      Twenty-seven of the twenty-nine are published on
-      <a href="https://crates.io/crates/renew-math">crates.io</a> at 0.1.1.
-      Maturity runs <code>bootstrap</code>, then <code>internal</code>, then
-      <code>stable</code>. A module never claims a level it has not earned, and nothing
-      here is <code>stable</code> yet.
-    </p>
-  </div>
-</section>
+<span class="c"># a picture of tick 120, rendered offscreen</span>
+cargo run -p my-game -- --shot tick120.png --ticks 120
 
-<section>
-  <div class="wrap">
-    <h2>Platforms</h2>
-    <div class="tablewrap">
-      <table class="gates">
-        <thead><tr><th>Target</th><th>CI compiles</th><th>Test suite</th><th>Digests match</th><th>Draws a frame</th></tr></thead>
-        <tbody>
-          <tr><td>Windows, Linux, macOS</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
-          <tr><td>Android</td><td>yes, and lints</td><td>the pinned simulations only</td><td>yes, on an emulator</td><td>not yet in CI</td></tr>
-          <tr><td>iOS</td><td>yes, and lints</td><td>the pinned simulations only</td><td>yes, on a simulator</td><td>yes, on a simulator</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="note">
-      The table names the machine each result came from, because an emulator is not a phone
-      and a simulator is not a device. Drawing on Android needs a runner with Vulkan 1.3; the
-      emulator offers 1.2.
-    </p>
-    <p>
-      Graphics reach the GPU through Vulkan via <code>ash</code>, with MoltenVK on Apple
-      platforms, and windowing through <code>winit</code>. No Vulkan type appears in the
-      rendering interface's public API, which is what keeps the backend replaceable.
-    </p>
-  </div>
-</section>
+<span class="c"># every renew command answers in schema-versioned JSON</span>
+cargo run --bin renew -- modules --json</code></pre>
+</div></section>
+<section class="band"><div class="text">
+<h2 class="label">Benchmarks</h2>
+<p>Medians from the engine's own criterion benchmark suite on an Intel Core i7-14700K with 64 GB of RAM under Windows 11. The <a href="benchmarks.html">benchmarks page</a> lists every number with its spread, the machine and the method.</p>
+<div class="tablewrap"><table><thead><tr><th>Benchmark</th><th class="n">Median</th></tr></thead><tbody><tr><td>Physics step, 100 resting boxes</td><td class="n">391.4 µs</td></tr><tr><td>Physics step, 400 resting boxes</td><td class="n">1.73 ms</td></tr><tr><td>A* path across a 256 x 256 grid</td><td class="n">5.88 ms</td></tr><tr><td>Crowd tick, 400 agents</td><td class="n">568.8 µs</td></tr><tr><td>Animation tick, 100 characters x 60 joints</td><td class="n">712.8 µs</td></tr><tr><td>Canvas page, 2,700 primitives (recording)</td><td class="n">125.1 µs</td></tr><tr><td>PNG decode, 1024 x 1024 RGBA</td><td class="n">41.53 ms</td></tr><tr><td>Audio mix, 64 voices, 21.3 ms block</td><td class="n">511.6 µs</td></tr></tbody></table></div>
+</div></section>
+<section class="band"><div class="text">
+  <h2 class="label">FAQ</h2>
+  <dl class="faq">
+    <dt>Is renew free?</dt><dd>Yes. It is open source under Apache-2.0, free for commercial use, with no royalties.</dd>
+    <dt>Is it ready for a production game?</dt><dd>No. It is in early development and APIs change between releases.</dd>
+    <dt>Which platforms?</dt><dd>Windows, Linux and macOS run the full test suite; Android and iOS compile and pass the determinism check on an emulator and a simulator.</dd>
+  </dl>
+  <p class="more"><a href="faq.html">All questions</a></p>
+</div></section>
 
-<section>
-  <div class="wrap">
-    <h2>Quality gates</h2>
-    <p>Every commit on <code>main</code> clears all of these. The test suite runs on all three desktop platforms; the rest run once, on Linux:</p>
-    <div class="tablewrap">
-      <table class="gates">
-        <thead><tr><th>Gate</th><th>Enforced by</th></tr></thead>
-        <tbody>
-          <tr><td>Format and lints, zero warnings</td><td><code>rustfmt</code> and <code>clippy</code> with a strict deny-set</td></tr>
-          <tr><td>Tests</td><td><code>cargo test --workspace</code> on Windows, Linux and macOS, plus a release build</td></tr>
-          <tr><td>Line coverage</td><td>Every line of engine code, or an exemption naming its reason. The gate fails in both directions</td></tr>
-          <tr><td>No panicking shortcuts</td><td><code>unwrap</code>, <code>expect</code> and <code>panic</code> denied outside tests; <code>todo</code>, <code>unimplemented</code> and <code>dbg!</code> denied everywhere</td></tr>
-          <tr><td><code>unsafe</code> denied by default</td><td>Workspace-wide <code>unsafe_code = "deny"</code>, and every opted-in block states the invariant that keeps it sound</td></tr>
-          <tr><td>Module graph is a DAG</td><td>Crate manifest and dependency-graph check (<code>renew check</code>)</td></tr>
-          <tr><td>Optional modules stay removable</td><td>One configuration per optional crate, each excluding that crate and its dependents, all built and tested</td></tr>
-          <tr><td>Licenses and advisories</td><td><code>cargo-deny</code>, over the full dependency tree</td></tr>
-          <tr><td>Determinism</td><td>Five targets emit their digests and are compared against each other</td></tr>
-          <tr><td>Sanitizers, Miri, fuzzing</td><td>Scheduled runs against the parsers and the threaded code</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <h2>Built to be operated</h2>
-    <p>
-      Most engines are built around an editor, and everything else reaches the engine through
-      whatever the editor happens to expose. renew is built the other way around. The
-      machine-operable surface is the primary one: every capability is headless, scriptable,
-      and emits schema-versioned JSON beside its human-readable output, so nothing about the
-      engine requires a person in front of a screen.
-    </p>
-    <p>
-      That is what <em>AI-first</em> means here. A developer at a terminal, a build script, a
-      continuous integration job, and an autonomous agent all drive the engine through exactly
-      the same commands and read exactly the same output, because there is only one surface to
-      drive. An editor will arrive in time, and it will be a client of these APIs like
-      everything else, never a privileged one.
-    </p>
-  </div>
-</section>
-
-<footer>
-  <div class="wrap">
-    <p>
-      Licensed under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License, Version 2.0</a>.
-      <br>
-      <a href="https://github.com/renew-engine/renew">github.com/renew-engine/renew</a>
-    </p>
+</main>
+<footer class="site-footer">
+  <div class="wide foot">
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="features/">Features</a> · <a href="benchmarks.html">Benchmarks</a> · <a href="faq.html">FAQ</a> · <a href="brand.html">Brand</a> · <a href="llms.txt">llms.txt</a></p>
   </div>
 </footer>
-
+<script>(function(){var b=document.getElementById("theme");if(!b)return;function cur(){var t=document.documentElement.dataset.theme;if(t)return t;return matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}function label(){b.setAttribute("aria-label",cur()==="dark"?"Switch to light theme":"Switch to dark theme")}label();b.addEventListener("click",function(){var n=cur()==="dark"?"light":"dark";document.documentElement.dataset.theme=n;try{localStorage.setItem("renew-theme",n)}catch(_){}label()})})();</script>
 </body>
 </html>

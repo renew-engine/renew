@@ -1,15 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://renew-engine.github.io/renew/</loc>
-    <lastmod>2026-08-19</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
-  </url>
-  <url>
-    <loc>https://renew-engine.github.io/renew/determinism.html</loc>
-    <lastmod>2026-08-19</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
+<url><loc>https://renew-engine.github.io/renew/</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/rendering.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/physics.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/animation.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/navigation.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/ui.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/world.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/audio.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/input.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/content.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/procedural.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/features/app.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/showcase.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/ai-assistants.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/benchmarks.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/determinism.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/getting-started.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/faq.html</loc><lastmod>2026-12-15</lastmod></url>
+<url><loc>https://renew-engine.github.io/renew/brand.html</loc><lastmod>2026-12-15</lastmod></url>
 </urlset>

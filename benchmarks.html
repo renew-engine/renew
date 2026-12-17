@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchmarks: measured performance of renew | renew game engine</title>
+<meta name="description" content="Measured timings for the renew game engine: rigid-body physics, pathfinding and crowds, skeletal animation, 2D canvas, image decoding, audio mixing, fonts and a 10,000-object render, with machine and method.">
+<link rel="canonical" href="https://renew-engine.github.io/renew/benchmarks.html">
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="renew">
+<meta property="og:url" content="https://renew-engine.github.io/renew/benchmarks.html">
+<meta property="og:title" content="Benchmarks: measured performance of renew">
+<meta property="og:description" content="Measured timings for the renew game engine: rigid-body physics, pathfinding and crowds, skeletal animation, 2D canvas, image decoding, audio mixing, fonts and a 10,000-object render, with machine and method.">
+<meta property="og:image" content="https://renew-engine.github.io/renew/og/benchmarks.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="renew, a free and open-source game engine in Rust">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Benchmarks: measured performance of renew">
+<meta name="twitter:description" content="Measured timings for the renew game engine: rigid-body physics, pathfinding and crowds, skeletal animation, 2D canvas, image decoding, audio mixing, fonts and a 10,000-object render, with machine and method.">
+<meta name="twitter:image" content="https://renew-engine.github.io/renew/og/benchmarks.png">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt">
+<link rel="stylesheet" href="site.css">
+<script>try{var t=localStorage.getItem("renew-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(_){}</script>
+<script type="application/ld+json">{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Home",
+     "item": "https://renew-engine.github.io/renew/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Benchmarks",
+     "item": "https://renew-engine.github.io/renew/benchmarks.html"
+    }
+   ]
+  },
+  {
+   "@type": "Dataset",
+   "name": "renew engine benchmark results",
+   "description": "Median and interquartile timings of the renew game engine's criterion benchmarks on one stated machine.",
+   "url": "https://renew-engine.github.io/renew/benchmarks.html",
+   "creator": {
+    "@type": "Organization",
+    "name": "renew-engine",
+    "url": "https://github.com/renew-engine"
+   },
+   "dateModified": "2026-12-15",
+   "license": "https://www.apache.org/licenses/LICENSE-2.0",
+   "measurementTechnique": "criterion statistical benchmarking, release profile"
+  }
+ ]
+}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wide bar">
+    <a class="brand" href="" aria-label="renew home"><svg class="lockup" viewBox="0 0 207.4 34.7" width="104" height="17.4" aria-hidden="true" focusable="false"><defs><clipPath id="b1"><circle cx="67" cy="76" r="28.5"/></clipPath><clipPath id="b2"><circle cx="205" cy="76" r="28.5"/></clipPath></defs><g transform="translate(-4.42,-4.42)" fill="none" stroke="currentColor"><g transform="scale(0.68)" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round"><path d="M10,44 L10,22 A12,12 0 0 1 22,10 L42,10 A12,12 0 0 1 54,22 L54,42 A12,12 0 0 1 42,54 L32,54 A8,8 0 0 1 24,46 L24,26"/></g><g transform="translate(54.1,7.51) scale(0.5)" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"><g transform="translate(0,-47.5)"><path d="M4.5,47.5 V104.5"/><path d="M4.5,76 A24,24 0 0 1 28.5,52"/><path d="M43,76 H100" clip-path="url(#b1)"/><path d="M91,76 A24,24 0 1 0 86.66,89.77"/><path d="M114,104.5 V74 A22,22 0 0 1 158,74 V104.5"/><path d="M181,76 H238" clip-path="url(#b2)"/><path d="M229,76 A24,24 0 1 0 224.66,89.77"/><path d="M249,49 L264.5,92.5 L280,58.4 L295.5,92.5 L311,49"/></g></g></g></svg></a>
+    <nav aria-label="Main"><ul><li><a href="features/">Features</a></li><li><a href="showcase.html">Showcase</a></li><li><a href="ai-assistants.html">AI assistants</a></li><li><a href="benchmarks.html" aria-current="page">Benchmarks</a></li><li><a href="determinism.html">Determinism</a></li><li><a href="getting-started.html">Get started</a></li><li><a href="faq.html">FAQ</a></li><li><a href="https://github.com/renew-engine/renew">GitHub</a></li></ul></nav>
+    <button id="theme" class="theme" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+<main id="main">
+<section class="page"><div class="text roomy">
+<p class="eyebrow">Benchmarks</p>
+<h1>renew benchmarks</h1>
+<p class="lead">Timings from the renew game engine's own benchmark suite, each with the machine and method that produced it. They describe one machine on one day. Run the suite to measure yours.</p>
+<div class="status"><p><strong>Conditions.</strong> Intel Core i7-14700K (8 performance and 12 efficiency cores, 28 threads); NVIDIA GeForce RTX 5070, driver 32.0.16.1088 (the CPU benchmarks do not use it); 64 GB DDR at 3200 MT/s; Windows 11 Home 10.0.26300. rustc 1.100.1 (stable), cargo&#x27;s bench profile (release optimisation settings). Criterion 0.8 with its default 100 samples per benchmark after a 3 s warm-up; each bench process was pinned to one performance core at high priority. Medians and the middle 50% (interquartile range) are computed from the raw per-iteration sample times. Run on 15 December 2026. The machine was in normal desktop use, with a 3D application running, and was not dedicated to benchmarking. Two unpinned runs the same night, at the default below-normal build priority, gave medians between 0.7 and 1.6 times these, so treat differences smaller than that as noise.</p></div>
+<h2>Results</h2>
+<h3>Physics (renew-rigid, fixed point)</h3><div class="tablewrap"><table class="bench"><thead><tr><th>Benchmark</th><th>What one iteration does</th><th class="n">Median</th><th class="n">Middle 50%</th></tr></thead><tbody><tr><td><code>rigid_<wbr>step_<wbr>100_<wbr>boxes</code></td><td>one 1/64 s step of 100 one-metre boxes resting in towers of four, sleeping off, 4 substeps</td><td class="n">391.4 µs</td><td class="n">389.8 µs to 393.7 µs</td></tr><tr><td><code>rigid_<wbr>step_<wbr>400_<wbr>boxes</code></td><td>the same with 400 boxes</td><td class="n">1.73 ms</td><td class="n">1.71 ms to 1.76 ms</td></tr><tr><td><code>rigid_<wbr>step_<wbr>chain_<wbr>32_<wbr>joints</code></td><td>one step of a swinging chain of 32 bodies joined by spherical joints</td><td class="n">296.1 µs</td><td class="n">294.3 µs to 298.3 µs</td></tr></tbody></table></div><h3>Navigation (renew-nav, fixed point)</h3><div class="tablewrap"><table class="bench"><thead><tr><th>Benchmark</th><th>What one iteration does</th><th class="n">Median</th><th class="n">Middle 50%</th></tr></thead><tbody><tr><td><code>nav_<wbr>astar_<wbr>grid_<wbr>256</code></td><td>A* across a 256 x 256 grid with seven walls, corner to corner, 8-connected</td><td class="n">5.88 ms</td><td class="n">5.40 ms to 6.30 ms</td></tr><tr><td><code>nav_<wbr>jps_<wbr>grid_<wbr>256</code></td><td>the same path by jump-point search</td><td class="n">204.7 µs</td><td class="n">195.6 µs to 216.6 µs</td></tr><tr><td><code>nav_<wbr>crowd_<wbr>100_<wbr>agents_<wbr>x32_<wbr>ticks ÷ 32</code></td><td>one tick of 100 agents in two crossing streams on a 64 x 64 grid (32 ticks measured, divided by 32)</td><td class="n">95.6 µs</td><td class="n">87.9 µs to 100.3 µs</td></tr><tr><td><code>nav_<wbr>crowd_<wbr>400_<wbr>agents_<wbr>x32_<wbr>ticks ÷ 32</code></td><td>the same with 400 agents</td><td class="n">568.8 µs</td><td class="n">530.7 µs to 608.2 µs</td></tr></tbody></table></div><h3>Animation (renew-anim, fixed point)</h3><div class="tablewrap"><table class="bench"><thead><tr><th>Benchmark</th><th>What one iteration does</th><th class="n">Median</th><th class="n">Middle 50%</th></tr></thead><tbody><tr><td><code>anim_<wbr>100_<wbr>characters_<wbr>60_<wbr>joints</code></td><td>one tick for 100 characters: sample two clips, blend, model space, skinning palette; 60 joints each</td><td class="n">712.8 µs</td><td class="n">688.2 µs to 757.5 µs</td></tr><tr><td><code>anim_<wbr>400_<wbr>characters_<wbr>60_<wbr>joints</code></td><td>the same for 400 characters</td><td class="n">3.08 ms</td><td class="n">3.02 ms to 3.20 ms</td></tr></tbody></table></div><h3>2D canvas and fonts</h3><div class="tablewrap"><table class="bench"><thead><tr><th>Benchmark</th><th>What one iteration does</th><th class="n">Median</th><th class="n">Middle 50%</th></tr></thead><tbody><tr><td><code>canvas_<wbr>record_<wbr>2700_<wbr>primitives</code></td><td>record a 1920 x 1080 page of 900 rounded rectangles, 900 circles and 900 lines (CPU side only)</td><td class="n">125.1 µs</td><td class="n">112.8 µs to 131.3 µs</td></tr><tr><td><code>font_<wbr>layout_<wbr>2000_<wbr>chars</code></td><td>lay out 2,000 characters at 18 px wrapped to 640 px, Arial (Windows 11)</td><td class="n">37.1 µs</td><td class="n">36.2 µs to 39.5 µs</td></tr><tr><td><code>font_<wbr>rasterize_<wbr>glyph_<wbr>32px</code></td><td>rasterise one glyph (&#x27;g&#x27;) at 32 px with anti-aliasing</td><td class="n">3.8 µs</td><td class="n">3.8 µs to 3.9 µs</td></tr><tr><td><code>font_<wbr>sdf_<wbr>glyph_<wbr>48px_<wbr>spread_<wbr>6</code></td><td>build a signed distance field for one glyph at 48 px, spread 6</td><td class="n">134.0 µs</td><td class="n">132.5 µs to 137.2 µs</td></tr></tbody></table></div><h3>Images (renew-image)</h3><div class="tablewrap"><table class="bench"><thead><tr><th>Benchmark</th><th>What one iteration does</th><th class="n">Median</th><th class="n">Middle 50%</th></tr></thead><tbody><tr><td><code>image_<wbr>decode_<wbr>1024/<wbr>png</code></td><td>decode a 1024 x 1024 RGBA PNG</td><td class="n">41.53 ms (101 MB/s)</td><td class="n">38.87 ms to 43.15 ms</td></tr><tr><td><code>image_<wbr>decode_<wbr>1024/<wbr>qoi</code></td><td>decode the same picture as QOI</td><td class="n">7.33 ms (572 MB/s)</td><td class="n">6.90 ms to 7.74 ms</td></tr><tr><td><code>image_<wbr>decode_<wbr>1024/<wbr>tga_<wbr>rle</code></td><td>decode the same picture as run-length TGA</td><td class="n">4.34 ms (966 MB/s)</td><td class="n">4.24 ms to 4.48 ms</td></tr><tr><td><code>image_<wbr>mip_<wbr>chain_<wbr>1024</code></td><td>build the full mip chain of the 1024 x 1024 picture</td><td class="n">20.02 ms</td><td class="n">17.83 ms to 22.77 ms</td></tr><tr><td><code>image_<wbr>resize_<wbr>1024_<wbr>to_<wbr>512</code></td><td>resize it to 512 x 512, bilinear</td><td class="n">24.92 ms</td><td class="n">23.97 ms to 27.72 ms</td></tr></tbody></table></div><h3>Audio (renew-audio, offline)</h3><div class="tablewrap"><table class="bench"><thead><tr><th>Benchmark</th><th>What one iteration does</th><th class="n">Median</th><th class="n">Middle 50%</th></tr></thead><tbody><tr><td><code>audio_<wbr>mix_<wbr>1_<wbr>voices_<wbr>1024_<wbr>frames</code></td><td>mix one 1,024-frame stereo block at 48 kHz (21.3 ms of sound) with 1 voice</td><td class="n">20.2 µs</td><td class="n">18.2 µs to 22.7 µs</td></tr><tr><td><code>audio_<wbr>mix_<wbr>16_<wbr>voices_<wbr>1024_<wbr>frames</code></td><td>the same block with 16 voices</td><td class="n">152.2 µs</td><td class="n">140.8 µs to 159.3 µs</td></tr><tr><td><code>audio_<wbr>mix_<wbr>64_<wbr>voices_<wbr>1024_<wbr>frames</code></td><td>the same block with 64 voices, each resampled and panned</td><td class="n">511.6 µs</td><td class="n">491.2 µs to 554.2 µs</td></tr></tbody></table></div><h3>Established kernels (selected)</h3><div class="tablewrap"><table class="bench"><thead><tr><th>Benchmark</th><th>What one iteration does</th><th class="n">Median</th><th class="n">Middle 50%</th></tr></thead><tbody><tr><td><code>ecs_<wbr>iter_<wbr>ordered_<wbr>dense_<wbr>4096</code></td><td>iterate 4,096 components in defined order</td><td class="n">2.4 µs</td><td class="n">2.3 µs to 2.5 µs</td></tr><tr><td><code>particle_<wbr>update_<wbr>4096</code></td><td>step a pool of 4,096 particles</td><td class="n">8.6 µs</td><td class="n">8.6 µs to 8.8 µs</td></tr><tr><td><code>ui_<wbr>frame_<wbr>1024</code></td><td>one UI frame for a 1,024-widget tree</td><td class="n">8.4 µs</td><td class="n">8.3 µs to 8.7 µs</td></tr><tr><td><code>sprite_<wbr>pack_<wbr>2048</code></td><td>pack 2,048 sprite instances</td><td class="n">11.4 µs</td><td class="n">11.3 µs to 11.9 µs</td></tr><tr><td><code>math_<wbr>mat4_<wbr>mul_<wbr>chain_<wbr>4096</code></td><td>multiply a chain of 4,096 4x4 matrices</td><td class="n">20.1 µs</td><td class="n">19.6 µs to 20.8 µs</td></tr></tbody></table></div>
+<h2>At a glance</h2>
+<p>Median time per iteration, logarithmic scale. The tables above are the accessible form of this chart.</p>
+</div><div class="wide"><svg class="chart" viewBox="0 0 760 692" role="img" aria-labelledby="chart-title"><title id="chart-title">Median time per benchmark, logarithmic scale</title><text x="290" y="25" text-anchor="end" class="t">rigid_step_100_boxes</text><rect x="300" y="13" width="192.7" height="15" rx="2" class="bar"/><text x="500.7" y="25" class="t v">391.4 µs</text><text x="290" y="51" text-anchor="end" class="t">rigid_step_400_boxes</text><rect x="300" y="39" width="244.2" height="15" rx="2" class="bar"/><text x="552.2" y="51" class="t v">1.73 ms</text><text x="290" y="77" text-anchor="end" class="t">rigid_step_chain_32_joints</text><rect x="300" y="65" width="183.1" height="15" rx="2" class="bar"/><text x="491.1" y="77" class="t v">296.1 µs</text><text x="290" y="103" text-anchor="end" class="t">nav_astar_grid_256</text><rect x="300" y="91" width="286.5" height="15" rx="2" class="bar"/><text x="594.5" y="103" class="t v">5.88 ms</text><text x="290" y="129" text-anchor="end" class="t">nav_jps_grid_256</text><rect x="300" y="117" width="170.3" height="15" rx="2" class="bar"/><text x="478.3" y="129" class="t v">204.7 µs</text><text x="290" y="155" text-anchor="end" class="t">nav_crowd_100_agents_x32_ticks ÷ 32</text><rect x="300" y="143" width="144.0" height="15" rx="2" class="bar"/><text x="452.0" y="155" class="t v">95.6 µs</text><text x="290" y="181" text-anchor="end" class="t">nav_crowd_400_agents_x32_ticks ÷ 32</text><rect x="300" y="169" width="205.7" height="15" rx="2" class="bar"/><text x="513.7" y="181" class="t v">568.8 µs</text><text x="290" y="207" text-anchor="end" class="t">anim_100_characters_60_joints</text><rect x="300" y="195" width="213.5" height="15" rx="2" class="bar"/><text x="521.5" y="207" class="t v">712.8 µs</text><text x="290" y="233" text-anchor="end" class="t">anim_400_characters_60_joints</text><rect x="300" y="221" width="264.1" height="15" rx="2" class="bar"/><text x="572.1" y="233" class="t v">3.08 ms</text><text x="290" y="259" text-anchor="end" class="t">canvas_record_2700_primitives</text><rect x="300" y="247" width="153.3" height="15" rx="2" class="bar"/><text x="461.3" y="259" class="t v">125.1 µs</text><text x="290" y="285" text-anchor="end" class="t">font_layout_2000_chars</text><rect x="300" y="273" width="111.2" height="15" rx="2" class="bar"/><text x="419.2" y="285" class="t v">37.1 µs</text><text x="290" y="311" text-anchor="end" class="t">font_rasterize_glyph_32px</text><rect x="300" y="299" width="32.6" height="15" rx="2" class="bar"/><text x="340.6" y="311" class="t v">3.8 µs</text><text x="290" y="337" text-anchor="end" class="t">font_sdf_glyph_48px_spread_6</text><rect x="300" y="325" width="155.6" height="15" rx="2" class="bar"/><text x="463.6" y="337" class="t v">134.0 µs</text><text x="290" y="363" text-anchor="end" class="t">image_decode_1024/png</text><rect x="300" y="351" width="354.1" height="15" rx="2" class="bar"/><text x="662.1" y="363" class="t v">41.53 ms</text><text x="290" y="389" text-anchor="end" class="t">image_decode_1024/qoi</text><rect x="300" y="377" width="294.1" height="15" rx="2" class="bar"/><text x="602.1" y="389" class="t v">7.33 ms</text><text x="290" y="415" text-anchor="end" class="t">image_decode_1024/tga_rle</text><rect x="300" y="403" width="276.0" height="15" rx="2" class="bar"/><text x="584.0" y="415" class="t v">4.34 ms</text><text x="290" y="441" text-anchor="end" class="t">image_mip_chain_1024</text><rect x="300" y="429" width="328.8" height="15" rx="2" class="bar"/><text x="636.8" y="441" class="t v">20.02 ms</text><text x="290" y="467" text-anchor="end" class="t">image_resize_1024_to_512</text><rect x="300" y="455" width="336.4" height="15" rx="2" class="bar"/><text x="644.4" y="467" class="t v">24.92 ms</text><text x="290" y="493" text-anchor="end" class="t">audio_mix_1_voices_1024_frames</text><rect x="300" y="481" width="90.2" height="15" rx="2" class="bar"/><text x="398.2" y="493" class="t v">20.2 µs</text><text x="290" y="519" text-anchor="end" class="t">audio_mix_16_voices_1024_frames</text><rect x="300" y="507" width="160.0" height="15" rx="2" class="bar"/><text x="468.0" y="519" class="t v">152.2 µs</text><text x="290" y="545" text-anchor="end" class="t">audio_mix_64_voices_1024_frames</text><rect x="300" y="533" width="202.0" height="15" rx="2" class="bar"/><text x="510.0" y="545" class="t v">511.6 µs</text><text x="290" y="571" text-anchor="end" class="t">ecs_iter_ordered_dense_4096</text><rect x="300" y="559" width="15.9" height="15" rx="2" class="bar"/><text x="323.9" y="571" class="t v">2.4 µs</text><text x="290" y="597" text-anchor="end" class="t">particle_update_4096</text><rect x="300" y="585" width="60.7" height="15" rx="2" class="bar"/><text x="368.7" y="597" class="t v">8.6 µs</text><text x="290" y="623" text-anchor="end" class="t">ui_frame_1024</text><rect x="300" y="611" width="59.8" height="15" rx="2" class="bar"/><text x="367.8" y="623" class="t v">8.4 µs</text><text x="290" y="649" text-anchor="end" class="t">sprite_pack_2048</text><rect x="300" y="637" width="70.5" height="15" rx="2" class="bar"/><text x="378.5" y="649" class="t v">11.4 µs</text><text x="290" y="675" text-anchor="end" class="t">math_mat4_mul_chain_4096</text><rect x="300" y="663" width="90.0" height="15" rx="2" class="bar"/><text x="398.0" y="675" class="t v">20.1 µs</text></svg></div><div class="text roomy">
+<h2>Scene rendering</h2><p>The renderer&#x27;s own stress scene, rendered offscreen at 1280 x 720: 10,000 cubes over 16 materials, 502 lights (490 visible after culling), a sun with cascaded shadows, a shadowed spot light and a shadowed point light, 100 glow billboards and fog. Each run averages 30 frames of CPU frame composition, submission and waiting for the GPU. Seven runs on the discrete GPU (NVIDIA GeForce RTX 5070; the engine picks a discrete adapter first), release build, on 17 December 2026 with the GPU otherwise idle (under 5% utilisation before each run): median 2.67 ms per frame, range 2.64 to 2.71 ms.</p><pre><code>$ cargo run -p renew-render --release --example showcase -- stress.png stress
+...
+    draws_submitted: 10038,
+    lights_submitted: 502,
+    lights_visible: 490,
+2.67 ms per frame (CPU compose + submit + offscreen wait), averaged over 30</code></pre>
+<h2>Determinism</h2><p>Two runs of renew determinism --emit each wrote 15 digests for windows/x86_64 (rustc 1.100.1), and the two files are byte-identical (SHA-256 8787f498...1bc3). The digests quoted in the README match them. The showcase physics scene ends with digest 0x657036584b5b2a90 in two headless runs and in a capture run, so drawing the scene does not change the simulation. One machine can only show that runs repeat; agreement across platforms is what CI&#x27;s five-target comparison checks.</p><pre><code>$ cargo run --bin renew -- determinism --emit windows.json
+wrote 15 digests for windows/x86_64 to windows.json
+
+$ cargo run -p renew-sample-showcase --release -- --headless --ticks 192 -- --scene physics
+renew-app name=showcase mode=headless ticks=192 frames=192 dropped=0 seed=0 digest=657036584b5b2a90</code></pre>
+<h2>How to run them</h2>
+<pre><code>cargo bench -p renew-bench                      # everything
+cargo bench -p renew-bench --bench physics      # one file
+RENEW_BENCH_FONT=/path/to/a/font.ttf cargo bench -p renew-bench --bench font</code></pre>
+<p>Physics, navigation and animation compute in fixed point under the simulation rules, so their results are the same on every machine and only the time varies.</p><p>The canvas benchmark times command recording on the CPU; turning the commands into vertices and drawing them needs a GPU and is not in this table.</p>
+<p>Sources: <a href="https://github.com/renew-engine/renew/tree/main/bench/suite/benches"><code>bench/suite/benches</code></a>. CI does not gate on these timings because hosted runners are too noisy. It gates on allocation counts, which do not vary between runs.</p>
+</div></section>
+</main>
+<footer class="site-footer">
+  <div class="wide foot">
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="features/">Features</a> · <a href="benchmarks.html">Benchmarks</a> · <a href="faq.html">FAQ</a> · <a href="brand.html">Brand</a> · <a href="llms.txt">llms.txt</a></p>
+  </div>
+</footer>
+<script>(function(){var b=document.getElementById("theme");if(!b)return;function cur(){var t=document.documentElement.dataset.theme;if(t)return t;return matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}function label(){b.setAttribute("aria-label",cur()==="dark"?"Switch to light theme":"Switch to dark theme")}label();b.addEventListener("click",function(){var n=cur()==="dark"?"light":"dark";document.documentElement.dataset.theme=n;try{localStorage.setItem("renew-theme",n)}catch(_){}label()})})();</script>
+</body>
+</html>

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>renew FAQ: frequently asked questions</title>
+<meta name="description" content="Answers about the renew game engine: license and cost, production readiness, AI coding assistants, determinism, platforms, graphics API, editor, scripting, 2D, multiplayer and performance.">
+<link rel="canonical" href="https://renew-engine.github.io/renew/faq.html">
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="renew">
+<meta property="og:url" content="https://renew-engine.github.io/renew/faq.html">
+<meta property="og:title" content="renew FAQ: frequently asked questions">
+<meta property="og:description" content="Answers about the renew game engine: license and cost, production readiness, AI coding assistants, determinism, platforms, graphics API, editor, scripting, 2D, multiplayer and performance.">
+<meta property="og:image" content="https://renew-engine.github.io/renew/og/faq.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="renew, a free and open-source game engine in Rust">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="renew FAQ: frequently asked questions">
+<meta name="twitter:description" content="Answers about the renew game engine: license and cost, production readiness, AI coding assistants, determinism, platforms, graphics API, editor, scripting, 2D, multiplayer and performance.">
+<meta name="twitter:image" content="https://renew-engine.github.io/renew/og/faq.png">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt">
+<link rel="stylesheet" href="site.css">
+<script>try{var t=localStorage.getItem("renew-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(_){}</script>
+<script type="application/ld+json">{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Home",
+     "item": "https://renew-engine.github.io/renew/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "FAQ",
+     "item": "https://renew-engine.github.io/renew/faq.html"
+    }
+   ]
+  },
+  {
+   "@type": "FAQPage",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "What is renew?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "renew is a free, open-source game engine written in Rust and licensed under Apache-2.0. Its simulation is bit-deterministic, its renderer uses Vulkan, and every capability can be driven from a command line that answers in JSON."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is renew free for commercial games?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. The Apache-2.0 license allows commercial use, modification and distribution with no royalties, and carries an explicit patent grant."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is renew ready for a production game?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. renew is in early development: APIs change between releases and no crate has reached stable maturity. Today it suits experiments, prototypes, tools and simulations."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How do I use renew with an AI coding assistant?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Start the project with renew new, which writes an AGENTS.md (and an identical CLAUDE.md) describing the commands and the engine's conventions, and a .mcp.json registering the renew-mcp server. The assistant then builds and tests from the command line or through MCP, checks behaviour by running the game with --headless --ticks N and comparing the printed digest, and checks pictures with --shot out.png. Every renew command takes --json and answers with a schema-versioned document."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does renew have an MCP server?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. renew-mcp is a Model Context Protocol server over standard input and output. It exposes project creation from templates, check, build and test with summarised diagnostics, headless runs, screenshots returned as images, determinism checks, model import, texture processing, atlas packing, font and navigation-mesh baking, asset packs and the engine's crate documentation. It reads and writes only inside the project directory it is given and runs no shell commands. Install it with cargo install --path tools/mcp from an engine checkout; projects made with renew new register it in their .mcp.json."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How do I start a new game with renew?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "From an engine checkout, run cargo run --bin renew -- new my-game --template 3d. The templates are 3d, 2d, ui and headless. Each project builds, runs in a window, runs headless with a digest and writes screenshots, and comes with an AGENTS.md (and an identical CLAUDE.md) for coding assistants and a .mcp.json for the MCP server."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What does deterministic mean in renew?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Given the same source revision, toolchain, build profile, seed and input trace, the simulation produces bit-identical state on every supported target. CI compares digests from five targets against each other on every commit. Rendering and audio use floating point and are outside that guarantee."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Why does renew use fixed point instead of floating point?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Floating-point results can differ between compilers, instruction sets and maths libraries, which breaks lockstep multiplayer and replays. Q47.16 fixed-point arithmetic is integer arithmetic, so it gives the same bits on every target."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Which platforms does renew support?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Windows, Linux and macOS run the full test suite. Android and iOS compile and pass the determinism check on an emulator and a simulator."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Which graphics API does renew use?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Vulkan 1.3, through an internal interface built on the ash crate, with MoltenVK on Apple platforms. No Vulkan type appears in that interface's public API."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does renew have an editor?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. Games are built in code and from the command line. A planned editor would be one more client of the same public APIs."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does renew have a scripting language?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. Games are written in Rust."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can renew make 2D games?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes, with sprites, the vector canvas, the UI framework and 2D collision detection. 2D rigid-body dynamics are not there yet."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does renew support multiplayer?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Partly. It has an inputs-only lockstep datagram codec (renew-net), and the deterministic simulation is what lockstep and replays need. Snapshot and rollback networking are not there yet."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How does renew compare with other Rust game engines?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "renew is younger and smaller than established Rust engines. It differs in three choices: a fixed-point simulation whose digests CI compares across platforms, a command line with JSON output for every operation, and a crate graph where every optional crate can be removed. If you need a large ecosystem or a visual editor today, choose an established engine."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can I use one renew crate without the rest of the engine?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. Each crate is an ordinary Rust library, and 27 of them are published on crates.io. Outside the five core crates, each one can be left out of a build."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How fast is renew?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "See the benchmarks page for measured numbers, each with the machine, toolchain, build profile and method that produced it."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How do I report a bug or contribute?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Open an issue on GitHub. CONTRIBUTING.md in the repository has the workflow and the bar a change is held to."
+     }
+    }
+   ]
+  }
+ ]
+}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wide bar">
+    <a class="brand" href="" aria-label="renew home"><svg class="lockup" viewBox="0 0 207.4 34.7" width="104" height="17.4" aria-hidden="true" focusable="false"><defs><clipPath id="b1"><circle cx="67" cy="76" r="28.5"/></clipPath><clipPath id="b2"><circle cx="205" cy="76" r="28.5"/></clipPath></defs><g transform="translate(-4.42,-4.42)" fill="none" stroke="currentColor"><g transform="scale(0.68)" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round"><path d="M10,44 L10,22 A12,12 0 0 1 22,10 L42,10 A12,12 0 0 1 54,22 L54,42 A12,12 0 0 1 42,54 L32,54 A8,8 0 0 1 24,46 L24,26"/></g><g transform="translate(54.1,7.51) scale(0.5)" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"><g transform="translate(0,-47.5)"><path d="M4.5,47.5 V104.5"/><path d="M4.5,76 A24,24 0 0 1 28.5,52"/><path d="M43,76 H100" clip-path="url(#b1)"/><path d="M91,76 A24,24 0 1 0 86.66,89.77"/><path d="M114,104.5 V74 A22,22 0 0 1 158,74 V104.5"/><path d="M181,76 H238" clip-path="url(#b2)"/><path d="M229,76 A24,24 0 1 0 224.66,89.77"/><path d="M249,49 L264.5,92.5 L280,58.4 L295.5,92.5 L311,49"/></g></g></g></svg></a>
+    <nav aria-label="Main"><ul><li><a href="features/">Features</a></li><li><a href="showcase.html">Showcase</a></li><li><a href="ai-assistants.html">AI assistants</a></li><li><a href="benchmarks.html">Benchmarks</a></li><li><a href="determinism.html">Determinism</a></li><li><a href="getting-started.html">Get started</a></li><li><a href="faq.html" aria-current="page">FAQ</a></li><li><a href="https://github.com/renew-engine/renew">GitHub</a></li></ul></nav>
+    <button id="theme" class="theme" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+<main id="main">
+<section class="page"><div class="text">
+<p class="eyebrow">FAQ</p>
+<h1>Frequently asked questions about renew</h1>
+<div class="qa"><h2 id="q0">What is renew?</h2><p>renew is a free, open-source game engine written in Rust and licensed under Apache-2.0. Its simulation is bit-deterministic, its renderer uses Vulkan, and every capability can be driven from a command line that answers in JSON.</p></div><div class="qa"><h2 id="q1">Is renew free for commercial games?</h2><p>Yes. The Apache-2.0 license allows commercial use, modification and distribution with no royalties, and carries an explicit patent grant.</p></div><div class="qa"><h2 id="q2">Is renew ready for a production game?</h2><p>No. renew is in early development: APIs change between releases and no crate has reached stable maturity. Today it suits experiments, prototypes, tools and simulations.</p></div><div class="qa"><h2 id="q3">How do I use renew with an AI coding assistant?</h2><p>Start the project with renew new, which writes an AGENTS.md (and an identical CLAUDE.md) describing the commands and the engine&#x27;s conventions, and a .mcp.json registering the renew-mcp server. The assistant then builds and tests from the command line or through MCP, checks behaviour by running the game with --headless --ticks N and comparing the printed digest, and checks pictures with --shot out.png. Every renew command takes --json and answers with a schema-versioned document.</p></div><div class="qa"><h2 id="q4">Does renew have an MCP server?</h2><p>Yes. renew-mcp is a Model Context Protocol server over standard input and output. It exposes project creation from templates, check, build and test with summarised diagnostics, headless runs, screenshots returned as images, determinism checks, model import, texture processing, atlas packing, font and navigation-mesh baking, asset packs and the engine&#x27;s crate documentation. It reads and writes only inside the project directory it is given and runs no shell commands. Install it with cargo install --path tools/mcp from an engine checkout; projects made with renew new register it in their .mcp.json.</p></div><div class="qa"><h2 id="q5">How do I start a new game with renew?</h2><p>From an engine checkout, run cargo run --bin renew -- new my-game --template 3d. The templates are 3d, 2d, ui and headless. Each project builds, runs in a window, runs headless with a digest and writes screenshots, and comes with an AGENTS.md (and an identical CLAUDE.md) for coding assistants and a .mcp.json for the MCP server.</p></div><div class="qa"><h2 id="q6">What does deterministic mean in renew?</h2><p>Given the same source revision, toolchain, build profile, seed and input trace, the simulation produces bit-identical state on every supported target. CI compares digests from five targets against each other on every commit. Rendering and audio use floating point and are outside that guarantee.</p></div><div class="qa"><h2 id="q7">Why does renew use fixed point instead of floating point?</h2><p>Floating-point results can differ between compilers, instruction sets and maths libraries, which breaks lockstep multiplayer and replays. Q47.16 fixed-point arithmetic is integer arithmetic, so it gives the same bits on every target.</p></div><div class="qa"><h2 id="q8">Which platforms does renew support?</h2><p>Windows, Linux and macOS run the full test suite. Android and iOS compile and pass the determinism check on an emulator and a simulator.</p></div><div class="qa"><h2 id="q9">Which graphics API does renew use?</h2><p>Vulkan 1.3, through an internal interface built on the ash crate, with MoltenVK on Apple platforms. No Vulkan type appears in that interface&#x27;s public API.</p></div><div class="qa"><h2 id="q10">Does renew have an editor?</h2><p>No. Games are built in code and from the command line. A planned editor would be one more client of the same public APIs.</p></div><div class="qa"><h2 id="q11">Does renew have a scripting language?</h2><p>No. Games are written in Rust.</p></div><div class="qa"><h2 id="q12">Can renew make 2D games?</h2><p>Yes, with sprites, the vector canvas, the UI framework and 2D collision detection. 2D rigid-body dynamics are not there yet.</p></div><div class="qa"><h2 id="q13">Does renew support multiplayer?</h2><p>Partly. It has an inputs-only lockstep datagram codec (renew-net), and the deterministic simulation is what lockstep and replays need. Snapshot and rollback networking are not there yet.</p></div><div class="qa"><h2 id="q14">How does renew compare with other Rust game engines?</h2><p>renew is younger and smaller than established Rust engines. It differs in three choices: a fixed-point simulation whose digests CI compares across platforms, a command line with JSON output for every operation, and a crate graph where every optional crate can be removed. If you need a large ecosystem or a visual editor today, choose an established engine.</p></div><div class="qa"><h2 id="q15">Can I use one renew crate without the rest of the engine?</h2><p>Yes. Each crate is an ordinary Rust library, and 27 of them are published on crates.io. Outside the five core crates, each one can be left out of a build.</p></div><div class="qa"><h2 id="q16">How fast is renew?</h2><p>See the benchmarks page for measured numbers, each with the machine, toolchain, build profile and method that produced it.</p></div><div class="qa"><h2 id="q17">How do I report a bug or contribute?</h2><p>Open an issue on GitHub. CONTRIBUTING.md in the repository has the workflow and the bar a change is held to.</p></div>
+</div></section>
+</main>
+<footer class="site-footer">
+  <div class="wide foot">
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="features/">Features</a> · <a href="benchmarks.html">Benchmarks</a> · <a href="faq.html">FAQ</a> · <a href="brand.html">Brand</a> · <a href="llms.txt">llms.txt</a></p>
+  </div>
+</footer>
+<script>(function(){var b=document.getElementById("theme");if(!b)return;function cur(){var t=document.documentElement.dataset.theme;if(t)return t;return matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}function label(){b.setAttribute("aria-label",cur()==="dark"?"Switch to light theme":"Switch to dark theme")}label();b.addEventListener("click",function(){var n=cur()==="dark"?"light":"dark";document.documentElement.dataset.theme=n;try{localStorage.setItem("renew-theme",n)}catch(_){}label()})})();</script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assets and data: models, images, packs, saves and localisation | renew game engine</title>
+<meta name="description" content="renew&#x27;s content pipeline: glTF, OBJ, STL and PLY import; PNG, JPEG, WebP, EXR and more; asset loading with hot reload; packs; save files; CSV, JSON and localisation.">
+<link rel="canonical" href="https://renew-engine.github.io/renew/features/content.html">
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="renew">
+<meta property="og:url" content="https://renew-engine.github.io/renew/features/content.html">
+<meta property="og:title" content="Assets and data: models, images, packs, saves and localisation">
+<meta property="og:description" content="renew&#x27;s content pipeline: glTF, OBJ, STL and PLY import; PNG, JPEG, WebP, EXR and more; asset loading with hot reload; packs; save files; CSV, JSON and localisation.">
+<meta property="og:image" content="https://renew-engine.github.io/renew/og/content.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Assets and data: models, images, packs, saves and localisation">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Assets and data: models, images, packs, saves and localisation">
+<meta name="twitter:description" content="renew&#x27;s content pipeline: glTF, OBJ, STL and PLY import; PNG, JPEG, WebP, EXR and more; asset loading with hot reload; packs; save files; CSV, JSON and localisation.">
+<meta name="twitter:image" content="https://renew-engine.github.io/renew/og/content.png">
+<link rel="icon" href="../favicon.ico" sizes="48x48">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="manifest" href="../site.webmanifest">
+<link rel="alternate" type="text/plain" title="llms.txt" href="../llms.txt">
+<link rel="stylesheet" href="../site.css">
+<script>try{var t=localStorage.getItem("renew-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(_){}</script>
+<script type="application/ld+json">{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Home",
+     "item": "https://renew-engine.github.io/renew/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Features",
+     "item": "https://renew-engine.github.io/renew/features/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Assets and data",
+     "item": "https://renew-engine.github.io/renew/features/content.html"
+    }
+   ]
+  }
+ ]
+}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wide bar">
+    <a class="brand" href="../" aria-label="renew home"><svg class="lockup" viewBox="0 0 207.4 34.7" width="104" height="17.4" aria-hidden="true" focusable="false"><defs><clipPath id="b1"><circle cx="67" cy="76" r="28.5"/></clipPath><clipPath id="b2"><circle cx="205" cy="76" r="28.5"/></clipPath></defs><g transform="translate(-4.42,-4.42)" fill="none" stroke="currentColor"><g transform="scale(0.68)" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round"><path d="M10,44 L10,22 A12,12 0 0 1 22,10 L42,10 A12,12 0 0 1 54,22 L54,42 A12,12 0 0 1 42,54 L32,54 A8,8 0 0 1 24,46 L24,26"/></g><g transform="translate(54.1,7.51) scale(0.5)" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"><g transform="translate(0,-47.5)"><path d="M4.5,47.5 V104.5"/><path d="M4.5,76 A24,24 0 0 1 28.5,52"/><path d="M43,76 H100" clip-path="url(#b1)"/><path d="M91,76 A24,24 0 1 0 86.66,89.77"/><path d="M114,104.5 V74 A22,22 0 0 1 158,74 V104.5"/><path d="M181,76 H238" clip-path="url(#b2)"/><path d="M229,76 A24,24 0 1 0 224.66,89.77"/><path d="M249,49 L264.5,92.5 L280,58.4 L295.5,92.5 L311,49"/></g></g></g></svg></a>
+    <nav aria-label="Main"><ul><li><a href="../features/" aria-current="page">Features</a></li><li><a href="../showcase.html">Showcase</a></li><li><a href="../ai-assistants.html">AI assistants</a></li><li><a href="../benchmarks.html">Benchmarks</a></li><li><a href="../determinism.html">Determinism</a></li><li><a href="../getting-started.html">Get started</a></li><li><a href="../faq.html">FAQ</a></li><li><a href="https://github.com/renew-engine/renew">GitHub</a></li></ul></nav>
+    <button id="theme" class="theme" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+<main id="main">
+<article class="page"><div class="text">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="./">Features</a> / <span>Assets and data</span></nav>
+<h1>Assets and data: models, images, packs, saves and localisation</h1>
+<p class="lead">Readers and writers for models, images, packs, saves and text data. Each reader treats its input as untrusted and refuses what it cannot read with a named error.</p>
+</div>
+
+<div class="text">
+<h2>What exists</h2>
+<ul class="ticks"><li>Model import: glTF 2.0 with skins and animation, OBJ, STL and PLY, into one plain-data scene, plus a cooked binary form.</li><li>Image decoding by content: PNG, JPEG (baseline and progressive), WebP, TGA, BMP, HDR, OpenEXR, QOI, DDS and KTX2; encoders, resizing, mip chains, atlas packing and BC1 to BC5 compression.</li><li>Asset loading: a virtual file system, typed handles, background loading, hot reload and a memory budget.</li><li>Content-addressed asset packs with a reader that validates every field.</li><li>Save files: a versioned container with LZ4 compression, checksums, atomic writes with backups, slots and migrations.</li><li>CSV tables, JSON reading and writing, and localisation with CLDR plural rules and number, list and message formatting.</li></ul>
+<h2>Not there yet</h2>
+<ul><li>BC7 and BC6H, KTX2 supercompression, ASTC and ETC.</li><li>A JPEG encoder; GIF, PSD and TIFF.</li><li>FBX import.</li></ul>
+<h2>Status</h2>
+<p>renew-image, renew-jpeg, renew-assets, renew-save, renew-csv and renew-l10n are new in this release; model import, PNG, JSON and packs are established. renew as a whole is in early development; APIs change between releases.</p>
+<h2>Crates</h2>
+<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/mesh"><code>renew-mesh</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/image"><code>renew-image</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/jpeg"><code>renew-jpeg</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/png"><code>renew-png</code></a> · <a href="https://docs.rs/renew-png">API</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/assets"><code>renew-assets</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/asset"><code>renew-asset</code></a> · <a href="https://docs.rs/renew-asset">API</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/save"><code>renew-save</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/csv"><code>renew-csv</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/json"><code>renew-json</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/l10n"><code>renew-l10n</code></a></li></ul>
+
+<p class="more"><a href="./">All feature areas</a></p>
+</div></article>
+</main>
+<footer class="site-footer">
+  <div class="wide foot">
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="../features/">Features</a> · <a href="../benchmarks.html">Benchmarks</a> · <a href="../faq.html">FAQ</a> · <a href="../brand.html">Brand</a> · <a href="../llms.txt">llms.txt</a></p>
+  </div>
+</footer>
+<script>(function(){var b=document.getElementById("theme");if(!b)return;function cur(){var t=document.documentElement.dataset.theme;if(t)return t;return matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}function label(){b.setAttribute("aria-label",cur()==="dark"?"Switch to light theme":"Switch to dark theme")}label();b.addEventListener("click",function(){var n=cur()==="dark"?"light":"dark";document.documentElement.dataset.theme=n;try{localStorage.setItem("renew-theme",n)}catch(_){}label()})})();</script>
+</body>
+</html>
