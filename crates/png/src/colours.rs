@@ -86,12 +86,7 @@ mod tests {
     }
 
     fn read(shape: &Shape) -> Image {
-        decode(&file(shape)).unwrap_or_else(|error| {
-            panic!(
-                "colour {} at depth {} did not decode: {error:?}",
-                shape.colour, shape.depth
-            )
-        })
+        decode(&file(shape)).expect("every colour and depth decodes")
     }
 
     /// **Greyscale becomes grey, on every channel, and opaque.**

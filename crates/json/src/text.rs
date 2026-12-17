@@ -95,10 +95,13 @@ impl<'a> Str<'a> {
     ///
     /// The convenient spelling of [`decode_into`](Self::decode_into),
     /// for a caller that wants one string rather than a document's
-    /// worth.
+    /// worth. The buffer is allocated once, at the length of the string
+    /// as written: decoding an escape never lengthens it, so that is
+    /// room enough, and a caller that counts what it allocates can count
+    /// exactly that.
     #[must_use]
     pub fn decode(self) -> String {
-        let mut out = String::new();
+        let mut out = String::with_capacity(self.text.len());
         self.decode_into(&mut out);
         out
     }
@@ -233,9 +236,7 @@ mod tests {
 
     /// The character a code point names, for an expectation.
     fn character(code: u32) -> String {
-        char::from_u32(code)
-            .unwrap_or_else(|| panic!("{code:#x} is a character"))
-            .to_string()
+        char::from_u32(code).unwrap().to_string()
     }
 
     /// A JSON string spelling `codes` as unicode escapes, wrapped in
@@ -261,13 +262,8 @@ mod tests {
 
     /// The one string in a document of one string.
     fn only(text: &str) -> String {
-        let document = Json::parse(text.as_bytes())
-            .unwrap_or_else(|error| panic!("`{text}` was refused: {error}"));
-        document
-            .root()
-            .as_str()
-            .unwrap_or_else(|error| panic!("`{text}` is not a string: {error}"))
-            .decode()
+        let document = Json::parse(text.as_bytes()).unwrap();
+        document.root().as_str().unwrap().decode()
     }
 
     /// **Every escape decodes to the character it names.**

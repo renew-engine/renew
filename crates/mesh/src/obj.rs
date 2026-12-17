@@ -57,7 +57,9 @@
 
 use std::collections::BTreeSet;
 
+use crate::data::{MeshData, Submesh};
 use crate::error::{MeshError, quoted};
+use crate::ops::SoupOptions;
 use crate::{Mesh, refuse_over_ceiling};
 
 /// The most corners one face may name.
@@ -537,4 +539,102 @@ fn resolve(word: &str, count: usize, line: u32, face: u32) -> Result<usize, Mesh
         count,
         face,
     })
+}
+
+/// Read an OBJ file into an indexed mesh, with one submesh per run of
+/// faces drawn with one material.
+///
+/// The returned names are the material slots the submeshes index: the
+/// `usemtl` names in the order the file first uses them. Faces that come
+/// before any `usemtl` are drawn with a slot named by the empty string.
+///
+/// Texture coordinates are flipped vertically, because this format puts
+/// their origin at the image's bottom left and [`MeshData`] puts it at
+/// the top left. Normals the file states are kept; missing ones are
+/// computed smooth. Use [`read_mesh_data_with`] to choose otherwise.
+///
+/// # Errors
+///
+/// A [`MeshError`], exactly as [`read`] gives.
+pub fn read_mesh_data(bytes: &[u8]) -> Result<(MeshData, Vec<String>), MeshError> {
+    read_mesh_data_with(
+        bytes,
+        &SoupOptions {
+            flip_v: true,
+            ..SoupOptions::default()
+        },
+    )
+}
+
+/// Read an OBJ file into an indexed mesh with stated conversion options.
+///
+/// See [`read_mesh_data`] for what the two returned values are.
+///
+/// # Errors
+///
+/// A [`MeshError`], exactly as [`read`] gives.
+pub fn read_mesh_data_with(
+    bytes: &[u8],
+    options: &SoupOptions,
+) -> Result<(MeshData, Vec<String>), MeshError> {
+    let soup = read(bytes)?;
+    let mut mesh = soup.to_mesh_data_with(options);
+
+    // `read` accepted the file, so it is text and every face has at
+    // least three corners; a face of `n` corners became `n - 2`
+    // triangles, in order. Walking the same lines again recovers which
+    // material each run of triangles was drawn with.
+    let text = core::str::from_utf8(bytes).unwrap_or("");
+    let mut names: Vec<String> = Vec::new();
+    let mut runs: Vec<Submesh> = Vec::new();
+    let mut current: Option<u32> = None;
+    let mut first_index = 0_u32;
+    for source in text.lines() {
+        let mut words = source.split_ascii_whitespace();
+        match words.next() {
+            Some("usemtl") => {
+                let name = words.next().unwrap_or("");
+                let slot = names
+                    .iter()
+                    .position(|seen| seen == name)
+                    .unwrap_or_else(|| {
+                        names.push(name.to_owned());
+                        names.len() - 1
+                    });
+                current = Some(u32::try_from(slot).unwrap_or(u32::MAX));
+            }
+            Some("f") => {
+                let triangles = words.count().saturating_sub(2);
+                let index_count = u32::try_from(triangles * 3).unwrap_or(u32::MAX);
+                let material = *current.get_or_insert_with(|| {
+                    let slot = names.iter().position(String::is_empty).unwrap_or_else(|| {
+                        names.push(String::new());
+                        names.len() - 1
+                    });
+                    u32::try_from(slot).unwrap_or(u32::MAX)
+                });
+                match runs.last_mut() {
+                    Some(last) if last.material == material => {
+                        last.index_count = last.index_count.saturating_add(index_count);
+                    }
+                    _ => runs.push(Submesh {
+                        first_index,
+                        index_count,
+                        material,
+                    }),
+                }
+                first_index = first_index.saturating_add(index_count);
+            }
+            _ => {}
+        }
+    }
+    // The runs must account for every index exactly; if the two walks
+    // ever disagree the mesh keeps its single implicit run rather than
+    // carrying submeshes that point at the wrong triangles.
+    if first_index as usize == mesh.indices.len() {
+        mesh.submeshes = runs;
+    } else {
+        names.clear();
+    }
+    Ok((mesh, names))
 }

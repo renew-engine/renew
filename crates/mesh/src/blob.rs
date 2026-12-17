@@ -145,13 +145,103 @@ const VEC2: usize = 8;
 /// rather than being handled, because there is no handling that helps.
 /// The lengths are what tell the reader where each array begins, so a
 /// mesh whose arrays disagree with its corner count does not fail to
-/// write — it writes a *different, well-formed mesh*. One with a single
-/// corner normal and six texture coordinates comes back with three of
-/// each, silently, and nothing downstream can tell. A refusal would be
-/// kinder than that and an assertion is kinder still, because it fires
-/// where the mistake is rather than where it is noticed.
+/// write — it would write a *different, well-formed mesh*. One with a
+/// single corner normal and six texture coordinates would come back with
+/// three of each, silently, and nothing downstream could tell.
+///
+/// **A build without assertions does not write that different mesh.**
+/// The contract is checked in every build; where there is no assertion
+/// to stop on, a mesh that breaks it writes **no bytes at all**, which
+/// [`read`] refuses by name. [`try_write`] is the same function with the
+/// refusal said out loud, for a caller that would rather be told.
 #[must_use]
 pub fn write(mesh: &Mesh) -> Vec<u8> {
+    // The same five rules `check` states, asserted one by one so the
+    // message says which was broken. They cost nothing where they are
+    // compiled out, which is why `check` runs below as well.
+    if check(mesh).is_err() {
+        assert_contract(mesh);
+        return Vec::new();
+    }
+    encode(mesh)
+}
+
+/// Write a mesh as a blob, or say which rule of the contract it breaks.
+///
+/// # Errors
+///
+/// [`MeshError::NoGeometry`] for a mesh with no triangles,
+/// [`MeshError::StreamLengthMismatch`] for positions that are not whole
+/// triangles or an optional array that is neither empty nor its full
+/// length, [`MeshError::NotFinite`] for a float that is not finite, and
+/// [`MeshError::TooLarge`] for a mesh past the geometry ceiling.
+pub fn try_write(mesh: &Mesh) -> Result<Vec<u8>, MeshError> {
+    check(mesh)?;
+    Ok(encode(mesh))
+}
+
+/// Whether a mesh holds the invariants [`write()`] requires.
+///
+/// # Errors
+///
+/// The first rule it breaks; see [`try_write`].
+pub fn check(mesh: &Mesh) -> Result<(), MeshError> {
+    let corners = mesh.positions.len();
+    if corners == 0 {
+        return Err(MeshError::NoGeometry);
+    }
+    let lengths = [
+        ("positions", corners, corners / 3 * 3),
+        ("face normals", mesh.face_normals.len(), corners / 3),
+        ("corner normals", mesh.corner_normals.len(), corners),
+        (
+            "corner texture coordinates",
+            mesh.corner_texcoords.len(),
+            corners,
+        ),
+    ];
+    for (at, (stream, found, expected)) in lengths.into_iter().enumerate() {
+        // The positions must be whole triangles; each optional array is
+        // either absent or exactly its full length.
+        if found != expected && (at == 0 || found != 0) {
+            return Err(MeshError::StreamLengthMismatch {
+                stream,
+                expected,
+                found,
+            });
+        }
+    }
+    let threes = [
+        ("position", &mesh.positions),
+        ("face normal", &mesh.face_normals),
+        ("corner normal", &mesh.corner_normals),
+    ];
+    for (field, rows) in threes {
+        if let Some(bad) = rows
+            .iter()
+            .position(|row| row.iter().any(|v| !v.is_finite()))
+        {
+            return Err(MeshError::NotFinite {
+                field,
+                index: u32::try_from(bad).unwrap_or(u32::MAX),
+            });
+        }
+    }
+    if let Some(bad) = mesh
+        .corner_texcoords
+        .iter()
+        .position(|row| row.iter().any(|v| !v.is_finite()))
+    {
+        return Err(MeshError::NotFinite {
+            field: "corner texture coordinate",
+            index: u32::try_from(bad).unwrap_or(u32::MAX),
+        });
+    }
+    refuse_over_ceiling(0, corners)
+}
+
+/// The contract, asserted rule by rule in a development build.
+fn assert_contract(mesh: &Mesh) {
     debug_assert!(
         !mesh.positions.is_empty() && mesh.positions.len().is_multiple_of(3),
         "a mesh is whole triangles and at least one: {} positions",
@@ -189,6 +279,10 @@ pub fn write(mesh: &Mesh) -> Vec<u8> {
         refuse_over_ceiling(0, mesh.positions.len()).is_ok(),
         "a mesh past the ceiling writes a blob no reader here will take back"
     );
+}
+
+/// The bytes of a mesh that holds the contract.
+fn encode(mesh: &Mesh) -> Vec<u8> {
     let mut present = 0;
     if !mesh.face_normals.is_empty() {
         present |= HAS_FACE_NORMALS;

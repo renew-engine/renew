@@ -57,17 +57,24 @@
 
 pub mod accessor;
 pub mod blob;
+pub mod cooked;
+pub mod data;
 pub mod data_uri;
 mod error;
+pub mod export;
 pub mod format;
 pub mod glb;
 pub mod gltf;
+pub mod import;
+pub mod meshopt;
 pub mod mtl;
 pub mod obj;
+pub mod ops;
 pub mod pbr;
 pub mod place;
 pub mod ply;
 pub mod primitive;
+pub mod scene;
 pub mod stl;
 
 /// The most geometry this reader will build out of one file, in bytes.
@@ -194,9 +201,11 @@ pub(crate) fn refuse_over_ceiling(have: usize, adding: usize) -> Result<(), Mesh
 }
 
 pub use accessor::{Accessor, AccessorError, BufferView, Component, Shape};
+pub use data::{MeshData, MeshDataError, Submesh};
 pub use data_uri::{DataUri, DataUriError};
 pub use error::MeshError;
 pub use glb::{Container, GlbError};
+pub use ops::{Normals, SoupOptions, UpAxis};
 // **`Material` is deliberately not re-exported here.** Two vocabularies
 // carry that name in this crate -- `pbr::Material` and `mtl::Material` --
 // and hoisting either to the crate root would make it the default

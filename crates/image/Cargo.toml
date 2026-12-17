@@ -1,0 +1,26 @@
+[package]
+name = "renew-image"
+description = "Images in memory: decoding, encoding, conversion, resizing and mip chains"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["image", "decoder", "texture", "webp", "gamedev"]
+categories = ["multimedia::images", "encoding", "game-development"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "One in-memory image type, the codecs that fill it, and the operations a texture pipeline needs."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = false
+
+[dependencies]
+renew-png = { version = "0.1.1", path = "../png" }
+renew-jpeg = { version = "0.1.1", path = "../jpeg" }
+
+[lints]
+workspace = true

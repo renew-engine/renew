@@ -348,7 +348,16 @@ fn decode(uri: &[u8], start: usize) -> Result<Vec<u8>, DataUriError> {
     }
 
     let groups = payload.len() / GROUP;
-    let mut out = Vec::with_capacity(groups * DECODED);
+    // Each padding character at the end stands for one byte that is not
+    // there, so the payload is allocated at exactly its length. Padding
+    // anywhere else is refused below before it could matter.
+    let padded = payload
+        .iter()
+        .rev()
+        .take(2)
+        .take_while(|&&byte| byte == PAD)
+        .count();
+    let mut out = Vec::with_capacity((groups * DECODED).saturating_sub(padded));
     for (group, chunk) in payload.as_chunks::<GROUP>().0.iter().enumerate() {
         let last = group + 1 == groups;
         let mut sextets = [0_u8; GROUP];

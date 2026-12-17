@@ -4,6 +4,15 @@
 //! back into pixels, and [`inflate::inflate`] is the decompressor it needs
 //! — the half of deflate this crate could previously only write.
 //!
+//! Those two are the narrow pair: 8-bit RGBA out, 8-bit RGBA in. Beside
+//! them sit the wide pair. [`read::read`] reads every PNG the
+//! specification defines — all depths from one bit to sixteen, Adam7
+//! interlacing, palettes with transparency — in the file's own sample
+//! layout, and hands back its `gAMA` and `sRGB` chunks. [`write::write`]
+//! writes greyscale, grey + alpha, RGB and RGBA at 8 or 16 bits with
+//! adaptive row filters and dynamic Huffman codes, which is the encoder
+//! for photographs and textures.
+//!
 //! # Why this exists rather than a crate
 //!
 //! Every dependency is presumed rejected until it earns itself, and a
@@ -66,6 +75,8 @@
 mod colours;
 pub mod decode;
 pub mod inflate;
+pub mod read;
+pub mod write;
 
 /// The CRC a chunk carries: its type and its body, hashed together.
 ///

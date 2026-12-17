@@ -1,11 +1,17 @@
 # renew-mesh
 
-Readers for the mesh files other tools write — STL, PLY and OBJ so far, plus the
-MTL material libraries an OBJ refers to, the binary glTF container and the glTF documents that travel on their
-own, and a
-canonical blob for keeping what was read without parsing the original again.
+Readers for the mesh files other tools write: STL, PLY and OBJ, the MTL
+material libraries an OBJ refers to, the binary glTF container and
+stand-alone glTF documents, plus a canonical blob for keeping what was
+read without parsing the original again.
 Bytes in, validated geometry out, and nothing else: this crate never opens a
 file, never takes a path, and never reads a clock.
+
+On top of the readers sits a model importer: a whole glTF 2.0 asset —
+hierarchy, skins, animations, morph targets, materials, textures, cameras
+and lights — read into one plain-data `Scene`, a cooked binary form of
+that scene for fast loads, and a writer that turns a scene back into a
+binary glTF. See *Importing a whole model* below.
 
 That last promise is why OBJ's `mtllib` is read as a name and not
 followed: a material library is a second file, and naming one is as far
@@ -21,6 +27,258 @@ use renew_mesh::stl;
 let mesh = stl::read(&bytes)?;
 println!("{} triangles", mesh.triangles());
 ```
+
+## Importing a whole model
+
+The readers above return what a file states. `import` returns what a
+game loads: a `scene::Scene` in plain data, in the engine's conventions
+(right-handed, `+Y` up, metres, linear colour, texture origin at the top
+left).
+
+```rust
+use renew_mesh::import::{self, ImportOptions};
+
+// A .glb, or a .gltf whose resources are embedded:
+let scene = import::gltf(&bytes, &ImportOptions::default())?;
+
+// A .gltf with a .bin and textures beside it. The caller reads the files.
+// `name` is always a plain relative path inside `directory`: see below.
+let scene = import::gltf_with(&bytes, &ImportOptions::default(), &mut |name| {
+    std::fs::read(directory.join(name)).ok()
+})?;
+
+// Any format this crate reads (glTF, OBJ with its MTL, STL, PLY):
+let scene = import::model(&bytes, &ImportOptions::default(), &mut resolver)?;
+```
+
+### A file cannot name its way out of its folder
+
+A model is data from somewhere else, and the names of its external
+buffers, images and material libraries are part of that data. Joining a
+name onto a directory and reading the result reads whatever the file
+asked for: an absolute path replaces the directory, a drive or network
+prefix leaves the machine's own tree, and `..` climbs out of it.
+
+So by default (`UriPolicy::Inside`) the resolver is only ever asked for a
+name that stays inside the folder it reads from: relative, with no scheme
+or drive (no `:`), no leading `/` or `\`, no control character or
+wildcard, no name that ends in a dot or a space and no device name, and
+not leading out of the folder once its `..` segments are folded
+(`textures/../images/a.png` is asked for as `images/a.png`; `../a.png` is
+not asked for). It is handed over with `/` separators and its empty and
+`.` segments dropped. These are the rules the asset system applies to
+every path that comes from content. `import::inside` is that check, for a
+caller that wants to apply it elsewhere. A buffer named any other way
+refuses the import; an image named any other way is left without bytes
+and listed in `report.missing_images`, with a note.
+
+**Textures in a sibling folder need the root.** Models are often kept
+beside folders they share -- `../../parts/textures/rim.webp` from
+`pack/cars/one/car.glb` -- and only the caller knows how far up the root
+of that tree is. `UriPolicy::Within { levels }` says the document's
+folder is `levels` folders below it (two, there): a name may then climb
+that many folders and no further, and is handed over folded, with at most
+that many leading `../`, so joining it onto the document's folder stays
+inside the root. `import::within(name, levels)` is that check. A resolver
+that is itself rooted, such as the asset server's load context, which
+folds `..` against its own virtual root, can ask for the names exactly as
+written with `UriPolicy::Verbatim`.
+
+### Limits
+
+`ImportOptions::limits` is an `ImportLimits`: the most bytes of imported
+data the import may hold at one moment (`max_scene_bytes`, one gibibyte by
+default) and the most bytes of encoded images the scene may keep
+(`max_image_bytes`, half a gibibyte by default). Every allocation of
+imported data is counted against them *before* it is made, at the
+capacity it is made with -- every table is allocated once at its final
+size, so capacity and length agree: accessors as they are decoded, each
+primitive's streams, the joined mesh, line and point sets, morph targets,
+tracks, the node table, images, names and `extras`. What was only needed
+for a while is given back when it is freed. Two things are counted only
+once they exist: a resource the caller's resolver returns, and the parsed
+document, a small multiple of its own length.
+
+Every byte allocated is also counted towards a second total that is never
+given back, and an import may allocate at most eight times
+`max_scene_bytes` in all. The first limit bounds memory; this one bounds
+time, whatever the document does -- naming one large table from
+thousands of places, or declaring thousands of large tables with no bytes
+behind them.
+
+An accessor is decoded once for the whole import, however many meshes,
+primitives, skins, instanced nodes and animation channels name it, and
+freed when the last of them is done; which keys of an animation input
+move forward in time is worked out once too. So reading a model costs what
+its tables hold, not how often the document names them.
+`tests/real_memory.rs` imports every hostile document the reviews of this
+crate built under a 64 MiB limit, each in a process of its own, and checks
+the real peak the engine's counting allocator saw against it, and the
+time of the documents that name one large table thousands of times.
+
+An import that would pass a limit is refused with `GltfError::OverLimit`,
+which says what was being counted, how much was needed and what the limit
+was. Raise the limits for an asset that is simply large
+(`ImportLimits::UNLIMITED` exists for files whose author is trusted);
+lower them when reading files nobody vouches for. `report.peak_bytes`
+says what an import needed, and `Scene::held_bytes` what its result
+holds -- by capacity, so it is real memory, not a lower bound.
+
+Reading a mesh costs what the file holds: each primitive takes only the
+vertices its own indices name from the accessors it shares with its
+neighbours, so many primitives over one large buffer cost their own
+sizes, not their number times the buffer's.
+
+### What a glTF 2.0 asset becomes
+
+| In the file | In the scene |
+|---|---|
+| meshes and primitives | one `MeshData` per mesh; each triangle primitive is a `Submesh`. Strips and fans become lists; lines and points are kept beside the mesh in `MeshInfo` |
+| `POSITION`, `NORMAL`, `TANGENT`, `TEXCOORD_0/1`, `COLOR_0` | the matching `MeshData` streams, from any component type, normalised integers included |
+| `JOINTS_n` / `WEIGHTS_n` | four influences a vertex: the strongest four of up to sixteen, renormalised to sum to one |
+| sparse accessors, accessors with no buffer view | applied; a missing view reads as zeros |
+| morph targets | `MeshInfo::morph_targets` (position, normal and tangent deltas), default weights and names |
+| nodes | `Node`: name, parent, children, translation / rotation / scale (a matrix is decomposed), and the mesh, skin, camera and light it carries |
+| `EXT_mesh_gpu_instancing` | a node that draws its mesh many times becomes a node with one child for each instance |
+| skins | joints, inverse bind matrices, skeleton root |
+| animations | `Clip`s of raw float `Track`s per node: translation, rotation, scale, morph weights; step, linear and cubic spline. `Track::sample` and `Clip::apply` evaluate them |
+| materials | metallic-roughness factors and textures, emissive strength, alpha mode and cutoff, double sided, `KHR_texture_transform`, `KHR_materials_unlit`; the factors of `KHR_materials_transmission`, `_ior`, `_clearcoat` and `_specular`; `KHR_materials_pbrSpecularGlossiness` is converted by solving for the metalness and base colour that reflect and scatter the same light (its combined texture has no equivalent and is reported) |
+| buffer views compressed with `EXT_meshopt_compression` | decoded in place (`meshopt`): attribute, triangle and index streams, and the octahedral, quaternion and exponential filters |
+| textures, samplers, images | index pairs, filter and wrap modes, and each image's encoded bytes with its media type, from buffer views, `data:` URIs or the resolver. A texture whose image sits behind an extension (WebP, KTX2, AVIF, DDS) keeps the plain image beside it as `fallback_image` |
+| cameras, `KHR_lights_punctual` | `Camera` and `Light` tables |
+| `extras` on nodes, meshes and materials | the raw JSON text, verbatim, so a game can tag colliders and spawn points |
+
+Normals a primitive lacks are computed (flat by default, as the format
+states; smooth on request), and tangents are computed where normals and a
+first texture coordinate set exist. A unit scale is baked into the whole
+model; a `+Z`-up source is stood up by turning the scene roots. A unit
+scale that is zero, negative or not a finite number is refused by name.
+A node matrix with an axis scaled to nothing still gives a proper
+rotation, and one with skew, which translation, rotation and scale cannot
+say, is read as the nearest transform they can, with a note.
+
+An extension the importer does not implement is listed in
+`Scene::report`, never dropped silently. Geometry compressed in a way
+this crate does not decode (`KHR_draco_mesh_compression`,
+`KHR_meshopt_compression`) is refused by name when the file requires it.
+A shading value that is not a finite number is repaired and reported; a
+position that is not finite refuses the file. Positions that fall outside
+the `min` and `max` their accessor states are reported too, which is the
+check that catches a decoder gone wrong.
+
+Primitives that share one set of vertex accessors and differ only in
+their indices are common, so each primitive keeps only the vertices its
+own indices name.
+
+### Working with the result
+
+- `Scene::world_matrices`, `Scene::skin_matrices` — node world
+  transforms and the joint palette a renderer skins with.
+  `Scene::parents_first` and `Scene::skin_parents` give the hierarchy in
+  the order and shape an animation system wants; `Clip::apply` poses a
+  node table at a time. `Scene::find_node` and `find_clip` look up by
+  name.
+- `Scene::flatten`, `Scene::flatten_by_material` — a hierarchy baked to
+  world space, grouped by material. A mesh drawn through a skin is placed
+  where the skin puts it (each vertex by its weighted joint matrices, not
+  by its own node's transform, which a skinned mesh ignores).
+  `Scene::try_flatten` refuses before building a result larger than a
+  stated size, and `Scene::flatten_bytes` says what that size would be.
+- `Scene::bounds` — a box that contains everything the scene places:
+  skinned meshes vertex by vertex through their skins, everything else by
+  the corners of its own box, so the cost does not grow with mesh size.
+- `Scene::apply_scale`, `Scene::validate` (linear in the size of the
+  scene, however its nodes are arranged), and
+  `Scene::from_mesh` to wrap a mesh built in code so it can be exported,
+  cooked or previewed.
+- `MeshData::compute_normals`, `compute_tangents`, `transform`, `weld`,
+  `remove_unused_vertices`, `append` (in `ops`).
+- `Mesh::to_mesh_data` — the triangle soup the OBJ, STL and PLY readers
+  return, as an indexed and welded `MeshData`. `obj::read_mesh_data` also
+  keeps the `usemtl` groups as submeshes and flips V to the top-left
+  origin. `ply::read_mesh_data` keeps a PLY file's own vertices and the
+  normals, texture coordinates and colours they carry.
+
+### Writing a model out
+
+`export::glb(&scene)?` writes a scene as a binary glTF 2.0 asset: every
+vertex stream, morph targets, lines and points, materials with the
+extensions the importer reads, textures, samplers and embedded images,
+the hierarchy, skins, clips, cameras and lights. A scene that came from
+the importer reads back equal after being written (an embedded image
+loses the URI it was once fetched by), so a tool can load any format this
+crate reads, change it, and hand it to anything that speaks the standard.
+Vertex data is written as 32-bit floats and nothing is compressed. What
+the format cannot say is left out rather than written wrongly: a submesh
+with no triangles, a mesh with nothing to draw, `extras` text that is not
+a JSON value. A result past the format's four-gibibyte lengths is an
+`ExportError`.
+
+### The cooked model
+
+`cooked::write(&scene)` turns a scene into one binary file and
+`cooked::read` turns it back: magic `RENEWMD\0`, a version, a length and
+a CRC-32, then the scene's tables, little-endian. Reading checks the
+length and checksum, bounds every count by the bytes that remain, refuses
+floats that are not finite and validates the scene, so a damaged or
+hand-made file gets a named `CookedError` rather than a panic. The layout
+is documented at the top of `src/cooked.rs`.
+
+A cooked file is larger than the asset it came from, because it holds
+what the importer worked out: decompressed streams, computed normals and
+tangents, 32-bit indices. **What that buys depends on how much the
+importer had to work out.** Measured on real models in a release build on
+one thread, checksum and validation included:
+
+| source | import | cooked form | cooked load |
+|---|---|---|---|
+| 372 files, 41 MB, most of it compressed geometry | 0.31 s | 119 MB | 0.07 s |
+| 574 files, 954 MB, mostly embedded images | 1.4 s | 1.24 GB | 0.8 s |
+| plain uncompressed geometry, 171 MB (measured by a second reader of this crate) | 0.62 s | 433 MB | 0.61 s |
+
+So a cooked model loads several times faster than a compressed source,
+about twice as fast as one dominated by images, and no faster than a
+plain uncompressed `.glb`, while being two to three times its size. It is
+not compressed, has no table of sections and cannot be loaded in part.
+
+### Seeing what was imported
+
+`examples/preview.rs` imports a model and writes a shaded three-quarter
+view of it as a PNG, using nothing but this crate:
+
+```text
+cargo run -p renew-mesh --example preview -- model.glb preview.png [size] [clip] [seconds] [yaw]
+```
+
+Back faces are culled, so a model whose winding or hierarchy came through
+wrong is obvious at a glance. Naming a clip and a time poses the nodes by
+that animation first. It also prints the import report.
+
+### What is not there
+
+- **FBX.** It is a closed format with no public specification. Export
+  glTF 2.0 (`.glb`) from the authoring tool instead; every current tool
+  can.
+- Draco decompression, and the newer `KHR_meshopt_compression` streams.
+  The meshopt filters and the index-sequence stream are implemented from
+  the published description and covered by unit tests, but the real
+  assets this was run against only used unfiltered attribute and
+  triangle streams.
+- `KHR_materials_variants`, sheen, volume, iridescence and anisotropy
+  (reported, not read); the textures of the transmission, clearcoat and
+  specular extensions (only their factors are read); more than two
+  texture coordinate sets or one colour set.
+- Image decoding. An image is its encoded bytes and media type; the
+  image crates decode it.
+- Tangents are accumulated per vertex from the texture coordinates. They
+  are not guaranteed to match a baker that used a different tangent
+  basis; a file that carries tangents keeps its own. The handedness
+  convention is derived from the format's definition and unit-tested, but
+  has not been checked against an authoring tool's output: none of the
+  real models this was run against states tangents over texture
+  coordinates that define one.
+- Skins have been exercised on documents written by hand, not on real
+  skinned characters: none of those models carries one.
 
 ## Why a crate that will not read a file
 
@@ -39,17 +297,29 @@ whole-file reads are refused at lint time, not by convention.
   the file and owns the bound on reading it, which is what lets one
   reader serve a file on disk, a member of an archive and a slice out of
   the middle of something larger.
-- **No input is trusted, and nothing is repaired.** Every refusal names
-  its place, and no reader guesses at what a malformed file meant.
+- **No input is trusted, and the readers repair nothing.** Every refusal
+  names its place, and no reader guesses at what a malformed file meant.
+  The model importer, whose job is to get a real asset into a game, makes
+  three stated exceptions and records each in `Scene::report`: a shading
+  value (normal, tangent, texture coordinate, colour, weight) that is not
+  a finite number is replaced by a usable one, a material factor outside
+  its range is brought back into it, and an animation key that does not
+  advance in time is dropped. A position that is not finite, an index
+  that names nothing and an offset that runs off its buffer are still
+  refusals. Whatever the importer returns has passed `Scene::validate`.
 - **A ceiling on geometry, not on files.** A reader refuses a model past
   `MAX_GEOMETRY_BYTES` of positions rather than trying to hold it. That
   is a bound on what this crate will allocate from a header's say-so; it
   is not a bound on how large a file the caller should have read, which
-  the caller sets and this crate cannot see.
+  the caller sets and this crate cannot see. The model importer answers
+  to the caller's own `ImportLimits` instead, counted over every
+  allocation of imported data before it is made.
 - **`blob::write` and `blob::read` are inverses**, for every mesh the
   reader can produce, and the fuzz target asserts it on every accepted
-  input. No other format here is written by this repository, so no other
-  can make the claim.
+  input. `cooked::write` and `cooked::read` are inverses for every valid
+  scene, apart from the import report, which is not stored. No other
+  format here is written by this repository, so no other can make the
+  claim.
 
 The three subsections below say what that means format by format.
 
@@ -102,7 +372,11 @@ bytes that arrived rather than "expected `solid`".
 reader does not pretend to the distinction; it reports the more useful of
 the two.
 
-## What it deliberately does not do
+## What the readers deliberately do not do
+
+These are about `stl::read` and the other soup readers. The opt-in
+conversion `Mesh::to_mesh_data` does weld and does compute normals,
+because a caller asking for a drawable mesh has asked for both.
 
 - **Weld vertices.** STL stores three full corners per triangle with no
   index buffer, so a cube arrives as thirty-six positions rather than
@@ -158,6 +432,24 @@ needs an ear-clipping pass and a decision about self-intersecting faces,
 which is more than a reader should make alone.
 
 ## Testing
+
+`tests/scene_import.rs` holds the model importer to small documents
+written in the test itself: a skinned two-joint strip with a rotation
+clip, sparse accessors, strips, fans, lines and points, eight skin
+influences, morph weights on a cubic spline, materials with their
+extensions, external and embedded buffers, a compressed asset, an OBJ
+with its material library, and the cooked round trip. It tries every
+single-byte change to two of those fixtures and to a cooked file, in a
+build that turns arithmetic overflow into a panic, and asserts that
+nothing panics and that whatever still imports is a valid scene.
+
+The same file imports every `.glb` and `.gltf` under the directory the
+environment variable `RENEW_MESH_MODELS` names, checks each against the
+importer's promises (valid scene, unit normals, weights that sum to one,
+positions inside the bounds their accessors state, an equal scene back
+from the cooked form and from the exporter) and prints how long importing
+and cooked loading took. It is skipped when the variable is unset; no model is kept in this
+repository.
 
 `tests/stl.rs` provokes every refusal the STL reader can make, checks
 both dialects against the shapes exporters actually emit, and sweeps

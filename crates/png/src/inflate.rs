@@ -282,8 +282,23 @@ fn fixed() -> Option<(Huffman, Huffman)> {
 ///
 /// Every way the stream can be malformed, by name — see [`InflateError`].
 pub fn inflate(bytes: &[u8], limit: usize) -> Result<Vec<u8>, InflateError> {
+    inflate_reserving(bytes, limit, 0)
+}
+
+/// [`inflate`] into an output reserved for `capacity` bytes up front, so a
+/// caller that knows the exact size does not pay for the doubling growth
+/// would leave behind (up to twice the output at the moment it is full).
+/// The reservation is trimmed to what the stream can possibly produce —
+/// deflate expands at most 1032 to one — so a short stream never earns a
+/// large one.
+pub(crate) fn inflate_reserving(
+    bytes: &[u8],
+    limit: usize,
+    capacity: usize,
+) -> Result<Vec<u8>, InflateError> {
+    let reachable = bytes.len().saturating_mul(1032).saturating_add(258);
     let mut bits = Bits::new(bytes);
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(capacity.min(limit).min(reachable));
     loop {
         let last = bits.one().ok_or(InflateError::Truncated { at: bits.at })? == 1;
         let kind = bits
@@ -664,6 +679,32 @@ mod refusals {
         out.low(1, 1);
         out.low(1, 2);
         out
+    }
+
+    /// A stored block whose header happens to end on a byte boundary has
+    /// no padding to skip: the length follows at once.
+    #[test]
+    fn a_stored_block_header_ending_on_a_byte_boundary_needs_no_padding() {
+        let mut out = Writer::default();
+        // Not final, fixed table: three nine-bit literals and the
+        // seven-bit end code, 3 + 27 + 7 = 37 bits, so the next
+        // three-bit header ends at bit 40.
+        out.low(0, 1);
+        out.low(1, 2);
+        for byte in [0x90u32, 0xA0, 0xFF] {
+            out.high(0b1_1001_0000 + (byte - 144), 9);
+        }
+        out.high(0, 7);
+        out.low(1, 1);
+        out.low(0, 2);
+        out.low(2, 16);
+        out.low(!2u32 & 0xFFFF, 16);
+        out.low(7, 8);
+        out.low(8, 8);
+        assert_eq!(
+            inflate(&out.bytes, 1 << 20),
+            Ok(vec![0x90, 0xA0, 0xFF, 7, 8])
+        );
     }
 
     /// **Block kind three does not exist**, and its presence means the

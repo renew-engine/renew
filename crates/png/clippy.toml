@@ -10,8 +10,8 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 
 disallowed-methods = [
-    { path = "std::time::Instant::now", reason = "this crate never reads a clock; a scene is a pure function of its quads" },
-    { path = "std::time::SystemTime::now", reason = "this crate never reads a clock; a scene is a pure function of its quads" },
+    { path = "std::time::Instant::now", reason = "this crate never reads a clock; its output is a pure function of its input" },
+    { path = "std::time::SystemTime::now", reason = "this crate never reads a clock; its output is a pure function of its input" },
     { path = "std::fs::read", reason = "this crate never touches the filesystem; a caller that writes an image owns the file" },
     { path = "std::fs::read_to_string", reason = "this crate never touches the filesystem; a caller that writes an image owns the file" },
     { path = "std::fs::write", reason = "this crate never touches the filesystem; a caller that writes an image owns the file" },

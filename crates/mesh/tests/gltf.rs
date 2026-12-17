@@ -533,6 +533,13 @@ fn gltf_cannot_reach(refusal: &GltfError) -> Option<&'static str> {
         | GltfError::FactorOutOfRange { .. }
         | GltfError::UnknownAlphaMode { .. }
         | GltfError::ImageSource { .. } => None,
+        // A limit is the scene importer's to count against, and the
+        // readers in this file are handed no limit: each of them is
+        // bounded by the bytes it is given and by the crate's own
+        // ceilings, which answer with `Geometry`.
+        GltfError::OverLimit { .. } => {
+            Some("only the scene importer counts what it holds against a caller's limit")
+        }
     }
 }
 

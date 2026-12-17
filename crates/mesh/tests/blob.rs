@@ -398,6 +398,9 @@ fn a_value_that_is_not_finite_is_refused_in_every_array() {
 /// comes back as three of each, and nothing downstream can tell. The
 /// contract is on [`blob::write`] and D5 says a contract violation
 /// asserts.
+// The assertion exists only where assertions are compiled in; what a
+// build without them does instead is pinned by the test after this one.
+#[cfg(debug_assertions)]
 #[test]
 #[should_panic(expected = "a normal per corner or none")]
 fn writing_a_ragged_mesh_is_a_defect_not_a_refusal() {
@@ -416,10 +419,75 @@ fn writing_a_ragged_mesh_is_a_defect_not_a_refusal() {
 /// value, and writing it produced a twenty-byte blob that `read` then
 /// refused — which made "what this crate wrote, this crate reads" false
 /// of the crate's own default.
+#[cfg(debug_assertions)]
 #[test]
 #[should_panic(expected = "whole triangles and at least one")]
 fn writing_an_empty_mesh_is_a_defect() {
     let _ = blob::write(&Mesh::default());
+}
+
+/// **In every build, a mesh that breaks the contract never becomes a
+/// different mesh.** `try_write` names the rule that was broken, and
+/// where there is no assertion to stop on, `write` produces no bytes --
+/// which `read` refuses -- instead of the well-formed blob of some other
+/// mesh that it used to produce in a release build.
+#[test]
+fn a_mesh_that_breaks_the_contract_is_never_written_as_another_mesh() {
+    let ragged = Mesh {
+        positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        corner_normals: vec![[9.0, 9.0, 9.0]],
+        corner_texcoords: vec![[0.1, 0.2]; 6],
+        ..Mesh::default()
+    };
+    assert_eq!(
+        blob::try_write(&ragged),
+        Err(MeshError::StreamLengthMismatch {
+            stream: "corner normals",
+            expected: 3,
+            found: 1,
+        })
+    );
+    assert_eq!(
+        blob::try_write(&Mesh::default()),
+        Err(MeshError::NoGeometry)
+    );
+    let not_whole = Mesh {
+        positions: vec![[0.0; 3]; 4],
+        ..Mesh::default()
+    };
+    assert!(matches!(
+        blob::try_write(&not_whole),
+        Err(MeshError::StreamLengthMismatch {
+            stream: "positions",
+            ..
+        })
+    ));
+    let not_finite = Mesh {
+        positions: vec![[0.0, f32::NAN, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        ..Mesh::default()
+    };
+    assert_eq!(
+        blob::try_write(&not_finite),
+        Err(MeshError::NotFinite {
+            field: "position",
+            index: 0
+        })
+    );
+
+    let good = Mesh {
+        positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        ..Mesh::default()
+    };
+    let written = blob::try_write(&good).expect("a mesh that holds the contract writes");
+    assert_eq!(written, blob::write(&good));
+    assert_eq!(blob::read(&written), Ok(good));
+
+    #[cfg(not(debug_assertions))]
+    for broken in [&ragged, &Mesh::default(), &not_whole, &not_finite] {
+        let bytes = blob::write(broken);
+        assert!(bytes.is_empty());
+        assert!(blob::read(&bytes).is_err());
+    }
 }
 
 /// **A corner count no file could supply is refused before it is
