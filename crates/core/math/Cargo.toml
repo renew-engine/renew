@@ -1,6 +1,6 @@
 [package]
 name = "renew-math"
-description = "Linear algebra value types with documented layout and branchless kernels"
+description = "Presentation mathematics: vectors, matrices, quaternions, transforms, shapes and colour with documented layout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,7 +12,7 @@ readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "Vector, matrix, quaternion, and bounding-box value types with documented memory layout, and the render interpolation factor."
+purpose = "The f32 mathematics of presentation: vector, matrix, quaternion and transform value types with documented memory layout, intersection and culling shapes, linear colour, data packing, and the render interpolation factor."
 maturity = "internal"
 core = true
 extension_points = []

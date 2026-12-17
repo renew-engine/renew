@@ -16,7 +16,7 @@ use core::num::NonZeroU64;
 use proptest::prelude::*;
 use proptest::test_runner::RngSeed;
 
-use renew_math::{Aabb3, Alpha, Mat4, Quat, Vec3};
+use renew_math::{Aabb3, Alpha, Frustum, Mat4, Quat, Vec3, closest_point_on_triangle};
 
 /// Finite, moderately sized components: large enough to explore, small
 /// enough that tolerance properties are well-conditioned. See the module
@@ -384,5 +384,188 @@ proptest! {
             * Mat4::from_scale(Vec3::new(scale[0], scale[1], scale[2]));
         prop_assert_eq!(m.affine_inverse(), None);
         prop_assert_eq!(m.normal_matrix(), None);
+    }
+}
+
+// ---------------------------------------------------------------------
+// The wider surface: general inverse, decomposition, rotations, the
+// projection conventions and the frustum built from them.
+//
+// **Tolerance tier throughout**, on a domain a scene actually uses:
+// positions within a few hundred units, scales between a hundredth and a
+// hundred, lenses between twenty and a hundred and twenty degrees.
+// ---------------------------------------------------------------------
+
+/// A position at the scale of a scene rather than of the float range.
+fn position() -> impl Strategy<Value = Vec3> {
+    (-200.0f32..200.0, -200.0f32..200.0, -200.0f32..200.0).prop_map(|(x, y, z)| Vec3::new(x, y, z))
+}
+
+/// A unit rotation, uniformly enough for these laws.
+fn rotation() -> impl Strategy<Value = Quat> {
+    (unit_vec3(), -3.1f32..3.1f32).prop_map(|(axis, angle)| Quat::from_axis_angle(axis, angle))
+}
+
+/// A camera: a view matrix and a perspective projection.
+fn camera() -> impl Strategy<Value = (Mat4, Mat4)> {
+    (
+        position(),
+        unit_vec3(),
+        0.35f32..2.1f32,
+        0.5f32..2.5f32,
+        0.05f32..1.0f32,
+        50.0f32..2000.0f32,
+    )
+        .prop_map(|(eye, direction, fov, aspect, near, far)| {
+            (
+                Mat4::look_to(eye, direction, Vec3::Y),
+                Mat4::perspective(fov, aspect, near, far),
+            )
+        })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        rng_seed: RngSeed::Fixed(0x00D1_A602),
+        ..ProptestConfig::default()
+    })]
+
+    /// **The general inverse agrees with the affine one** wherever both
+    /// apply, and undoes a projective matrix the affine one refuses.
+    #[test]
+    fn the_general_inverse_undoes_affine_and_projective_matrices(
+        translation in position(),
+        rotation in rotation(),
+        scale in (1e-2f32..1e2f32, 1e-2f32..1e2f32, 1e-2f32..1e2f32),
+        (view, projection) in camera(),
+        p in position(),
+        ndc in (-1.0f32..1.0, -1.0f32..1.0, 0.05f32..1.0),
+    ) {
+        let m = Mat4::from_trs(translation, rotation, Vec3::new(scale.0, scale.1, scale.2));
+        let inverse = m.inverse().expect("a positive scale was sampled");
+        let there = m.transform_point(p);
+        let size = p.length().max(there.length()).max(1.0);
+        prop_assert!((inverse.transform_point(there) - p).length() <= 2e-3 * size);
+
+        let view_projection = projection * view;
+        prop_assert_eq!(view_projection.affine_inverse(), None);
+        let unproject = view_projection.inverse().expect("a camera is invertible");
+        let ndc = Vec3::new(ndc.0, ndc.1, ndc.2);
+        let back = view_projection.project_point(unproject.project_point(ndc));
+        prop_assert!((back - ndc).length() < 3e-2, "{:?} came back {:?}", ndc, back);
+    }
+
+    /// **Decomposition and composition are inverses** for every
+    /// translation, rotation and positive scale.
+    #[test]
+    fn decompose_returns_what_from_trs_was_given(
+        translation in position(),
+        rotation in rotation(),
+        scale in (1e-2f32..1e2f32, 1e-2f32..1e2f32, 1e-2f32..1e2f32),
+    ) {
+        let scale = Vec3::new(scale.0, scale.1, scale.2);
+        let (t, r, s) = Mat4::from_trs(translation, rotation, scale)
+            .decompose()
+            .expect("no axis is flat");
+        prop_assert!((t - translation).length() <= 1e-4 * translation.length().max(1.0));
+        prop_assert!(((s - scale) / scale).length() < 1e-3, "{:?} vs {:?}", s, scale);
+        prop_assert!(r.dot(rotation).abs() > 1.0 - 1e-4, "{:?} vs {:?}", r, rotation);
+    }
+
+    /// **Every way of writing a rotation down reads back as the same
+    /// rotation**: Euler angles, axis and angle, the rotation vector.
+    #[test]
+    fn rotations_survive_every_representation(q in rotation(), v in unit_vec3()) {
+        let (yaw, pitch, roll) = q.to_euler_yxz();
+        let by_euler = Quat::from_euler_yxz(yaw, pitch, roll);
+        // Compared by what they do to a vector: near the poles the
+        // angles are ill-conditioned but the rotation is not.
+        prop_assert!((by_euler.rotate(v) - q.rotate(v)).length() < 5e-3);
+        let (axis, angle) = q.to_axis_angle();
+        prop_assert!((0.0..=core::f32::consts::PI + 1e-5).contains(&angle));
+        prop_assert!((Quat::from_axis_angle(axis, angle).rotate(v) - q.rotate(v)).length() < 1e-4);
+        prop_assert!((Quat::from_scaled_axis(q.to_scaled_axis()).rotate(v) - q.rotate(v)).length() < 1e-4);
+        prop_assert!((q.inverse().rotate(q.rotate(v)) - v).length() < 1e-4);
+    }
+
+    /// **Spherical interpolation stays on the sphere and divides the
+    /// angle in proportion**, whichever hemisphere the ends are named on.
+    #[test]
+    fn slerp_divides_the_angle_in_proportion(a in rotation(), b in rotation(), t in 0.0f32..1.0) {
+        let between = a.slerp(b, t);
+        prop_assert!((between.length() - 1.0).abs() < 1e-4);
+        let whole = a.angle_between(b);
+        prop_assert!((a.angle_between(between) - whole * t).abs() < 2e-3);
+        prop_assert!((a.slerp(-b, t).angle_between(between)).abs() < 2e-3);
+    }
+
+    /// **A look rotation points local +Z where it was told to**, for
+    /// every direction and every up hint, including useless ones.
+    #[test]
+    fn a_look_rotation_faces_forward(forward in unit_vec3(), up in vec3()) {
+        let q = Quat::look_rotation(forward, up);
+        prop_assert!((q.length() - 1.0).abs() < 1e-4);
+        prop_assert!((q.rotate(Vec3::Z) - forward).length() < 1e-4);
+        let arc = Quat::from_rotation_arc(Vec3::Z, forward);
+        prop_assert!((arc.rotate(Vec3::Z) - forward).length() < 1e-4);
+    }
+
+    /// **The frustum is the set the projection keeps.** A point whose
+    /// normalized coordinates are inside the clip volume is inside the
+    /// frustum's six planes, one pushed out through any face is not, and
+    /// what the lens sees maps to reversed depth between zero and one.
+    #[test]
+    fn the_frustum_agrees_with_the_projection(
+        (view, projection) in camera(),
+        ndc in (-0.97f32..0.97, -0.97f32..0.97, 0.03f32..0.97),
+        face in 0usize..6,
+    ) {
+        let view_projection = projection * view;
+        let unproject = view_projection.inverse().expect("a camera is invertible");
+        let frustum = Frustum::from_view_projection(&view_projection);
+        let inside = unproject.project_point(Vec3::new(ndc.0, ndc.1, ndc.2));
+        prop_assert!(frustum.contains_point(inside));
+        let depth = view_projection.project_point(inside).z;
+        prop_assert!((0.0..=1.0).contains(&depth));
+
+        let mut pushed = [ndc.0, ndc.1, ndc.2];
+        match face {
+            0 => pushed[0] = -1.1,
+            1 => pushed[0] = 1.1,
+            2 => pushed[1] = -1.1,
+            3 => pushed[1] = 1.1,
+            4 => pushed[2] = 1.1,
+            _ => pushed[2] = -0.1,
+        }
+        // Past the far plane the unprojection passes through infinity
+        // for a distant far plane; only finite points are meaningful.
+        let outside = unproject.project_point(Vec3::new(pushed[0], pushed[1], pushed[2]));
+        prop_assume!(outside.is_finite() && view_projection.transform(outside.extend(1.0)).w > 0.0);
+        prop_assert!(!frustum.contains_point(outside), "face {} kept {:?}", face, outside);
+    }
+
+    /// **The closest point on a triangle is no farther than any of its
+    /// corners or its centroid**, and moving along the triangle from it
+    /// never gets closer.
+    #[test]
+    fn nothing_on_a_triangle_is_closer_than_its_closest_point(
+        a in position(), b in position(), c in position(), p in position(),
+        weights in (0.0f32..1.0, 0.0f32..1.0),
+    ) {
+        let closest = closest_point_on_triangle(p, a, b, c);
+        let best = closest.distance(p);
+        let slack = 1e-3 * best.max(1.0);
+        for corner in [a, b, c, (a + b + c) / 3.0] {
+            prop_assert!(best <= corner.distance(p) + slack);
+        }
+        // An arbitrary point of the triangle, by folding two weights
+        // into the unit simplex.
+        let (u, v) = if weights.0 + weights.1 > 1.0 {
+            (1.0 - weights.0, 1.0 - weights.1)
+        } else {
+            weights
+        };
+        let on_triangle = a + (b - a) * u + (c - a) * v;
+        prop_assert!(best <= on_triangle.distance(p) + slack);
     }
 }
