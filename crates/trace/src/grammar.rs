@@ -28,7 +28,13 @@ pub(crate) const MAGIC: &str = "renew-trace";
 /// format however small the addition looked, and the number has to move
 /// with it. The alternative is a reader that blames its own table for a
 /// file it should simply have been told it was too old to read.
-pub const FORMAT_VERSION: u32 = 3;
+///
+/// The history, so a file's first line can be read against it: version 1
+/// is the original vocabulary; 2 added `touch`; 3 widened the key names
+/// to the standard board; 4 named the keypad, lock, system, F13–F24 and
+/// international keys (which earlier versions could write only as
+/// `unidentified`) and added `leave`.
+pub const FORMAT_VERSION: u32 = 4;
 
 /// Fields are separated by exactly one space. Not by whitespace: a tab or
 /// a run of spaces is a different file from the one someone meant to
@@ -78,6 +84,9 @@ pub(crate) const REDRAW: &str = "redraw";
 pub(crate) const CLOSE: &str = "close";
 /// A finger on the screen: its id, then its phase, then where.
 pub(crate) const TOUCH: &str = "touch";
+/// The pointer left the window: its last position no longer says where
+/// it is. No payload — where it left is the last `pointer` line.
+pub(crate) const LEAVE: &str = "leave";
 
 /// The version that introduced the `touch` word. The reader refuses a
 /// touch line in a file claiming an older version: a file that uses a
@@ -92,6 +101,10 @@ pub(crate) const TOUCH: &str = "touch";
 /// accepted. From `touch` onward, every new word carries its
 /// introduction version and the reader holds files to it.
 pub(crate) const TOUCH_VERSION: u32 = 2;
+
+/// The version that introduced the `leave` word, held to the same rule
+/// as [`TOUCH_VERSION`].
+pub(crate) const LEAVE_VERSION: u32 = 4;
 
 /// A touch's four phases. Not `down`/`up`: a touch that moved or was
 /// cancelled is neither, and borrowing the key words would leave the

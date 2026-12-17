@@ -203,8 +203,9 @@ pub fn replay_recorded(recorded: &renew_trace::Trace) -> Result<Report, SampleEr
     let mut stats = FrameStats::new();
     let deliver = |world: &mut EchoWorld, input: &mut Input, tick: u64| {
         for (at, event) in recorded.events() {
-            if *at == tick {
-                let event = convert::from_trace(*event);
+            if *at == tick
+                && let Some(event) = convert::from_trace(*event)
+            {
                 world.event(event);
                 input.handle(event);
             }

@@ -55,7 +55,7 @@ fn a_recorded_sequence_is_written_exactly_as_expected() {
         .finish(header().expect("a well-formed header"))
         .expect("a recordable sequence");
     let expected = concat!(
-        "renew-trace 3 sample=input_echo ticks=4 timestep_ns=16666667 budget=8\n",
+        "renew-trace 4 sample=input_echo ticks=4 timestep_ns=16666667 budget=8\n",
         "e 0 key key-d down\n",
         "e 2 resize 640 360\n",
         "e 2 button left down\n",
@@ -129,7 +129,7 @@ fn a_scripted_run_records_the_input_it_was_given() {
 
     let recorded = std::fs::read_to_string(&path).expect("the trace the run was asked for");
     let expected = concat!(
-        "renew-trace 3 sample=input_echo ticks=20 timestep_ns=16666667 budget=5 seed=3\n",
+        "renew-trace 4 sample=input_echo ticks=20 timestep_ns=16666667 budget=5 seed=3\n",
         "e 1 key arrow-right down\n",
         "e 1 pointer 0x4029000000000000 0x4041400000000000\n",
         "e 3 key arrow-down down\n",
@@ -223,4 +223,28 @@ fn every_committed_trace_is_the_fixed_point_of_its_own_recording() {
             "`{name}.trace` is no longer what recording it produces"
         );
     }
+}
+
+/// A recording that cannot be written is the run's failure: the run
+/// completed, but the one thing the caller asked to keep is missing,
+/// and a success exit would hide that.
+#[test]
+fn a_recording_that_cannot_be_written_fails_the_run() {
+    let path = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("no-such-directory")
+        .join("walk-recording.trace");
+
+    let code = renew_sample_input_echo::run_cli(
+        [
+            "--headless",
+            "--input-trace",
+            "walk",
+            "--record-trace",
+            &path.to_string_lossy(),
+        ]
+        .into_iter()
+        .map(str::to_string),
+    );
+    assert_eq!(code, 1, "an unwritten recording is a failure exit");
+    assert!(!path.exists(), "and nothing is left behind");
 }

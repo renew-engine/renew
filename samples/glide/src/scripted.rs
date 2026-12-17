@@ -141,7 +141,7 @@ fn replay_to(recorded: &renew_trace::Trace, frames: Option<u64>) -> Result<Repor
     let events: Vec<(u64, WindowEvent)> = recorded
         .events()
         .iter()
-        .map(|(tick, event)| (*tick, renew_replay::from_trace(*event)))
+        .filter_map(|(tick, event)| Some((*tick, renew_replay::from_trace(*event)?)))
         .collect();
     Ok(drive(
         seed,
@@ -252,6 +252,43 @@ fn drive(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A recording is sealed against the run that produced it, and one
+    /// holding an event past that run's last tick is refused as a
+    /// recording — naming the step that refused it — rather than written
+    /// as a file its own reader would reject. The run is the committed
+    /// `sink` trace, cut to three frames.
+    #[test]
+    fn a_recording_that_outlasts_its_run_is_refused_when_closed() {
+        let options = crate::cli::parse_args(
+            ["--input-trace", "sink", "--frames", "3"]
+                .into_iter()
+                .map(str::to_string),
+        )
+        .expect("a valid command line");
+        let trace = crate::trace::by_name("sink").expect("a committed trace");
+        let report = run(&options, &trace, None);
+        assert_eq!(
+            report.stats.ticks(),
+            3,
+            "premise: the run lasted three ticks"
+        );
+
+        let mut fitting = Recorder::default();
+        fitting.event(3, WindowEvent::CloseRequested);
+        let sealed = close_recording(&report, fitting).expect("an event on the last tick fits");
+        assert_eq!(sealed.header().ticks(), 3);
+
+        let mut outlasting = Recorder::default();
+        outlasting.event(4, WindowEvent::CloseRequested);
+        let refused = close_recording(&report, outlasting);
+        assert!(
+            matches!(&refused, Err(SampleError::Failed(message))
+                if message.starts_with("closing the recording:")),
+            "an event past the run is the recording's refusal: {:?}",
+            refused.err()
+        );
+    }
 
     /// The menu trace's structure, pinned: the pause really pauses
     /// and the restart really restarts, visible in the world's own

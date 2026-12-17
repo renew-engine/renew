@@ -28,8 +28,11 @@ impl core::fmt::Display for LoadError {
     }
 }
 
-/// The events of a stored trace, indexed by tick from zero.
+/// The window events of a stored trace, indexed by tick from zero.
 ///
+/// A `leave` line (the pointer leaving the window) is not a window event
+/// and is left out, as it never reaches a consumer of window events in a
+/// live run either; [`crate::decode`] over `renew_trace::parse` keeps it.
 /// Only the event lines are read. The header is provenance — the run the
 /// file was captured from — and callers that want it own that decision;
 /// the one caller that replays a header-owned run reads it through
@@ -47,7 +50,7 @@ pub fn events(name: &str, text: &str) -> Result<Vec<(u64, WindowEvent)>, LoadErr
     Ok(parsed
         .events()
         .iter()
-        .map(|(tick, event)| (*tick, convert::from_trace(*event)))
+        .filter_map(|(tick, event)| Some((*tick, convert::from_trace(*event)?)))
         .collect())
 }
 
@@ -74,6 +77,24 @@ mod tests {
         assert_eq!(
             events[0].0, 0,
             "tick zero stays tick zero — no frame shift here"
+        );
+    }
+
+    #[test]
+    fn a_leave_line_is_not_a_window_event() {
+        let text = "renew-trace 4 sample=t ticks=2 timestep_ns=1 budget=1\n\
+                    e 0 leave\ne 1 key numpad-0 down\n";
+        let events = events("t", text).expect("a version-4 trace loads");
+        assert_eq!(
+            events,
+            [(
+                1,
+                WindowEvent::Key {
+                    code: renew_event::KeyCode::Numpad0,
+                    pressed: true,
+                    repeat: false,
+                }
+            )]
         );
     }
 }

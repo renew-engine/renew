@@ -133,11 +133,26 @@ e <tick> scale <hex-f64>
 e <tick> redraw
 e <tick> close
 e <tick> touch <u64> <start|move|end|cancel> <hex-f64> <hex-f64>
+e <tick> leave
 ```
 
 The version is positional and first, because a reader has to know how to
 read the rest of a line before it reads it. A reader accepts its own
-version and every older one.
+version and every older one, and reads an older file exactly as the
+reader of its day did.
+
+| Version | What it added |
+|---|---|
+| 1 | the original vocabulary |
+| 2 | `touch` |
+| 3 | the standard board's key names (letters, digits, F1–F12, modifiers, punctuation) |
+| 4 | the keypad, lock, system, F13–F24 and international key names; `leave` |
+
+A word is held to the version that introduced it: a file claiming an
+older version than a word it uses is refused on that line, naming both.
+A version-3 recording wrote the keys version 4 names as `unidentified`,
+and still reads that way — which key it was is not in the file, and the
+reader does not guess.
 
 A new **caller-owned key** does not move the version: those keys were
 never the codec's to interpret, so a reader that has never seen one keeps

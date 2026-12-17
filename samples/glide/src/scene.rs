@@ -707,9 +707,7 @@ mod tests {
                     first_truncated = Some(x);
                 }
             });
-            if let Some(x) = first_truncated {
-                truncated.push(x);
-            }
+            truncated.extend(first_truncated);
             // Step first, then capture: the boundary reading hands back
             // the earlier capture, so this records the very state the
             // truncated reading above was taken from.

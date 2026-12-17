@@ -1,6 +1,6 @@
 [package]
 name = "renew-platform"
-description = "Operating-system seams: monotonic time, whole-file I/O, named threads, the window, audio output, and UDP datagrams"
+description = "Operating-system seams: monotonic time, whole-file I/O, named threads, the window, game controllers, audio output, and UDP datagrams"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,7 +12,7 @@ readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "The engine's only doorway to the operating system: clock, filesystem, thread, window, audio-output, and UDP-socket seams."
+purpose = "The engine's only doorway to the operating system: clock, filesystem, thread, window, game-controller, audio-output, and UDP-socket seams."
 maturity = "internal"
 core = true
 extension_points = ["window-app"]
@@ -22,8 +22,15 @@ simulation = false
 # Windowing and input via the platform's window module. Default-on;
 # headless builds (servers, harnesses, CI cells) disable default
 # features and compile the entire windowing stack out.
-default = ["window"]
+default = ["window", "gamepad"]
 window = ["dep:winit", "dep:raw-window-handle"]
+# Game controllers via the platform's gamepad module. Default-ON beside
+# `window`, because a build with a window is a build somebody plays;
+# headless builds disable default features and lose it with the window.
+# It resolves no crate — the Windows backend loads the system library at
+# run time and the Linux backend reads device files — so the graph is
+# the same with or without it.
+gamepad = []
 # Audio output via the platform's audio module. Default-OFF, unlike
 # `window`: a headless harness has a display server more often than it
 # has a sound card, and the callback-driven audio stack is worth

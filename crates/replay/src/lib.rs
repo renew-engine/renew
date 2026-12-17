@@ -38,6 +38,6 @@ pub mod convert;
 mod load;
 pub mod record;
 
-pub use convert::{Unencodable, from_trace, to_trace};
+pub use convert::{Decoded, Unencodable, decode, extended_to_trace, from_trace, to_trace};
 pub use load::{LoadError, events};
 pub use record::{RecordError, Recorder};

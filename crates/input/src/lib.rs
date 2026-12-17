@@ -44,6 +44,49 @@
 //! assert!(!input.just_pressed(Action::Jump));
 //! assert!(input.held(Action::Jump));
 //! ```
+//!
+//! # The action layer
+//!
+//! [`InputMap`] above is keys and buttons to on-or-off actions.
+//! [`Input`] is the full layer: actions that are buttons, axes or
+//! vectors, bound to keyboard, mouse and controllers through
+//! [`Bind`]ings with [`Processor`]s and [`Interaction`]s, grouped into
+//! prioritised maps, read per player, rebindable at run time, and
+//! reducible each tick to a small [`InputCommand`] for a simulation.
+//!
+//! Every value is Q16.16 in an `i32` (see [`q16`]) and every step is
+//! integer arithmetic, so action state is a function of the events fed
+//! and the tick durations passed — on any machine.
+//!
+//! ```
+//! use renew_event::{GamepadAxis, GamepadEvent, GamepadId, KeyCode, WindowEvent};
+//! use renew_input::{ActionKind, Bind, Input, PlayerId, Processor, Stick, q16};
+//!
+//! let mut input = Input::new();
+//! let gameplay = input.add_map("gameplay", 0);
+//! let jump = input.add_action(gameplay, "jump", ActionKind::Button);
+//! let steer = input.add_action(gameplay, "move", ActionKind::Axis2);
+//! input.bind(jump, Bind::key(KeyCode::Space));
+//! input.bind(
+//!     steer,
+//!     Bind::stick(Stick::Left).with(Processor::RadialDeadZone {
+//!         inner: q16::milli(200),
+//!         outer: q16::ONE,
+//!     }),
+//! );
+//!
+//! input.window_event(WindowEvent::Key { code: KeyCode::Space, pressed: true, repeat: false });
+//! input.gamepad_event(GamepadEvent::Axis {
+//!     pad: GamepadId(0),
+//!     axis: GamepadAxis::LeftStickX,
+//!     value: 1.0,
+//! });
+//! input.update(16_667); // one tick, in microseconds
+//!
+//! let player = PlayerId(0);
+//! assert!(input.pressed(player, jump));
+//! assert_eq!(input.axis2(player, steer), [q16::ONE, 0]);
+//! ```
 
 // This layer resolves state; it never reports. Diagnostics about input
 // belong to whoever is driving the loop.
@@ -55,6 +98,32 @@
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::float_arithmetic)]
 
 use renew_event::{KeyCode, PointerButton, WindowEvent};
+
+mod bind;
+mod command;
+mod control;
+mod device;
+mod digest;
+mod interact;
+mod process;
+pub mod q16;
+mod rebind;
+mod rumble;
+mod system;
+mod text;
+
+pub use bind::{Bind, Part, STICK_DEAD_ZONE, Source};
+pub use command::{CommandLayout, InputCommand};
+pub use control::{Control, ControlDevice, Stick};
+pub use device::{DeviceKind, Devices};
+pub use interact::Interaction;
+pub use process::Processor;
+pub use rebind::{Conflict, ConflictPolicy, RebindError, RebindOptions};
+pub use rumble::RumbleEffect;
+pub use system::{
+    ActionId, ActionKind, ActionReading, BindingRef, Input, MapConsume, MapId, Notice, PlayerId,
+};
+pub use text::{BindingTextError, BindingTextFault, LoadReport};
 
 /// One physical input that can be bound to an action.
 ///

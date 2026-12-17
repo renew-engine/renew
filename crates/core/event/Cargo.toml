@@ -12,7 +12,7 @@ readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "The event vocabulary — key codes, pointer buttons and event shapes — as dependency-free plain data."
+purpose = "The event vocabulary — key codes, pointer buttons, the gamepad layout and event shapes — as dependency-free plain data."
 maturity = "internal"
 core = true
 extension_points = []

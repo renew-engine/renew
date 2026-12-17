@@ -18,7 +18,8 @@ use std::process::ExitCode;
 
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use renew_platform::window::{
-    LoopControl, WindowApp, WindowConfig, WindowError, WindowEvent, WindowRef, run_window_app,
+    CursorShape, LoopControl, WindowApp, WindowConfig, WindowError, WindowEvent, WindowIcon,
+    WindowRef, run_window_app,
 };
 
 struct SmokeApp {
@@ -55,6 +56,20 @@ impl WindowApp for SmokeApp {
             native.display_handle().is_ok(),
             "the live window must yield a display handle"
         );
+        // Cursor and title requests reach a live window without
+        // disturbing it. Releasing a hold is always granted; taking one
+        // is the platform's to refuse, so only its release is asserted.
+        let _held = window.grab_cursor(true);
+        assert!(window.grab_cursor(false), "releasing a hold must succeed");
+        window.set_cursor_visible(false);
+        window.set_cursor_visible(true);
+        window.set_cursor_shape(CursorShape::Pointer);
+        native.set_title("renew-smoke-retitled");
+        assert_eq!(
+            window.physical_size(),
+            self.physical_size,
+            "cursor and title requests must not resize the window"
+        );
         let handle = native.window_handle().ok();
         let shared_handle = shared.window_handle().ok();
         assert!(
@@ -73,14 +88,40 @@ impl WindowApp for SmokeApp {
         }
     }
 
+    fn icon(&self) -> Option<WindowIcon> {
+        WindowIcon::from_rgba(2, 2, vec![255; 16]).ok()
+    }
+
     fn update(&mut self, control: &mut LoopControl) {
         self.updates += 1;
+        // The loop applies what the app asks between events: a hold, the
+        // cursor's look, and borderless fullscreen out and back.
+        match self.updates {
+            1 => {
+                control.set_cursor_visible(false);
+                control.set_cursor_shape(CursorShape::Text);
+                control.set_fullscreen(true);
+            }
+            2 => {
+                control.hold_cursor(true);
+                control.set_fullscreen(false);
+            }
+            // Visibility changed while held, then the hold released, then
+            // visibility changed with nothing held.
+            3 => control.set_cursor_visible(true),
+            4 => control.hold_cursor(false),
+            5 => {
+                control.set_cursor_visible(false);
+                control.set_cursor_shape(CursorShape::Default);
+            }
+            _ => {}
+        }
         if self.updates == 1 {
             // Exercise the redraw-request path; delivery timing is the
             // OS's business, so it is reported, not hard-asserted.
             control.request_redraw();
         }
-        if self.updates >= 3 {
+        if self.updates >= 6 {
             control.exit();
         }
     }
@@ -96,7 +137,7 @@ fn one_window_runs_and_exits(config: &WindowConfig) -> bool {
     match run_window_app(config, &mut app) {
         Ok(()) => {
             assert!(app.ready_fired, "ready must fire before the loop turns");
-            assert!(app.updates >= 3, "update must run each iteration");
+            assert!(app.updates >= 6, "update must run each iteration");
             assert!(
                 app.physical_size.0 > 0 && app.physical_size.1 > 0,
                 "the window must have a real size at ready"

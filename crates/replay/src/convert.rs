@@ -26,7 +26,7 @@
 //! Adding a variant breaks the build there, and the test at the bottom of
 //! this file then fails until this translation learns the new shape.
 
-use renew_event::{KeyCode, PointerButton, TouchPhase, WindowEvent};
+use renew_event::{ExtendedEvent, KeyCode, PointerButton, TouchPhase, WindowEvent};
 use renew_trace::{FiniteF32, FiniteF64, TraceButton, TraceEvent, TraceKey, TraceTouchPhase};
 
 /// An event this build cannot write down.
@@ -48,6 +48,10 @@ impl core::fmt::Display for Unencodable {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one arm per key in the vocabulary: an exhaustive table reads best as one match"
+)]
 const fn key_to_trace(code: KeyCode) -> TraceKey {
     match code {
         KeyCode::Escape => TraceKey::Escape,
@@ -130,6 +134,46 @@ const fn key_to_trace(code: KeyCode) -> TraceKey {
         KeyCode::Slash => TraceKey::Slash,
         KeyCode::Backslash => TraceKey::Backslash,
         KeyCode::Backquote => TraceKey::Backquote,
+        KeyCode::Numpad0 => TraceKey::Numpad0,
+        KeyCode::Numpad1 => TraceKey::Numpad1,
+        KeyCode::Numpad2 => TraceKey::Numpad2,
+        KeyCode::Numpad3 => TraceKey::Numpad3,
+        KeyCode::Numpad4 => TraceKey::Numpad4,
+        KeyCode::Numpad5 => TraceKey::Numpad5,
+        KeyCode::Numpad6 => TraceKey::Numpad6,
+        KeyCode::Numpad7 => TraceKey::Numpad7,
+        KeyCode::Numpad8 => TraceKey::Numpad8,
+        KeyCode::Numpad9 => TraceKey::Numpad9,
+        KeyCode::NumpadAdd => TraceKey::NumpadAdd,
+        KeyCode::NumpadSubtract => TraceKey::NumpadSubtract,
+        KeyCode::NumpadMultiply => TraceKey::NumpadMultiply,
+        KeyCode::NumpadDivide => TraceKey::NumpadDivide,
+        KeyCode::NumpadDecimal => TraceKey::NumpadDecimal,
+        KeyCode::NumpadEnter => TraceKey::NumpadEnter,
+        KeyCode::NumpadEqual => TraceKey::NumpadEqual,
+        KeyCode::NumLock => TraceKey::NumLock,
+        KeyCode::CapsLock => TraceKey::CapsLock,
+        KeyCode::ScrollLock => TraceKey::ScrollLock,
+        KeyCode::PrintScreen => TraceKey::PrintScreen,
+        KeyCode::Pause => TraceKey::Pause,
+        KeyCode::SuperLeft => TraceKey::SuperLeft,
+        KeyCode::SuperRight => TraceKey::SuperRight,
+        KeyCode::ContextMenu => TraceKey::ContextMenu,
+        KeyCode::F13 => TraceKey::F13,
+        KeyCode::F14 => TraceKey::F14,
+        KeyCode::F15 => TraceKey::F15,
+        KeyCode::F16 => TraceKey::F16,
+        KeyCode::F17 => TraceKey::F17,
+        KeyCode::F18 => TraceKey::F18,
+        KeyCode::F19 => TraceKey::F19,
+        KeyCode::F20 => TraceKey::F20,
+        KeyCode::F21 => TraceKey::F21,
+        KeyCode::F22 => TraceKey::F22,
+        KeyCode::F23 => TraceKey::F23,
+        KeyCode::F24 => TraceKey::F24,
+        KeyCode::IntlBackslash => TraceKey::IntlBackslash,
+        KeyCode::IntlRo => TraceKey::IntlRo,
+        KeyCode::IntlYen => TraceKey::IntlYen,
         // A key this build does not name is still input that happened,
         // so the trace records it faithfully rather than refusing. Named
         // rather than wildcarded: the vocabulary is exhaustive, so a new
@@ -255,6 +299,10 @@ const fn phase_from_trace(phase: TraceTouchPhase) -> TouchPhase {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one arm per key in the vocabulary: an exhaustive table reads best as one match"
+)]
 const fn key_from_trace(code: TraceKey) -> KeyCode {
     match code {
         TraceKey::Escape => KeyCode::Escape,
@@ -337,6 +385,46 @@ const fn key_from_trace(code: TraceKey) -> KeyCode {
         TraceKey::Slash => KeyCode::Slash,
         TraceKey::Backslash => KeyCode::Backslash,
         TraceKey::Backquote => KeyCode::Backquote,
+        TraceKey::Numpad0 => KeyCode::Numpad0,
+        TraceKey::Numpad1 => KeyCode::Numpad1,
+        TraceKey::Numpad2 => KeyCode::Numpad2,
+        TraceKey::Numpad3 => KeyCode::Numpad3,
+        TraceKey::Numpad4 => KeyCode::Numpad4,
+        TraceKey::Numpad5 => KeyCode::Numpad5,
+        TraceKey::Numpad6 => KeyCode::Numpad6,
+        TraceKey::Numpad7 => KeyCode::Numpad7,
+        TraceKey::Numpad8 => KeyCode::Numpad8,
+        TraceKey::Numpad9 => KeyCode::Numpad9,
+        TraceKey::NumpadAdd => KeyCode::NumpadAdd,
+        TraceKey::NumpadSubtract => KeyCode::NumpadSubtract,
+        TraceKey::NumpadMultiply => KeyCode::NumpadMultiply,
+        TraceKey::NumpadDivide => KeyCode::NumpadDivide,
+        TraceKey::NumpadDecimal => KeyCode::NumpadDecimal,
+        TraceKey::NumpadEnter => KeyCode::NumpadEnter,
+        TraceKey::NumpadEqual => KeyCode::NumpadEqual,
+        TraceKey::NumLock => KeyCode::NumLock,
+        TraceKey::CapsLock => KeyCode::CapsLock,
+        TraceKey::ScrollLock => KeyCode::ScrollLock,
+        TraceKey::PrintScreen => KeyCode::PrintScreen,
+        TraceKey::Pause => KeyCode::Pause,
+        TraceKey::SuperLeft => KeyCode::SuperLeft,
+        TraceKey::SuperRight => KeyCode::SuperRight,
+        TraceKey::ContextMenu => KeyCode::ContextMenu,
+        TraceKey::F13 => KeyCode::F13,
+        TraceKey::F14 => KeyCode::F14,
+        TraceKey::F15 => KeyCode::F15,
+        TraceKey::F16 => KeyCode::F16,
+        TraceKey::F17 => KeyCode::F17,
+        TraceKey::F18 => KeyCode::F18,
+        TraceKey::F19 => KeyCode::F19,
+        TraceKey::F20 => KeyCode::F20,
+        TraceKey::F21 => KeyCode::F21,
+        TraceKey::F22 => KeyCode::F22,
+        TraceKey::F23 => KeyCode::F23,
+        TraceKey::F24 => KeyCode::F24,
+        TraceKey::IntlBackslash => KeyCode::IntlBackslash,
+        TraceKey::IntlRo => KeyCode::IntlRo,
+        TraceKey::IntlYen => KeyCode::IntlYen,
         TraceKey::Unidentified => KeyCode::Unidentified,
     }
 }
@@ -352,16 +440,45 @@ const fn button_from_trace(button: TraceButton) -> PointerButton {
     }
 }
 
-/// Decode one event.
+/// Encode the extended events a recording keeps, and say which it leaves
+/// out.
 ///
-/// Total, and it needs no result: the trace vocabulary is this tree's own
-/// and every one of its shapes has a window event to become. That is the
-/// asymmetry the two directions are supposed to have — encoding can meet
-/// a window event the format has no word for, decoding cannot meet a word
-/// the format did not define.
+/// Only [`ExtendedEvent::CursorLeft`] is recorded (as `leave`): a tick may
+/// ask whether the pointer is in the window, and a replay must answer the
+/// same. The rest return `None` on purpose: a `Scroll` also arrives as
+/// [`WindowEvent::Wheel`], which is recorded, so keeping both would replay
+/// every notch twice; `CursorEntered` is followed by the pointer position
+/// that says where it entered; `Occluded` is about drawing, not input.
+/// A variant added to the (non-exhaustive) extended vocabulary later is
+/// also `None` until it is decided on here.
 #[must_use]
-pub const fn from_trace(event: TraceEvent) -> WindowEvent {
+pub const fn extended_to_trace(event: ExtendedEvent) -> Option<TraceEvent> {
     match event {
+        ExtendedEvent::CursorLeft => Some(TraceEvent::CursorLeft),
+        _ => None,
+    }
+}
+
+/// One recorded event, decoded into the vocabulary it came from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Decoded {
+    /// A window event: everything a trace holds except `leave`.
+    Window(WindowEvent),
+    /// An extended event: the pointer leaving the window.
+    Extended(ExtendedEvent),
+}
+
+/// Decode one event into whichever vocabulary it belongs to.
+///
+/// Total: the trace vocabulary is this tree's own and every one of its
+/// shapes has an engine event to become. That is the asymmetry the two
+/// directions are supposed to have — encoding can meet an event the
+/// format has no word for, decoding cannot meet a word the format did not
+/// define.
+#[must_use]
+pub const fn decode(event: TraceEvent) -> Decoded {
+    Decoded::Window(match event {
+        TraceEvent::CursorLeft => return Decoded::Extended(ExtendedEvent::CursorLeft),
         TraceEvent::CloseRequested => WindowEvent::CloseRequested,
         TraceEvent::RedrawRequested => WindowEvent::RedrawRequested,
         TraceEvent::Focused(focused) => WindowEvent::Focused(focused),
@@ -406,6 +523,20 @@ pub const fn from_trace(event: TraceEvent) -> WindowEvent {
             x: x.value(),
             y: y.value(),
         },
+    })
+}
+
+/// Decode one event into the window vocabulary.
+///
+/// `None` for the one recorded shape that is not a window event, `leave`
+/// (see [`decode`]): a consumer of window events alone never sees the
+/// pointer leave in a live run either, so skipping it replays what that
+/// consumer saw.
+#[must_use]
+pub const fn from_trace(event: TraceEvent) -> Option<WindowEvent> {
+    match decode(event) {
+        Decoded::Window(window) => Some(window),
+        Decoded::Extended(_) => None,
     }
 }
 
@@ -422,7 +553,7 @@ mod tests {
     fn raw_pointer_motion_survives_the_round_trip() {
         let motion = WindowEvent::PointerMotion { dx: 1.5, dy: -2.0 };
         let encoded = to_trace(motion).expect("motion encodes");
-        assert_eq!(from_trace(encoded), motion);
+        assert_eq!(from_trace(encoded), Some(motion));
     }
 
     /// A delta that is not a number is refused, like every other
@@ -490,7 +621,7 @@ mod tests {
             let encoded = to_trace(*event).expect("every shape encodes");
             assert_eq!(
                 super::from_trace(encoded),
-                *event,
+                Some(*event),
                 "changed in the round trip: {event:?}"
             );
         }
@@ -514,7 +645,7 @@ mod tests {
             PointerButton::Other(9),
         ];
 
-        // Walked from the trace side's own table, which names all 81:
+        // Walked from the trace side's own table, which names all 121:
         // key_from_trace then key_to_trace crosses both mirrored
         // vocabularies, so a transposition in either direction — the
         // widening's biggest risk — breaks the identity below. A local
@@ -532,7 +663,7 @@ mod tests {
             let encoded = to_trace(event).expect("every named key encodes");
             assert_eq!(
                 super::from_trace(encoded),
-                event,
+                Some(event),
                 "{code:?} did not survive"
             );
         }
@@ -545,7 +676,7 @@ mod tests {
             let encoded = to_trace(event).expect("every named button encodes");
             assert_eq!(
                 super::from_trace(encoded),
-                event,
+                Some(event),
                 "{button:?} did not survive"
             );
         }
@@ -621,7 +752,7 @@ mod tests {
                 y: -0.0,
             };
             let encoded = to_trace(event).expect("every phase encodes");
-            let decoded = from_trace(encoded);
+            let decoded = from_trace(encoded).expect("a touch is a window event");
             assert_eq!(decoded, event, "{phase:?} did not survive");
             // Float equality is sign-blind at zero, so the assertion
             // above would pass an implementation that lost the sign.
@@ -635,6 +766,78 @@ mod tests {
                 "{phase:?}: a bit changed crossing back"
             );
         }
+    }
+
+    /// **Every key the event vocabulary names records as itself.** The
+    /// 40 keys version 4 of the format named used to record as
+    /// `unidentified`, so a binding to one of them fired live and not in
+    /// a replay. Only `Unidentified` may record as `unidentified`.
+    ///
+    /// Watched red with the old arm (the 40 keys folded into
+    /// `TraceKey::Unidentified`) put back: `Numpad0` encoded as
+    /// unidentified and decoded as `KeyCode::Unidentified`.
+    #[test]
+    fn every_named_key_records_and_replays_as_itself() {
+        use renew_event::KeyCode;
+        use renew_trace::TraceKey;
+        for code in [
+            KeyCode::Numpad0,
+            KeyCode::NumpadEnter,
+            KeyCode::CapsLock,
+            KeyCode::SuperLeft,
+            KeyCode::F24,
+            KeyCode::IntlYen,
+        ] {
+            let event = WindowEvent::Key {
+                code,
+                pressed: true,
+                repeat: false,
+            };
+            let encoded = to_trace(event).expect("a named key encodes");
+            assert!(
+                !matches!(
+                    encoded,
+                    renew_trace::TraceEvent::Key {
+                        code: TraceKey::Unidentified,
+                        ..
+                    }
+                ),
+                "{code:?} recorded as unidentified"
+            );
+            assert_eq!(from_trace(encoded), Some(event), "{code:?}");
+        }
+        let unnamed = WindowEvent::Key {
+            code: KeyCode::Unidentified,
+            pressed: true,
+            repeat: false,
+        };
+        assert_eq!(
+            from_trace(to_trace(unnamed).expect("encodes")),
+            Some(unnamed)
+        );
+    }
+
+    /// **The pointer leaving the window records as `leave` and decodes
+    /// back into the extended vocabulary**; the extended events the
+    /// format leaves out on purpose say so with `None`, and a consumer of
+    /// window events alone gets nothing for a `leave` line.
+    #[test]
+    fn the_pointer_leaving_records_and_decodes_as_itself() {
+        use super::{Decoded, decode, extended_to_trace};
+        use renew_event::{ExtendedEvent, ScrollDelta};
+        let left = extended_to_trace(ExtendedEvent::CursorLeft).expect("leave is recorded");
+        assert_eq!(left, renew_trace::TraceEvent::CursorLeft);
+        assert_eq!(decode(left), Decoded::Extended(ExtendedEvent::CursorLeft));
+        assert_eq!(from_trace(left), None);
+        for skipped in [
+            ExtendedEvent::CursorEntered,
+            ExtendedEvent::Occluded(true),
+            ExtendedEvent::Scroll(ScrollDelta::Lines { x: 0.0, y: 1.0 }),
+        ] {
+            assert_eq!(extended_to_trace(skipped), None, "{skipped:?}");
+        }
+        let close = to_trace(WindowEvent::CloseRequested).expect("encodes");
+        assert_eq!(decode(close), Decoded::Window(WindowEvent::CloseRequested));
     }
 
     /// The refusal says what a reader can act on.

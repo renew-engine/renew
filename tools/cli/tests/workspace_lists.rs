@@ -203,6 +203,9 @@ fn the_sanitizer_workflow_names_every_crate_that_declares_the_feature() {
 const ALLOWS_UNSAFE: &[&str] = &[
     "crates/core/diag/tests/zero_alloc.rs",
     "crates/core/memory/src/lib.rs",
+    "crates/core/platform/src/gamepad_xinput.rs",
+    "crates/core/platform/src/locale.rs",
+    "crates/core/platform/src/window.rs",
     "crates/jobs/src/lib.rs",
     "crates/render2d/tests/fault.rs",
     "crates/render3d/tests/fault.rs",

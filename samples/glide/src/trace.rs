@@ -107,4 +107,18 @@ mod tests {
             "an unknown trace is a usage error listing what exists: {refused:?}"
         );
     }
+
+    /// The replay side looks traces up by the same names and refuses an
+    /// unknown one the same way: a usage error naming the trace and
+    /// listing what exists, before any replay begins.
+    #[test]
+    fn a_replay_of_an_unknown_trace_lists_what_exists() {
+        let refused = crate::world_at("swim", 1);
+        assert!(
+            matches!(&refused, Err(SampleError::Usage(message))
+                if message.contains("`swim`") && message.contains("soar") && message.contains("menu")),
+            "an unknown trace is a usage error naming it and listing what exists: {:?}",
+            refused.err()
+        );
+    }
 }

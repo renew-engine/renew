@@ -11,8 +11,8 @@
 use crate::event::{FiniteF32, FiniteF64, TraceEvent};
 use crate::grammar::{
     ASSIGN, BUDGET, BUTTON, CLOSE, DOWN, EVENT, FOCUS, FOCUS_IN, FOCUS_OUT, FORMAT_VERSION,
-    HEX_PREFIX, KEY, MAGIC, MOTION, POINTER, REDRAW, REPEAT, RESIZE, SAMPLE, SCALE, SEPARATOR,
-    TEXT, TICKS, TIMESTEP_NS, TOUCH, UP, WHEEL,
+    HEX_PREFIX, KEY, LEAVE, MAGIC, MOTION, POINTER, REDRAW, REPEAT, RESIZE, SAMPLE, SCALE,
+    SEPARATOR, TEXT, TICKS, TIMESTEP_NS, TOUCH, UP, WHEEL,
 };
 use crate::trace::Trace;
 
@@ -114,6 +114,7 @@ fn event_line(tick: u64, event: &TraceEvent) -> String {
             x = hex_f64(x),
             y = hex_f64(y),
         ),
+        TraceEvent::CursorLeft => format!("{EVENT} {tick} {LEAVE}"),
     }
 }
 
@@ -159,7 +160,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             write(&trace),
-            "renew-trace 3 sample=input_echo ticks=30 timestep_ns=16666667 budget=5\n"
+            "renew-trace 4 sample=input_echo ticks=30 timestep_ns=16666667 budget=5\n"
         );
     }
 
@@ -174,7 +175,7 @@ mod tests {
         let trace = Trace::new(header, Vec::new()).unwrap();
         assert_eq!(
             write(&trace),
-            "renew-trace 3 sample=input_echo ticks=1 timestep_ns=2 budget=3 seed=7 extent=640x480\n"
+            "renew-trace 4 sample=input_echo ticks=1 timestep_ns=2 budget=3 seed=7 extent=640x480\n"
         );
     }
 
@@ -280,6 +281,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_version_4_words_are_written_as_documented() {
+        assert_eq!(line(TraceEvent::CursorLeft), "e 4 leave");
+        assert_eq!(
+            line(TraceEvent::Key {
+                code: TraceKey::NumpadEnter,
+                pressed: true,
+                repeat: false,
+            }),
+            "e 4 key numpad-enter down"
+        );
+    }
+
     /// A bit pattern is padded to the full width of its type. Negative
     /// zero is the case that proves it: it differs from the ordinary zero
     /// in the leading digit, which a writer that trimmed would drop.
@@ -314,7 +328,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             write(&trace),
-            "renew-trace 3 sample=input_echo ticks=2 timestep_ns=1 budget=1\n\
+            "renew-trace 4 sample=input_echo ticks=2 timestep_ns=1 budget=1\n\
              e 0 redraw\n\
              e 0 focus in\n\
              e 0 text 97\n\

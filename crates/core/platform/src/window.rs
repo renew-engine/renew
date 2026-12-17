@@ -206,6 +206,9 @@ pub fn floor_of(asked: f64) -> f64 {
     }
 }
 
+/// The extended vocabulary: events and cursor shapes added beside the
+/// recorded one. See [`WindowApp::extended_event`].
+pub use crate::event::{CursorShape, ExtendedEvent, ScrollDelta};
 /// The event vocabulary lives in its own dependency-free crate, which
 /// this crate re-exports as [`crate::event`]: naming a key must not
 /// require compiling a windowing library, and a crate boundary is the
@@ -244,6 +247,10 @@ pub struct LoopControl {
     /// A change of mind about filling the screen, on the same terms as
     /// the cursor: `None` leaves the window as it is.
     fullscreen: Option<bool>,
+    /// A change of mind about whether the cursor is drawn.
+    cursor_visible: Option<bool>,
+    /// A change of mind about what the cursor looks like.
+    cursor_shape: Option<CursorShape>,
 }
 
 impl LoopControl {
@@ -309,6 +316,43 @@ impl LoopControl {
         self.fullscreen = Some(filling);
     }
 
+    /// Show or hide the cursor while it is over the window, without
+    /// holding it.
+    ///
+    /// For an application that draws its own cursor, or wants none while
+    /// a controller is in use. Independent of [`Self::hold_cursor`]: a
+    /// held cursor is hidden whatever is asked here, and when it is let
+    /// go it comes back as this last left it.
+    ///
+    /// Remembered, like the hold: the loop reapplies it to a window that
+    /// opens later.
+    pub fn set_cursor_visible(&mut self, visible: bool) {
+        self.cursor_visible = Some(visible);
+    }
+
+    /// Change what the cursor looks like over the window.
+    ///
+    /// Asked on change, not every frame: an interface asks for the text
+    /// beam on entering a field and for the default arrow on leaving it.
+    /// Applied to the live window and not remembered, on the same terms
+    /// as [`Self::set_fullscreen`].
+    pub fn set_cursor_shape(&mut self, shape: CursorShape) {
+        self.cursor_shape = Some(shape);
+    }
+
+    /// What the app asked about drawing the cursor this iteration, if
+    /// anything.
+    #[must_use]
+    pub fn cursor_visible_request(&self) -> Option<bool> {
+        self.cursor_visible
+    }
+
+    /// The cursor shape the app asked for this iteration, if any.
+    #[must_use]
+    pub fn cursor_shape_request(&self) -> Option<CursorShape> {
+        self.cursor_shape
+    }
+
     /// Whether [`exit`](Self::exit) was called this iteration.
     #[must_use]
     pub fn exiting(&self) -> bool {
@@ -348,6 +392,9 @@ pub struct WindowRef<'a> {
     /// is the one thing it may change — and because the event loop is a
     /// single thread, so there is nothing here for a lock to protect.
     cursor_wanted: &'a core::cell::Cell<bool>,
+    /// Where a request to hide the cursor is remembered, on the same
+    /// terms.
+    cursor_hidden: &'a core::cell::Cell<bool>,
 }
 
 impl WindowRef<'_> {
@@ -383,7 +430,21 @@ impl WindowRef<'_> {
     #[must_use]
     pub fn grab_cursor(&self, held: bool) -> bool {
         self.cursor_wanted.set(held);
-        grab_on(self.window, held)
+        grab_on(self.window, held, self.cursor_hidden.get())
+    }
+
+    /// Show or hide the cursor while it is over the window, without
+    /// holding it. See [`LoopControl::set_cursor_visible`], which this
+    /// is the bring-up form of.
+    pub fn set_cursor_visible(&self, visible: bool) {
+        self.cursor_hidden.set(!visible);
+        show_cursor(self.window, self.cursor_wanted.get(), !visible);
+    }
+
+    /// Change what the cursor looks like over the window. See
+    /// [`LoopControl::set_cursor_shape`].
+    pub fn set_cursor_shape(&self, shape: CursorShape) {
+        self.window.set_cursor(cursor_icon(shape));
     }
 
     /// An owned, opaque handle to this window for the renderer's surface
@@ -475,6 +536,19 @@ pub trait WindowApp {
     fn ready(&mut self, window: &WindowRef<'_>);
     /// A translated OS event.
     fn event(&mut self, event: WindowEvent);
+    /// A translated OS event from outside the recorded vocabulary: a
+    /// scroll in the unit the device reported, the cursor entering or
+    /// leaving, the window being covered.
+    ///
+    /// **A second callback rather than new variants of the first.** The
+    /// recorded vocabulary is exhaustive so that the formats which store
+    /// it cannot silently drop an event; what nothing stores yet arrives
+    /// here, where a new kind of event breaks nobody.
+    ///
+    /// Defaulted to a no-op, so an application that does not care never
+    /// hears of it. A scroll is delivered here *and* as
+    /// [`WindowEvent::Wheel`]; act on one of the two.
+    fn extended_event(&mut self, _event: ExtendedEvent) {}
     /// Once per loop iteration, after events: tick simulation here,
     /// request redraws and exit through `control`.
     fn update(&mut self, control: &mut LoopControl);
@@ -693,6 +767,7 @@ fn drive(
         was_suspended: false,
         commanding: false,
         cursor_wanted: core::cell::Cell::new(false),
+        cursor_hidden: core::cell::Cell::new(false),
     };
     let run = event_loop.run_app(&mut adapter);
     adapter.outcome(run)
@@ -856,6 +931,12 @@ struct Adapter<'a> {
     /// mouse look survives alt-tab without the application knowing it
     /// happened.
     cursor_wanted: core::cell::Cell<bool>,
+    /// Whether the application asked for the cursor not to be drawn.
+    ///
+    /// Remembered for the reason the hold is: letting go of a held
+    /// cursor has to put back whatever the application last asked for,
+    /// and a window that opens later has to be told.
+    cursor_hidden: core::cell::Cell<bool>,
 }
 
 /// Where a window comes from: the running loop's creation call, reduced
@@ -923,9 +1004,13 @@ impl Adapter<'_> {
         match create(attributes) {
             Ok(window) => {
                 let window = std::sync::Arc::new(window);
+                if self.cursor_hidden.get() {
+                    window.set_cursor_visible(false);
+                }
                 self.app.ready(&WindowRef {
                     window: &window,
                     cursor_wanted: &self.cursor_wanted,
+                    cursor_hidden: &self.cursor_hidden,
                 });
                 self.epoch.open(window);
             }
@@ -967,6 +1052,9 @@ impl Adapter<'_> {
         if let Some(translated) = translate_event(event) {
             self.app.event(translated);
         }
+        if let Some(extended) = translate_extended(event) {
+            self.app.extended_event(extended);
+        }
         // Text rides beside the key rather than replacing it: a press
         // that commits a character is both, and a consumer may want
         // either. Delivered after, so a driver that acts on the key
@@ -985,7 +1073,7 @@ impl Adapter<'_> {
     fn apply_cursor_grab(&self, held: bool) -> bool {
         self.epoch
             .window()
-            .is_some_and(|window| grab_on(window, held))
+            .is_some_and(|window| grab_on(window, held, self.cursor_hidden.get()))
     }
 
     /// One loop iteration's app work, after the events. Returns whether
@@ -1000,12 +1088,26 @@ impl Adapter<'_> {
         }
         let mut control = LoopControl::default();
         self.app.update(&mut control);
+        // Visibility is noted before the hold is applied, so a hold
+        // released in the same iteration puts back what was just asked.
+        if let Some(visible) = control.cursor_visible {
+            self.cursor_hidden.set(!visible);
+        }
         if let Some(held) = control.cursor {
             self.cursor_wanted.set(held);
             // The answer is the same one bring-up gets and means the
             // same thing: a desktop that refuses confinement plays on
             // without mouse look, which is not a failure to report.
             let _refused = self.apply_cursor_grab(held);
+        } else if control.cursor_visible.is_some()
+            && let Some(window) = self.epoch.window()
+        {
+            show_cursor(window, self.cursor_wanted.get(), self.cursor_hidden.get());
+        }
+        if let Some(shape) = control.cursor_shape
+            && let Some(window) = self.epoch.window()
+        {
+            window.set_cursor(cursor_icon(shape));
         }
         // `None` below is the windowing library's "the monitor this
         // window is on", which is the only answer available without
@@ -1143,7 +1245,7 @@ fn translate_device_event(event: &winit::event::DeviceEvent) -> Option<WindowEve
 /// Confined first and locked second, which is winit's own documented
 /// order: Windows supports the first, macOS the second, and the
 /// X11/Wayland pair varies by compositor. Answers whether it took.
-fn grab_on(window: &winit::window::Window, held: bool) -> bool {
+fn grab_on(window: &winit::window::Window, held: bool, hidden: bool) -> bool {
     use winit::window::CursorGrabMode;
 
     let granted = if held {
@@ -1156,9 +1258,75 @@ fn grab_on(window: &winit::window::Window, held: bool) -> bool {
     };
     // Hidden only when the grab took: a hidden cursor that can still
     // wander out of the window is worse than a visible one, because the
-    // player cannot see where it went.
-    window.set_cursor_visible(!(held && granted));
+    // player cannot see where it went. Otherwise it is as the
+    // application last asked for it.
+    window.set_cursor_visible(!(hidden || held && granted));
     granted
+}
+
+/// Draw the cursor or not, as the application asked, on `window`.
+///
+/// A held cursor goes back through [`grab_on`], which owns the rule that
+/// a cursor is hidden while held and only then; asking again for a hold
+/// already in place changes nothing.
+fn show_cursor(window: &winit::window::Window, held: bool, hidden: bool) {
+    if held {
+        let _granted = grab_on(window, true, hidden);
+    } else {
+        window.set_cursor_visible(!hidden);
+    }
+}
+
+/// One system cursor for each shape of the vocabulary.
+fn cursor_icon(shape: CursorShape) -> winit::window::CursorIcon {
+    use winit::window::CursorIcon as Icon;
+    match shape {
+        CursorShape::Default => Icon::Default,
+        CursorShape::Pointer => Icon::Pointer,
+        CursorShape::Text => Icon::Text,
+        CursorShape::Crosshair => Icon::Crosshair,
+        CursorShape::Move => Icon::Move,
+        CursorShape::Grab => Icon::Grab,
+        CursorShape::Grabbing => Icon::Grabbing,
+        CursorShape::NotAllowed => Icon::NotAllowed,
+        CursorShape::Wait => Icon::Wait,
+        CursorShape::Progress => Icon::Progress,
+        CursorShape::Help => Icon::Help,
+        CursorShape::ResizeHorizontal => Icon::EwResize,
+        CursorShape::ResizeVertical => Icon::NsResize,
+        CursorShape::ResizeNeSw => Icon::NeswResize,
+        CursorShape::ResizeNwSe => Icon::NwseResize,
+        CursorShape::ResizeColumn => Icon::ColResize,
+        CursorShape::ResizeRow => Icon::RowResize,
+    }
+}
+
+/// Translate one OS window event into the extended vocabulary. Most
+/// events have no extended meaning and return `None`.
+fn translate_extended(event: &winit::event::WindowEvent) -> Option<ExtendedEvent> {
+    use winit::event::WindowEvent as We;
+    match event {
+        We::MouseWheel { delta, .. } => Some(ExtendedEvent::Scroll(translate_scroll(*delta))),
+        We::CursorEntered { .. } => Some(ExtendedEvent::CursorEntered),
+        We::CursorLeft { .. } => Some(ExtendedEvent::CursorLeft),
+        We::Occluded(hidden) => Some(ExtendedEvent::Occluded(*hidden)),
+        _ => None,
+    }
+}
+
+/// A scroll in the unit the device reported it in.
+fn translate_scroll(delta: winit::event::MouseScrollDelta) -> ScrollDelta {
+    match delta {
+        winit::event::MouseScrollDelta::LineDelta(x, y) => ScrollDelta::Lines { x, y },
+        winit::event::MouseScrollDelta::PixelDelta(pos) => {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "scroll deltas are small; f32 is the consumer unit"
+            )]
+            let (x, y) = (pos.x as f32, pos.y as f32);
+            ScrollDelta::Pixels { x, y }
+        }
+    }
 }
 
 /// Translate one OS window event into the engine vocabulary. Events
@@ -1178,7 +1346,16 @@ fn translate_event(event: &winit::event::WindowEvent) -> Option<WindowEvent> {
         // inside the process. Each is therefore a single delegation to
         // a function that IS driven directly.
         We::ScaleFactorChanged { scale_factor, .. } => scale_change(*scale_factor),
-        We::KeyboardInput { event, .. } => keyboard(event.physical_key, event.state, event.repeat),
+        We::KeyboardInput {
+            event,
+            is_synthetic,
+            ..
+        } => {
+            if !key_forwarded(*is_synthetic, event.state.is_pressed()) {
+                return None;
+            }
+            keyboard(event.physical_key, event.state, event.repeat)
+        }
         We::RedrawRequested => WindowEvent::RedrawRequested,
         We::CursorMoved { position, .. } => WindowEvent::PointerMoved {
             x: position.x,
@@ -1271,6 +1448,23 @@ fn printable(ch: char) -> Option<u32> {
     (!ch.is_control()).then(|| u32::from(ch))
 }
 
+/// Whether a key event reaches the application.
+///
+/// **Synthetic presses are dropped; synthetic releases are kept.** On
+/// focus gain the windowing library replays a press for every key
+/// physically held, with `repeat` false, so a key held while focus
+/// returned — the Enter that dismissed another window, the key held
+/// while clicking back in — would arrive as a fresh press and fire
+/// whatever it is bound to. Nobody struck it for this window. The
+/// synthetic releases sent on focus loss are kept: they say truthfully
+/// that this window will hear nothing more from those keys. A key held
+/// through the return of focus is therefore not reported until it is
+/// released and pressed again (its release arrives for a key never seen
+/// down, which consumers ignore).
+const fn key_forwarded(synthetic: bool, pressed: bool) -> bool {
+    !(synthetic && pressed)
+}
+
 /// A display's scale factor changed.
 fn scale_change(scale: f64) -> WindowEvent {
     WindowEvent::ScaleFactorChanged { scale }
@@ -1291,6 +1485,10 @@ fn keyboard(
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm per key of the vocabulary; splitting the table would only hide it"
+)]
 fn translate_key(key: winit::keyboard::PhysicalKey) -> KeyCode {
     use winit::keyboard::KeyCode as Wk;
     use winit::keyboard::PhysicalKey;
@@ -1376,6 +1574,46 @@ fn translate_key(key: winit::keyboard::PhysicalKey) -> KeyCode {
             Wk::Slash => KeyCode::Slash,
             Wk::Backslash => KeyCode::Backslash,
             Wk::Backquote => KeyCode::Backquote,
+            Wk::Numpad0 => KeyCode::Numpad0,
+            Wk::Numpad1 => KeyCode::Numpad1,
+            Wk::Numpad2 => KeyCode::Numpad2,
+            Wk::Numpad3 => KeyCode::Numpad3,
+            Wk::Numpad4 => KeyCode::Numpad4,
+            Wk::Numpad5 => KeyCode::Numpad5,
+            Wk::Numpad6 => KeyCode::Numpad6,
+            Wk::Numpad7 => KeyCode::Numpad7,
+            Wk::Numpad8 => KeyCode::Numpad8,
+            Wk::Numpad9 => KeyCode::Numpad9,
+            Wk::NumpadAdd => KeyCode::NumpadAdd,
+            Wk::NumpadSubtract => KeyCode::NumpadSubtract,
+            Wk::NumpadMultiply => KeyCode::NumpadMultiply,
+            Wk::NumpadDivide => KeyCode::NumpadDivide,
+            Wk::NumpadDecimal => KeyCode::NumpadDecimal,
+            Wk::NumpadEnter => KeyCode::NumpadEnter,
+            Wk::NumpadEqual => KeyCode::NumpadEqual,
+            Wk::NumLock => KeyCode::NumLock,
+            Wk::CapsLock => KeyCode::CapsLock,
+            Wk::ScrollLock => KeyCode::ScrollLock,
+            Wk::PrintScreen => KeyCode::PrintScreen,
+            Wk::Pause => KeyCode::Pause,
+            Wk::SuperLeft => KeyCode::SuperLeft,
+            Wk::SuperRight => KeyCode::SuperRight,
+            Wk::ContextMenu => KeyCode::ContextMenu,
+            Wk::F13 => KeyCode::F13,
+            Wk::F14 => KeyCode::F14,
+            Wk::F15 => KeyCode::F15,
+            Wk::F16 => KeyCode::F16,
+            Wk::F17 => KeyCode::F17,
+            Wk::F18 => KeyCode::F18,
+            Wk::F19 => KeyCode::F19,
+            Wk::F20 => KeyCode::F20,
+            Wk::F21 => KeyCode::F21,
+            Wk::F22 => KeyCode::F22,
+            Wk::F23 => KeyCode::F23,
+            Wk::F24 => KeyCode::F24,
+            Wk::IntlBackslash => KeyCode::IntlBackslash,
+            Wk::IntlRo => KeyCode::IntlRo,
+            Wk::IntlYen => KeyCode::IntlYen,
             _ => KeyCode::Unidentified,
         },
         PhysicalKey::Unidentified(_) => KeyCode::Unidentified,
@@ -1408,6 +1646,383 @@ fn translate_wheel(delta: winit::event::MouseScrollDelta) -> (f32, f32) {
             )]
             let pair = (pos.x as f32, pos.y as f32);
             pair
+        }
+    }
+}
+
+/// The system clipboard, as text.
+///
+/// Free functions rather than methods on a window: the clipboard belongs
+/// to the session, and reading it needs no window of ours.
+///
+/// **Implemented on Windows only.** The other desktops keep their
+/// clipboards behind the windowing connection — a selection that must be
+/// served from the event loop, or an object runtime — which cannot be
+/// reached from here without code this crate does not carry. There,
+/// both functions answer [`clipboard::ClipboardError::Unsupported`], and a caller
+/// keeps its own in-process copy buffer.
+pub mod clipboard {
+    // The one place in the window seam that calls the system directly.
+    // Every `unsafe` block is in `sys` below and argues its own case.
+    #![allow(unsafe_code)]
+
+    use core::fmt;
+
+    /// Why the clipboard could not be read or written.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ClipboardError {
+        /// This platform's clipboard is not reachable from this crate.
+        Unsupported,
+        /// Another program is holding the clipboard open. Trying again
+        /// later usually works.
+        Busy,
+        /// The system refused, with this code.
+        System(u32),
+    }
+
+    impl fmt::Display for ClipboardError {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            match self {
+                Self::Unsupported => write!(f, "the clipboard is not supported on this platform"),
+                Self::Busy => write!(f, "another program is holding the clipboard"),
+                Self::System(code) => {
+                    write!(f, "the system refused the clipboard request ({code})")
+                }
+            }
+        }
+    }
+
+    impl std::error::Error for ClipboardError {}
+
+    /// The text on the clipboard, or `None` when it holds no text — it
+    /// is empty, or holds a picture, or files.
+    ///
+    /// # Errors
+    ///
+    /// [`ClipboardError::Unsupported`] off Windows;
+    /// [`ClipboardError::Busy`] when another program will not let go of
+    /// the clipboard; [`ClipboardError::System`] when the system refuses.
+    pub fn get_text() -> Result<Option<String>, ClipboardError> {
+        sys::get_text()
+    }
+
+    /// Replace the clipboard's contents with `text`.
+    ///
+    /// Text is cut at its first NUL: the system's text format ends there.
+    /// Both functions may hold the calling thread for about twenty
+    /// milliseconds while another program has the clipboard open.
+    ///
+    /// # Errors
+    ///
+    /// As [`get_text`].
+    pub fn set_text(text: &str) -> Result<(), ClipboardError> {
+        sys::set_text(text)
+    }
+
+    #[cfg(not(windows))]
+    mod sys {
+        use super::ClipboardError;
+
+        pub(super) fn get_text() -> Result<Option<String>, ClipboardError> {
+            Err(ClipboardError::Unsupported)
+        }
+
+        pub(super) fn set_text(_text: &str) -> Result<(), ClipboardError> {
+            Err(ClipboardError::Unsupported)
+        }
+    }
+
+    #[cfg(windows)]
+    mod sys {
+        use core::ffi::c_void;
+
+        use super::ClipboardError;
+
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn OpenClipboard(owner: *mut c_void) -> i32;
+            fn CloseClipboard() -> i32;
+            fn EmptyClipboard() -> i32;
+            fn GetClipboardData(format: u32) -> *mut c_void;
+            fn SetClipboardData(format: u32, memory: *mut c_void) -> *mut c_void;
+            fn IsClipboardFormatAvailable(format: u32) -> i32;
+            #[cfg(test)]
+            fn EnumClipboardFormats(format: u32) -> u32;
+            fn CreateWindowExW(
+                ex_style: u32,
+                class_name: *const u16,
+                window_name: *const u16,
+                style: u32,
+                x: i32,
+                y: i32,
+                width: i32,
+                height: i32,
+                parent: *mut c_void,
+                menu: *mut c_void,
+                instance: *mut c_void,
+                param: *mut c_void,
+            ) -> *mut c_void;
+            fn DestroyWindow(window: *mut c_void) -> i32;
+        }
+
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GlobalAlloc(flags: u32, bytes: usize) -> *mut c_void;
+            fn GlobalLock(memory: *mut c_void) -> *mut c_void;
+            fn GlobalUnlock(memory: *mut c_void) -> i32;
+            fn GlobalFree(memory: *mut c_void) -> *mut c_void;
+            fn GlobalSize(memory: *mut c_void) -> usize;
+            fn GetLastError() -> u32;
+            fn GetModuleHandleW(name: *const u16) -> *mut c_void;
+        }
+
+        /// UTF-16 text, NUL-terminated.
+        const CF_UNICODETEXT: u32 = 13;
+        /// Memory the system may move, which is what it requires of
+        /// clipboard data.
+        const GMEM_MOVEABLE: u32 = 0x0002;
+        /// How many times to ask for a clipboard somebody else has open,
+        /// two milliseconds apart: a busy clipboard holds the calling
+        /// thread for about twenty milliseconds before `Busy` is answered.
+        const OPEN_ATTEMPTS: u32 = 10;
+        /// The parent that makes a window message-only: never shown,
+        /// never enumerated, there to own things.
+        const HWND_MESSAGE: isize = -3;
+        /// "STATIC", a class the system registers for every process.
+        const STATIC_CLASS: [u16; 7] = [83, 84, 65, 84, 73, 67, 0];
+
+        fn last_error() -> ClipboardError {
+            // SAFETY: reads the calling thread's last-error value; it
+            // takes no arguments and touches no memory of ours.
+            ClipboardError::System(unsafe { GetLastError() })
+        }
+
+        /// A message-only window on this thread, destroyed when dropped.
+        ///
+        /// The clipboard is opened on behalf of a window, not of nobody:
+        /// opened with no window, emptying it leaves it with no owner and
+        /// the documented behaviour of a following `SetClipboardData` is
+        /// to fail. These functions take no window, so they make their
+        /// own for the length of the call.
+        struct Owner(*mut c_void);
+
+        impl Owner {
+            fn new() -> Result<Self, ClipboardError> {
+                // SAFETY: a null name asks for the executable's own module
+                // handle, which lives as long as the process.
+                let instance = unsafe { GetModuleHandleW(core::ptr::null()) };
+                // SAFETY: the class name is a NUL-terminated UTF-16 string
+                // naming a system class; the parent is the documented
+                // message-only sentinel; every other pointer may be null.
+                let window = unsafe {
+                    CreateWindowExW(
+                        0,
+                        STATIC_CLASS.as_ptr(),
+                        core::ptr::null(),
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        core::ptr::without_provenance_mut(HWND_MESSAGE.cast_unsigned()),
+                        core::ptr::null_mut(),
+                        instance,
+                        core::ptr::null_mut(),
+                    )
+                };
+                if window.is_null() {
+                    return Err(last_error());
+                }
+                Ok(Self(window))
+            }
+        }
+
+        impl Drop for Owner {
+            fn drop(&mut self) {
+                // SAFETY: the window was created on this thread in `new`
+                // and has not been destroyed.
+                unsafe { DestroyWindow(self.0) };
+            }
+        }
+
+        /// The clipboard, open for this thread until dropped.
+        struct Open {
+            /// The window the clipboard is open for. Fields drop after
+            /// `drop` below has run, so the clipboard is closed before
+            /// its window is destroyed.
+            _owner: Owner,
+        }
+
+        impl Open {
+            /// Open the clipboard, waiting briefly for whoever has it.
+            /// Only one program can have it open at a time, and clipboard
+            /// managers open it for a moment after every change.
+            fn new() -> Result<Self, ClipboardError> {
+                let owner = Owner::new()?;
+                for _ in 0..OPEN_ATTEMPTS {
+                    // SAFETY: `owner` is a live window of this thread.
+                    if unsafe { OpenClipboard(owner.0) } != 0 {
+                        return Ok(Self { _owner: owner });
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+                Err(ClipboardError::Busy)
+            }
+        }
+
+        impl Drop for Open {
+            fn drop(&mut self) {
+                // SAFETY: this thread opened the clipboard in `new` and
+                // has not closed it; closing takes no arguments. The
+                // owner window is destroyed after this, with the fields.
+                unsafe { CloseClipboard() };
+            }
+        }
+
+        pub(super) fn get_text() -> Result<Option<String>, ClipboardError> {
+            let _open = Open::new()?;
+            // SAFETY: a query by format number with the clipboard open.
+            if unsafe { IsClipboardFormatAvailable(CF_UNICODETEXT) } == 0 {
+                return Ok(None);
+            }
+            // SAFETY: the clipboard is open on this thread, which is the
+            // one condition the call has; the handle it returns stays
+            // owned by the clipboard.
+            let memory = unsafe { GetClipboardData(CF_UNICODETEXT) };
+            if memory.is_null() {
+                return Err(last_error());
+            }
+            // SAFETY: `memory` is a live global-memory handle the
+            // clipboard just handed out; locking it yields its address
+            // or null.
+            let start = unsafe { GlobalLock(memory) }.cast::<u16>().cast_const();
+            if start.is_null() {
+                return Err(last_error());
+            }
+            // SAFETY: `memory` is the same live handle; this reads its
+            // allocation size and nothing else.
+            let units = unsafe { GlobalSize(memory) } / size_of::<u16>();
+            // SAFETY: `start` is the locked allocation's address, which
+            // the lock keeps in place, and `units` 16-bit values fit
+            // inside its reported size. Global allocations are aligned
+            // to at least eight bytes, and nothing writes to clipboard
+            // memory while the clipboard is open here.
+            let text = unsafe { core::slice::from_raw_parts(start, units) };
+            let end = text.iter().position(|unit| *unit == 0).unwrap_or(units);
+            let text = String::from_utf16_lossy(text.get(..end).unwrap_or(text));
+            // SAFETY: undoes the lock taken above on the same handle; the
+            // slice borrowed from it is no longer used.
+            unsafe { GlobalUnlock(memory) };
+            Ok(Some(text))
+        }
+
+        pub(super) fn set_text(text: &str) -> Result<(), ClipboardError> {
+            let units: Vec<u16> = text
+                .encode_utf16()
+                .take_while(|unit| *unit != 0)
+                .chain(core::iter::once(0))
+                .collect();
+            let _open = Open::new()?;
+            // SAFETY: an allocation request; the size is the byte length
+            // of `units`, which cannot overflow because the vector exists.
+            let memory = unsafe { GlobalAlloc(GMEM_MOVEABLE, size_of_val(units.as_slice())) };
+            if memory.is_null() {
+                return Err(last_error());
+            }
+            // Until the clipboard takes the allocation it is ours to
+            // free on every way out.
+            let fail = |error: ClipboardError| {
+                // SAFETY: `memory` was allocated above, is unlocked, and
+                // has not been handed to the clipboard.
+                unsafe { GlobalFree(memory) };
+                Err(error)
+            };
+            // SAFETY: `memory` is the live handle allocated above.
+            let target = unsafe { GlobalLock(memory) }.cast::<u16>();
+            if target.is_null() {
+                return fail(last_error());
+            }
+            // SAFETY: `target` addresses an allocation of exactly the
+            // byte length of `units`, aligned for `u16`; the source is a
+            // live vector, and the two cannot overlap because one was
+            // just allocated by the system.
+            unsafe { core::ptr::copy_nonoverlapping(units.as_ptr(), target, units.len()) };
+            // SAFETY: undoes the lock taken above on the same handle.
+            unsafe { GlobalUnlock(memory) };
+            // SAFETY: the clipboard is open on this thread; emptying it
+            // frees what it held and makes the owner window its owner.
+            if unsafe { EmptyClipboard() } == 0 {
+                return fail(last_error());
+            }
+            // SAFETY: the clipboard is open and empty, and `memory` is a
+            // movable, unlocked allocation holding NUL-terminated UTF-16,
+            // which is what this format requires. On success the system
+            // owns it and it must not be freed here.
+            if unsafe { SetClipboardData(CF_UNICODETEXT, memory) }.is_null() {
+                return fail(last_error());
+            }
+            Ok(())
+        }
+
+        /// Whether the clipboard holds nothing but plain text, or nothing
+        /// at all — the states a text round trip can restore exactly.
+        #[cfg(test)]
+        pub(super) fn holds_only_text() -> Result<bool, ClipboardError> {
+            // The text formats the system derives from one another, and
+            // the locale that travels with them.
+            const TEXT_FORMATS: [u32; 4] = [1, 7, CF_UNICODETEXT, 16];
+            let _open = Open::new()?;
+            let mut format = 0;
+            loop {
+                // SAFETY: enumerates format numbers with the clipboard
+                // open; nought starts the walk and ends it.
+                format = unsafe { EnumClipboardFormats(format) };
+                if format == 0 {
+                    return Ok(true);
+                }
+                if !TEXT_FORMATS.contains(&format) {
+                    return Ok(false);
+                }
+            }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Reading never disturbs the clipboard, so it always runs: on a
+        /// supported platform the answer is text, no text, or busy.
+        #[test]
+        fn reading_answers_on_every_platform() {
+            let answer = get_text();
+            // Off Windows there is no clipboard to read.
+            #[cfg(not(windows))]
+            assert_eq!(answer, Err(ClipboardError::Unsupported));
+            #[cfg(windows)]
+            assert_eq!(answer.err().filter(|e| *e != ClipboardError::Busy), None);
+        }
+
+        /// A write is somebody's clipboard changing under them, so this
+        /// runs only when asked for (`RENEW_TEST_CLIPBOARD=1`), only when
+        /// the clipboard holds nothing a text round trip would lose, and
+        /// puts back what it found.
+        #[cfg(windows)]
+        #[test]
+        fn text_written_is_the_text_read_back() {
+            if std::env::var_os("RENEW_TEST_CLIPBOARD").is_none() {
+                return;
+            }
+            if !sys::holds_only_text().unwrap() {
+                return;
+            }
+            let before = get_text().unwrap();
+            let sample = "renew clipboard \u{1F3AE} \u{00e9}\u{4e2d}";
+            set_text(sample).unwrap();
+            let read = get_text().unwrap();
+            set_text(before.as_deref().unwrap_or("")).unwrap();
+            assert_eq!(read.as_deref(), Some(sample));
+            assert_eq!(get_text().unwrap(), Some(before.unwrap_or_default()));
         }
     }
 }
@@ -1603,6 +2218,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one row per key of the vocabulary, listed independently of the code under test"
+    )]
     fn every_mapped_key_translates_and_unmapped_keys_are_identified_as_such() {
         let mapped = [
             (Wk::Escape, KeyCode::Escape),
@@ -1685,6 +2304,46 @@ mod tests {
             (Wk::Slash, KeyCode::Slash),
             (Wk::Backslash, KeyCode::Backslash),
             (Wk::Backquote, KeyCode::Backquote),
+            (Wk::Numpad0, KeyCode::Numpad0),
+            (Wk::Numpad1, KeyCode::Numpad1),
+            (Wk::Numpad2, KeyCode::Numpad2),
+            (Wk::Numpad3, KeyCode::Numpad3),
+            (Wk::Numpad4, KeyCode::Numpad4),
+            (Wk::Numpad5, KeyCode::Numpad5),
+            (Wk::Numpad6, KeyCode::Numpad6),
+            (Wk::Numpad7, KeyCode::Numpad7),
+            (Wk::Numpad8, KeyCode::Numpad8),
+            (Wk::Numpad9, KeyCode::Numpad9),
+            (Wk::NumpadAdd, KeyCode::NumpadAdd),
+            (Wk::NumpadSubtract, KeyCode::NumpadSubtract),
+            (Wk::NumpadMultiply, KeyCode::NumpadMultiply),
+            (Wk::NumpadDivide, KeyCode::NumpadDivide),
+            (Wk::NumpadDecimal, KeyCode::NumpadDecimal),
+            (Wk::NumpadEnter, KeyCode::NumpadEnter),
+            (Wk::NumpadEqual, KeyCode::NumpadEqual),
+            (Wk::NumLock, KeyCode::NumLock),
+            (Wk::CapsLock, KeyCode::CapsLock),
+            (Wk::ScrollLock, KeyCode::ScrollLock),
+            (Wk::PrintScreen, KeyCode::PrintScreen),
+            (Wk::Pause, KeyCode::Pause),
+            (Wk::SuperLeft, KeyCode::SuperLeft),
+            (Wk::SuperRight, KeyCode::SuperRight),
+            (Wk::ContextMenu, KeyCode::ContextMenu),
+            (Wk::F13, KeyCode::F13),
+            (Wk::F14, KeyCode::F14),
+            (Wk::F15, KeyCode::F15),
+            (Wk::F16, KeyCode::F16),
+            (Wk::F17, KeyCode::F17),
+            (Wk::F18, KeyCode::F18),
+            (Wk::F19, KeyCode::F19),
+            (Wk::F20, KeyCode::F20),
+            (Wk::F21, KeyCode::F21),
+            (Wk::F22, KeyCode::F22),
+            (Wk::F23, KeyCode::F23),
+            (Wk::F24, KeyCode::F24),
+            (Wk::IntlBackslash, KeyCode::IntlBackslash),
+            (Wk::IntlRo, KeyCode::IntlRo),
+            (Wk::IntlYen, KeyCode::IntlYen),
         ];
         for (winit_key, engine_key) in mapped {
             assert_eq!(
@@ -1693,12 +2352,20 @@ mod tests {
                 "{winit_key:?}"
             );
         }
-        // The numpad is deliberately outside the vocabulary; its plus
-        // key stands for everything unmapped.
+        // A media key is outside the vocabulary and stands for
+        // everything unmapped.
         assert_eq!(
-            translate_key(PhysicalKey::Code(Wk::NumpadAdd)),
+            translate_key(PhysicalKey::Code(Wk::MediaPlayPause)),
             KeyCode::Unidentified
         );
+    }
+
+    #[test]
+    fn synthetic_presses_are_dropped_and_synthetic_releases_kept() {
+        assert!(key_forwarded(false, true));
+        assert!(key_forwarded(false, false));
+        assert!(!key_forwarded(true, true));
+        assert!(key_forwarded(true, false));
     }
 
     #[test]
@@ -1812,6 +2479,138 @@ mod tests {
             winit::dpi::PhysicalPosition::new(12.5, 0.0),
         ));
         assert!((dx - 12.5).abs() < f32::EPSILON);
+    }
+
+    /// The extended vocabulary keeps what the recorded one folds away: a
+    /// scroll's unit, and the cursor crossing the window's edge.
+    #[test]
+    fn extended_events_keep_the_scroll_unit_and_report_the_cursor_crossing() {
+        use winit::event::{DeviceId, WindowEvent as We};
+        let device = DeviceId::dummy();
+        let wheel = |delta| We::MouseWheel {
+            device_id: device,
+            delta,
+            phase: winit::event::TouchPhase::Moved,
+        };
+        assert_eq!(
+            translate_extended(&wheel(MouseScrollDelta::LineDelta(0.0, -1.0))),
+            Some(ExtendedEvent::Scroll(ScrollDelta::Lines {
+                x: 0.0,
+                y: -1.0
+            }))
+        );
+        assert_eq!(
+            translate_extended(&wheel(MouseScrollDelta::PixelDelta(
+                winit::dpi::PhysicalPosition::new(3.0, 40.5)
+            ))),
+            Some(ExtendedEvent::Scroll(ScrollDelta::Pixels {
+                x: 3.0,
+                y: 40.5
+            }))
+        );
+        assert_eq!(
+            translate_extended(&We::CursorEntered { device_id: device }),
+            Some(ExtendedEvent::CursorEntered)
+        );
+        assert_eq!(
+            translate_extended(&We::CursorLeft { device_id: device }),
+            Some(ExtendedEvent::CursorLeft)
+        );
+        assert_eq!(
+            translate_extended(&We::Occluded(true)),
+            Some(ExtendedEvent::Occluded(true))
+        );
+        assert_eq!(translate_extended(&We::CloseRequested), None);
+    }
+
+    /// Cursor requests are read and remembered with no window to apply
+    /// them to, and a scroll reaches an application in both vocabularies.
+    #[test]
+    fn cursor_requests_and_extended_events_reach_their_ends_without_a_window() {
+        use winit::event::{DeviceId, WindowEvent as We};
+
+        #[derive(Default)]
+        struct Asking {
+            visible: Option<bool>,
+            shape: Option<CursorShape>,
+            heard: Vec<WindowEvent>,
+            extended: Vec<ExtendedEvent>,
+        }
+        impl WindowApp for Asking {
+            fn ready(&mut self, _window: &WindowRef<'_>) {}
+            fn event(&mut self, event: WindowEvent) {
+                self.heard.push(event);
+            }
+            fn extended_event(&mut self, event: ExtendedEvent) {
+                self.extended.push(event);
+            }
+            fn update(&mut self, control: &mut LoopControl) {
+                if let Some(visible) = self.visible {
+                    control.set_cursor_visible(visible);
+                }
+                if let Some(shape) = self.shape {
+                    control.set_cursor_shape(shape);
+                }
+            }
+        }
+
+        // Asking for nothing leaves the control untouched.
+        let mut quiet = LoopControl::default();
+        Asking::default().update(&mut quiet);
+        assert_eq!(quiet.cursor_visible_request(), None);
+        assert_eq!(quiet.cursor_shape_request(), None);
+
+        let mut control = LoopControl::default();
+        assert_eq!(control.cursor_visible_request(), None);
+        assert_eq!(control.cursor_shape_request(), None);
+        control.set_cursor_visible(false);
+        control.set_cursor_shape(CursorShape::Grab);
+        assert_eq!(control.cursor_visible_request(), Some(false));
+        assert_eq!(control.cursor_shape_request(), Some(CursorShape::Grab));
+        assert_eq!(
+            cursor_icon(CursorShape::Text),
+            winit::window::CursorIcon::Text
+        );
+        assert_eq!(
+            cursor_icon(CursorShape::ResizeHorizontal),
+            winit::window::CursorIcon::EwResize
+        );
+
+        let config = WindowConfig::default();
+        let mut app = Asking {
+            visible: Some(false),
+            shape: Some(CursorShape::Text),
+            ..Asking::default()
+        };
+        let mut adapter = Adapter {
+            config: &config,
+            app: &mut app,
+            epoch: SurfaceEpoch::new(),
+            failure: None,
+            was_suspended: false,
+            commanding: false,
+            cursor_wanted: core::cell::Cell::new(false),
+            cursor_hidden: core::cell::Cell::new(false),
+        };
+        assert!(!adapter.tick());
+        assert!(adapter.cursor_hidden.get(), "hiding must be remembered");
+        assert!(!adapter.cursor_wanted.get(), "hiding is not holding");
+        let device = DeviceId::dummy();
+        adapter.dispatch(&We::MouseWheel {
+            device_id: device,
+            delta: MouseScrollDelta::LineDelta(0.0, 1.0),
+            phase: winit::event::TouchPhase::Moved,
+        });
+        adapter.dispatch(&We::CursorLeft { device_id: device });
+        drop(adapter);
+        assert_eq!(app.heard, vec![WindowEvent::Wheel { dx: 0.0, dy: 16.0 }]);
+        assert_eq!(
+            app.extended,
+            vec![
+                ExtendedEvent::Scroll(ScrollDelta::Lines { x: 0.0, y: 1.0 }),
+                ExtendedEvent::CursorLeft
+            ]
+        );
     }
 
     #[test]
@@ -2038,7 +2837,7 @@ mod tests {
         // The two flags are independent and neither is the other.
         assert_eq!(
             keyboard(
-                PhysicalKey::Code(Wk::NumpadAdd),
+                PhysicalKey::Code(Wk::MediaPlayPause),
                 ElementState::Released,
                 false
             ),
@@ -2053,9 +2852,9 @@ mod tests {
     /// A [`WindowApp`] that records what the adapter told it, and asks
     /// for whatever the test configured.
     #[derive(Default)]
-    struct Recorder {
-        events: Vec<WindowEvent>,
-        updates: u32,
+    pub(super) struct Recorder {
+        pub(super) events: Vec<WindowEvent>,
+        pub(super) updates: u32,
         /// How many times the loop said the surface was lost.
         losses: u32,
         ask_redraw: bool,
@@ -2125,6 +2924,7 @@ mod tests {
             was_suspended: false,
             commanding: false,
             cursor_wanted: core::cell::Cell::new(false),
+            cursor_hidden: core::cell::Cell::new(false),
         }
     }
 
@@ -2416,6 +3216,9 @@ mod tests {
             losses: 0,
         };
         let closed = epoch.close(&mut probe);
+        // An app that does nothing with events and updates is allowed to.
+        probe.event(WindowEvent::RedrawRequested);
+        probe.update(&mut LoopControl::default());
 
         assert!(closed, "there was an epoch to close");
         assert_eq!(probe.losses, 1, "one epoch, one loss");
@@ -2470,6 +3273,8 @@ mod tests {
             fn update(&mut self, _control: &mut LoopControl) {}
             // surface_lost deliberately not implemented: the default.
         }
+        Holdless.event(WindowEvent::RedrawRequested);
+        Holdless.update(&mut LoopControl::default());
         let mut epoch = SurfaceEpoch::new();
         epoch.open(std::sync::Arc::new(()));
         assert!(
@@ -2536,6 +3341,8 @@ mod tests {
             "a repeated resume is not news"
         );
 
+        app.event(WindowEvent::RedrawRequested);
+        app.update(&mut LoopControl::default());
         // The cycle repeats cleanly, which is what a lane counting
         // three of each depends on.
         note_suspend(&mut flag, &mut app);
@@ -2555,6 +3362,8 @@ mod tests {
             fn update(&mut self, _control: &mut LoopControl) {}
             // suspended and resumed deliberately not implemented.
         }
+        Incurious.event(WindowEvent::RedrawRequested);
+        Incurious.update(&mut LoopControl::default());
         let mut flag = false;
         note_suspend(&mut flag, &mut Incurious);
         assert!(
@@ -2709,8 +3518,9 @@ mod tests {
         adapter.dispatch(&We::ModifiersChanged(Ms::empty().into()));
         assert!(!adapter.commanding, "releasing everything holds nothing");
 
-        assert!(
-            app.events.is_empty(),
+        assert_eq!(
+            app.events.len(),
+            0,
             "a modifier change is state, and reaches the application as no event of its own"
         );
     }
@@ -2749,5 +3559,111 @@ mod tests {
         assert_eq!(error.to_string(), expected);
         // Nothing failed, nothing recorded: the run succeeded.
         assert!(adapter.outcome(Ok(())).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod coverage {
+    use super::clipboard::ClipboardError;
+    use super::tests::Recorder;
+    use super::*;
+    use winit::window::CursorIcon as Icon;
+
+    #[test]
+    fn every_cursor_shape_has_the_system_image_it_names() {
+        for (shape, icon) in [
+            (CursorShape::Default, Icon::Default),
+            (CursorShape::Pointer, Icon::Pointer),
+            (CursorShape::Text, Icon::Text),
+            (CursorShape::Crosshair, Icon::Crosshair),
+            (CursorShape::Move, Icon::Move),
+            (CursorShape::Grab, Icon::Grab),
+            (CursorShape::Grabbing, Icon::Grabbing),
+            (CursorShape::NotAllowed, Icon::NotAllowed),
+            (CursorShape::Wait, Icon::Wait),
+            (CursorShape::Progress, Icon::Progress),
+            (CursorShape::Help, Icon::Help),
+            (CursorShape::ResizeHorizontal, Icon::EwResize),
+            (CursorShape::ResizeVertical, Icon::NsResize),
+            (CursorShape::ResizeNeSw, Icon::NeswResize),
+            (CursorShape::ResizeNwSe, Icon::NwseResize),
+            (CursorShape::ResizeColumn, Icon::ColResize),
+            (CursorShape::ResizeRow, Icon::RowResize),
+        ] {
+            assert_eq!(cursor_icon(shape), icon, "{shape:?}");
+        }
+    }
+
+    #[test]
+    fn each_clipboard_refusal_says_what_happened() {
+        assert_eq!(
+            ClipboardError::Unsupported.to_string(),
+            "the clipboard is not supported on this platform"
+        );
+        assert_eq!(
+            ClipboardError::Busy.to_string(),
+            "another program is holding the clipboard"
+        );
+        assert_eq!(
+            ClipboardError::System(5).to_string(),
+            "the system refused the clipboard request (5)"
+        );
+    }
+
+    /// Off Windows there is no clipboard to write. (On Windows this
+    /// would replace the user's clipboard, so it is not run there.)
+    #[cfg(not(windows))]
+    #[test]
+    fn writing_the_clipboard_is_unsupported_off_windows() {
+        assert_eq!(
+            clipboard::set_text("anything"),
+            Err(ClipboardError::Unsupported)
+        );
+    }
+
+    /// An app that says nothing about extended events is handed them and
+    /// hears nothing of them: only its own events reach it.
+    #[test]
+    fn an_app_that_ignores_extended_events_may_receive_them() {
+        let mut app = Recorder::default();
+        app.extended_event(ExtendedEvent::CursorEntered);
+        app.event(WindowEvent::RedrawRequested);
+        app.update(&mut LoopControl::default());
+        assert_eq!(app.events, [WindowEvent::RedrawRequested]);
+        assert_eq!(app.updates, 1);
+        assert_eq!(app.icon(), None);
+    }
+
+    /// A focus change with a hold wanted but no window to hold it on
+    /// asks and is answered with nothing to do.
+    #[test]
+    fn focus_with_a_wanted_hold_and_no_window_is_harmless() {
+        let config = WindowConfig::default();
+        let mut app = Recorder::default();
+        let mut adapter = Adapter {
+            config: &config,
+            app: &mut app,
+            epoch: SurfaceEpoch::new(),
+            failure: None,
+            was_suspended: false,
+            commanding: false,
+            cursor_wanted: core::cell::Cell::new(true),
+            cursor_hidden: core::cell::Cell::new(false),
+        };
+        adapter.dispatch(&winit::event::WindowEvent::Focused(true));
+        assert!(!adapter.apply_cursor_grab(true), "no window, nothing held");
+        assert!(adapter.cursor_wanted.get());
+    }
+
+    #[test]
+    fn only_raw_motion_is_forwarded_from_a_device() {
+        assert_eq!(
+            translate_device_event(&winit::event::DeviceEvent::MouseMotion { delta: (1.5, -2.0) }),
+            Some(WindowEvent::PointerMotion { dx: 1.5, dy: -2.0 })
+        );
+        assert_eq!(
+            translate_device_event(&winit::event::DeviceEvent::Added),
+            None
+        );
     }
 }
