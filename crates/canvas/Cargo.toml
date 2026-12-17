@@ -1,0 +1,34 @@
+[package]
+name = "renew-canvas"
+description = "Two-dimensional vector drawing on the GPU: shapes, images, text and clipping, batched into draws"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "2d", "vector-graphics", "canvas", "vulkan"]
+categories = ["game-development", "rendering", "graphics"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "The drawing layer under interfaces and overlays: resolution-independent shapes, images and text."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = false
+
+[dependencies]
+# Without the presentation feature: this crate describes draws, it never
+# presents, and the default would pull windowing into every consumer.
+renew-rhi = { version = "0.1.1", path = "../rhi", default-features = false }
+renew-math = { version = "0.1.1", path = "../core/math" }
+renew-font = { version = "0.1.1", path = "../font" }
+renew-diag = { version = "0.1.1", path = "../core/diag" }
+
+# The counting allocator behind the steady-frame allocation gate.
+[dev-dependencies]
+renew-memory = { path = "../core/memory" }
+
+[lints]
+workspace = true

@@ -1,5 +1,17 @@
-//! Presentation for the widget tree: retained snapshots, blended at
-//! display rate, clipped on the CPU, emitted as sprites.
+//! Presentation for the user interface.
+//!
+//! For interfaces built with `renew_ui::kit`: [`CanvasPainter`] replays
+//! a draw list onto the vector canvas, [`SoftwareSurface`] rasterises
+//! one on the CPU, [`emit_draw_list`] is the sprite fallback, and
+//! [`Fonts`] gives layout its text metrics from real font faces.
+//!
+//! The rest of the crate root presents the compact widget tree, as
+//! described below.
+//!
+//! # The compact tree's presenter
+//!
+//! Retained snapshots, blended at display rate, clipped on the CPU,
+//! emitted as sprites.
 //!
 //! **The split this crate lives on.** The tree solves at the fixed
 //! timestep; frames arrive faster. The presenter captures a snapshot
@@ -45,7 +57,16 @@ use renew_render2d::{Sprite, SpriteRenderer, SubRegion};
 use renew_ui::{NodeId, Ui};
 
 pub mod atlas;
+pub mod canvas;
+pub mod fonts;
 mod glyphs;
+pub mod soft;
+pub mod sprites;
+
+pub use canvas::CanvasPainter;
+pub use fonts::Fonts;
+pub use soft::SoftwareSurface;
+pub use sprites::{emit_draw_list, sprite_budget};
 
 pub use glyphs::{BEARING, GLYPH_FIRST, GLYPH_LAST, Glyph, LINE_HEIGHT};
 
@@ -269,9 +290,13 @@ pub fn emit_text(sprites: &mut SpriteRenderer, x: f32, y: f32, text: &str, tint:
 /// after blending and clipping.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quad {
+    /// Left edge, canvas pixels.
     pub x: f32,
+    /// Top edge, canvas pixels.
     pub y: f32,
+    /// Width, canvas pixels.
     pub width: f32,
+    /// Height, canvas pixels.
     pub height: f32,
     /// The atlas texels this quad samples, cut by the same proportion
     /// that cut the rectangle. Today every node names the white texel,

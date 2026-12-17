@@ -87,8 +87,11 @@ def write_glyphs_rs(offsets, alpha, strip_width, line_height, strip_hash) -> Non
 /// its bitmap is, and how far the pen advances after it.
 #[derive(Clone, Copy, Debug)]
 pub struct Glyph {{
+    /// Left edge of the glyph's column in the strip, texels.
     pub x: u32,
+    /// Width of the glyph's bitmap, texels, margins included.
     pub width: u32,
+    /// How far the pen advances after the glyph, pixels.
     pub advance: u32,
 }}
 
@@ -97,9 +100,13 @@ pub struct Glyph {{
 /// box, room for antialiasing and bearing overhang; a renderer places
 /// the bitmap at `pen - BEARING` so the ink centres on the advance.
 pub const BEARING: u32 = {MARGIN};
+/// First code point the strip holds.
 pub const GLYPH_FIRST: u32 = {FIRST};
+/// Last code point the strip holds.
 pub const GLYPH_LAST: u32 = {LAST};
+/// Width of the whole strip, texels.
 pub const STRIP_WIDTH: u32 = {strip_width};
+/// Height of the strip and of one line, texels.
 pub const LINE_HEIGHT: u32 = {line_height};
 
 /// Per-glyph placement, indexed by `code - GLYPH_FIRST`.
@@ -123,8 +130,9 @@ def write_text_rs(offsets, line_height) -> None:
 
 use crate::Fixed;
 
-/// ASCII range the advance table covers.
+/// First code point of the ASCII range the advance table covers.
 pub const TEXT_FIRST: u32 = {FIRST};
+/// Last code point of the ASCII range the advance table covers.
 pub const TEXT_LAST: u32 = {LAST};
 /// The baked line height, in pixels.
 pub const LINE_HEIGHT: u32 = {line_height};

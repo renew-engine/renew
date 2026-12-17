@@ -1,16 +1,179 @@
 # renew-ui
 
-The retained widget tree, its fixed-point layout solver, and its
-integer-only interaction surface: an arena of generationally
-addressed nodes, capacities fixed at construction, solved into pixel
-rectangles by a trimmed flexbox subset over Q47.16, hit-tested into
-hover, press, and focus decisions that fold into the engine's state
-fingerprint. This crate is the simulation-side half of the UI;
-presentation arrives as its own crate and draws what is decided
-here.
+The engine's user interface, simulation side: everything about an
+interface except drawing it. Two layers live here.
+
+- **`renew_ui::kit`** — the game UI framework: an element tree with
+  flex, grid and anchored layout, style sheets and themes, transitions
+  and keyframed animation, a full widget set, pointer, keyboard and
+  gamepad interaction, data binding, and a renderer-agnostic draw
+  list. This is what a game builds its menus and HUD with.
+- **`renew_ui::Ui`** — the compact tree: a fixed-capacity arena with a
+  small flex subset, state tables and a versioned document blob, held
+  to zero steady-state allocation. Compiled documents instantiate into
+  it. It is described under [The compact tree](#the-compact-tree).
+
+Both are fixed-point (`renew_fixed::Fixed`) and deterministic: no
+float, no clock, no hash order. The same inputs give the same
+rectangles, the same events and the same digest on every machine.
+Drawing lives in `renew-ui-render`.
 
 Machine-readable facts — maturity, dependencies, core status — live in
 this crate's manifest metadata (`Cargo.toml`, `[package.metadata.renew]`).
+
+## The kit
+
+```rust
+use renew_ui::kit::*;
+
+let mut ui = Interface::new();
+ui.set_viewport(1920, 1080);
+ui.set_scale_mode(ScaleMode::ScaleWithScreen {
+    reference: (1920, 1080),
+    fit: ScreenMatch::WidthOrHeight(Fixed::ONE),
+});
+let menu = ui.panel(ui.root());
+let play = ui.button(menu, "Play");
+
+// every frame
+ui.input(InputEvent::PointerMoved { x: 400, y: 300 });
+ui.update(dt, &BakedMetrics);
+for event in ui.drain_events() {
+    if event == Event::Click(play) { /* start */ }
+}
+let mut list = DrawList::default();
+ui.draw(&BakedMetrics, &mut list);   // hand to a renderer
+```
+
+### What exists
+
+**Layout.** Border-box sizes in pixels, percent or from content;
+min/max and aspect ratio. Flex rows and columns with grow, shrink,
+basis, wrap, gap, reverse, six justifications, four alignments and
+per-child `align_self`. Wrapping text in a row gives way by default
+(an explicit shrink of zero opts out); in a column an item sized by
+its content never shrinks below it, so paragraphs keep their lines and
+a scroll view of them scrolls. Grids with fixed, fractional and content
+tracks, spans, explicit and automatic placement. Radial containers
+space their children around a centre, over a full turn or an arc.
+Absolute elements
+attach by anchors (corner, edge and stretch presets), a pivot and
+offsets. `z_index` orders siblings. Overflow clips. The root fills the
+display's safe area. `ScaleMode` maps logical to physical pixels —
+constant, or scaled to a reference resolution by width, height, a
+blend of the two, expand or shrink — times a DPI scale.
+
+**Styling.** The theme's rules and the game's own sheet are separate
+layers, so a theme switch keeps the game's rules. A `Look` per element: fill (solid or two-stop linear
+gradient), border, per-corner radii, shadow, opacity, text style, a
+draw-time transform and a transition. `StyleSheet` rules select on a
+class and on states (hover, pressed, focused, disabled, checked,
+selected, open, dragging, drop-hover); less specific rules apply
+first, then sheet order, then inline overrides. Text colour, size,
+face and weight inherit. `Theme` builds a sheet for every built-in
+class from `Tokens`; dark, light and high-contrast themes ship.
+Changes to a resolved style transition with a duration, delay and
+easing (including cubic Bézier and steps); keyframed `Animation`s run
+over the same properties, pixel sizes included.
+
+**Widgets.** Label (inline markup for bold, slanted, underlined,
+struck-through, colour, size and inline images; wrap,
+ellipsis, line limit, shrink-to-fit, halo, typewriter reveal), image (tint,
+nine-slice, horizontal, vertical and radial fill amounts, ellipse and
+ring masks), panel, button, hold-to-confirm button, toggle, checkbox,
+radio group, segmented control, slider, progress bar, pip meter,
+scroll view (wheel, drag with inertia, draggable bars, page keys),
+virtualised lists and grids, tabs (with shoulder-button cycling),
+dropdown, arrow selector, popup (context) menu, one-line text input
+(selection, clipboard events, character limit), tooltip, modal stack,
+toast, draggable window, tree view, input-prompt rows that follow the
+active device, and elements anchored to a projected world point.
+
+**Interaction.** Hit testing through stacking, clips and scrolling.
+Hover, press, click, secondary click, drag and drop with payloads.
+Focus by pointer, tab order, and directional nearest-neighbour
+navigation with explicit links, focus scopes that trap (modals,
+popups), auto-scroll to the focused element, key and direction repeat.
+The focus ring shows from the start (so focus a game sets on its
+first screen is visible) and after keys or a pad, and hides after a
+pointer press; `set_input_device` and `set_focus_visible` let the game
+say which applies.
+Everything the interface decides comes out as an `Event` carrying
+element ids.
+
+**Data.** `bind` ties an element's text, value, checked state,
+selection, visibility, enabled state, fill amount or field contents to
+a key; `set_data` updates only what changed, and widgets the player
+changes write back. `set_text_key` and `localize` are the hook for a
+string table.
+
+**Text.** Layout measures through the `TextMetrics` trait in `Fixed`.
+`BakedMetrics` is the built-in ASCII face at any size; real fonts
+implement the trait (`renew-ui-render` does, over `renew-font`).
+
+**Documents.** `Interface::adopt` rebuilds a compact tree — one
+instantiated from a compiled document — as kit elements with the same
+layout, so a document-authored screen can carry kit widgets and be
+drawn by the kit's renderers.
+
+**Accessibility.** `set_text_scale`, `Theme::high_contrast` (every
+enabled ink and ground pair at least seven to one; disabled controls,
+which contrast rules exempt, are dimmer), `set_reduced_motion`,
+`navigation_order` and `set_nav_order`.
+
+### Contract
+
+- Layout is in logical pixels, origin top-left, y down; input arrives
+  and the draw list leaves in physical pixels. Colours are authored
+  sRGB with straight alpha. Time is seconds, passed in.
+- A stale `ElementId` misses everywhere; it never names another
+  element. Building under a stale parent builds nothing and answers
+  `ElementId::NONE`.
+- Focus and the press never rest on an element that is hidden,
+  disabled or removed; every move of focus is an event. Focus on an
+  element hidden or disabled moves to the focusable element nearest to
+  where it was; after a removal the next direction press goes there.
+- Every number a caller passes is survived: sizes, counts, ranges and
+  scales that are zero, negative, reversed or enormous give a bounded,
+  documented result, never a panic or unbounded work. Virtual lists
+  realise at most 4096 rows. Explicit grid rows are clamped to 1024;
+  the automatic flow adds at most one row per child, and a child pushed
+  out of every row is left out (not laid out, drawn or hit), never
+  stacked on another.
+- Any number of pointer events between two updates gives the same
+  result as one: drags are measured from the press.
+- `update` allocates nothing in a frame where nothing changed; `draw`
+  reuses the list it is given.
+- `Interface::digest` folds the pointer, the hover, press and focus
+  ids, every decision made, the interaction state that shapes the next
+  input (capture, drag, open popup, where focus last was, pending
+  focus and refreshes, held keys) and each live element's identity,
+  flags, state bits, solved rectangle, scroll offset, text and widget
+  value. Authored styles and wiring, animation progress, timers and
+  queued events are left out (the rustdoc lists them); styles reach the
+  digest through the rectangles and states they cause.
+- Layout depth is capped at `MAX_DEPTH`; deeper subtrees are not laid
+  out.
+
+### What is not there
+
+Multi-line text editing and input-method composition; in the one-line
+field, undo, word movement, double-click selection, password and
+numeric modes (the caret does step whole clusters); wrap-around in
+directional navigation; overscroll, snapping and smooth wheel
+scrolling; incremental layout (any layout change re-solves the whole
+tree, so the cost of one change grows with the number of live
+elements — a list of thousands of rows belongs in a virtual list,
+which keeps only the rows in view alive); right-to-left
+and complex-script shaping (measurement is per character with pair
+kerning); a real italic or bold face picked from a family (both are
+synthesised); multi-stop and radial gradient
+fills; per-corner hit testing (hits use the box); a selector language
+beyond one class plus states; a document format of the kit's own
+(documents compile to the compact tree, which `adopt` brings across
+without its state tables); screen-reader output.
+
+## The compact tree
 
 ## Shape
 

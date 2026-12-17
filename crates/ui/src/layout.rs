@@ -63,9 +63,13 @@ pub enum Align {
 /// Space on each side of a box, in pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Edges {
+    /// Space on the left side, pixels.
     pub left: Fixed,
+    /// Space on the right side, pixels.
     pub right: Fixed,
+    /// Space on the top side, pixels.
     pub top: Fixed,
+    /// Space on the bottom side, pixels.
     pub bottom: Fixed,
 }
 
@@ -123,9 +127,13 @@ pub struct Style {
 /// A solved box: absolute position and size, in pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
+    /// Left edge, pixels from the origin.
     pub x: Fixed,
+    /// Top edge, pixels from the origin; y grows downward.
     pub y: Fixed,
+    /// Width in pixels.
     pub width: Fixed,
+    /// Height in pixels.
     pub height: Fixed,
 }
 

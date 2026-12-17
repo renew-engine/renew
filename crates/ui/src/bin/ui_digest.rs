@@ -25,13 +25,13 @@ use renew_fixed::Fixed;
 use renew_frame::StateHash;
 use renew_ui::{Align, Direction, Edges, EditOp, NodeId, Size, Style, Ui, UiEvent, UiLimits};
 
-fn main() {
+fn main() -> std::process::ExitCode {
     // The scenario takes no arguments; being handed one means the
     // pinned-run table drifted, and a drifted invocation must fail
     // rather than run a different scenario under the same name.
     if std::env::args().len() > 1 {
         eprintln!("ui_digest takes no arguments; the scenario is fixed in its source");
-        std::process::exit(2);
+        return std::process::ExitCode::from(2);
     }
     let Some((digest, events, activations)) = run() else {
         // Unreachable while the file's own limits hold; if it ever
@@ -39,13 +39,14 @@ fn main() {
         // rather than contribute a vacuous digest that all targets
         // would agree on.
         eprintln!("the scenario could not build its own tree; nothing was digested");
-        std::process::exit(1);
+        return std::process::ExitCode::from(1);
     };
     // One line, machine-readable, schema-versioned: the lane's whole
     // interface to this binary.
     println!(
         "{{\"schema_version\":1,\"sample\":\"ui\",\"script\":\"menu\",\"events\":{events},\"activations\":{activations},\"digest\":\"0x{digest:016x}\"}}"
     );
+    std::process::ExitCode::SUCCESS
 }
 
 /// The typed half of the scenario, lifted out so `run` stays inside the
