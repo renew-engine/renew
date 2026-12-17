@@ -1,0 +1,27 @@
+[package]
+name = "renew-font"
+description = "Fonts: TrueType parsing, glyph rasterisation, distance fields, atlases and text layout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["font", "truetype", "opentype", "sdf", "text-layout"]
+categories = ["text-processing", "rendering", "game-development"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "From a font file to positioned glyphs and the atlas that draws them."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = false
+
+[dependencies]
+
+[dev-dependencies]
+renew-png = { version = "0.1.1", path = "../png" }
+
+[lints]
+workspace = true

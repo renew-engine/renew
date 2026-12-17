@@ -1632,6 +1632,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-canvas"
+version = "0.1.1"
+dependencies = [
+ "renew-diag",
+ "renew-font",
+ "renew-math",
+ "renew-memory",
+ "renew-rhi",
+]
+
+[[package]]
 name = "renew-cli"
 version = "0.1.1"
 dependencies = [
@@ -1669,6 +1680,13 @@ name = "renew-fixed"
 version = "0.1.1"
 dependencies = [
  "proptest",
+]
+
+[[package]]
+name = "renew-font"
+version = "0.1.1"
+dependencies = [
+ "renew-png",
 ]
 
 [[package]]
@@ -2058,7 +2076,9 @@ name = "renew-ui-render"
 version = "0.1.1"
 dependencies = [
  "proptest",
+ "renew-canvas",
  "renew-fixed",
+ "renew-font",
  "renew-math",
  "renew-memory",
  "renew-render2d",

@@ -1,6 +1,6 @@
 [package]
 name = "renew-ui"
-description = "The retained widget tree and its fixed-point layout solver: arena-backed nodes solved into pixel rectangles, capacities fixed at construction"
+description = "The user interface, simulation side: a deterministic fixed-point UI framework (layout, styling, widgets, interaction, draw list) and the compact document-backed widget tree"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,7 +12,7 @@ readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "The simulation-side widget tree, its Q47.16 flex-subset layout solver, its integer-only interaction surface, and the versioned document blob trees are read from: generationally addressed nodes solved into pixel rectangles behind a dirty flag, hit-tested for hover/press/focus decisions, and a fixed pool of text fields the focused node may hold — all of it folding into the engine state fingerprint."
+purpose = "The simulation-side user interface. `kit` is the game UI framework: an element tree with flex, grid and anchored layout, style sheets, themes, transitions and keyframed animation, a full widget set, pointer, keyboard and gamepad interaction with focus navigation, data binding, and a renderer-agnostic draw list — all in Q47.16, deterministic, with an interaction digest. Beside it, the compact tree: generationally addressed nodes in a fixed-capacity arena, a flex-subset solver, compiled state tables, a fixed pool of text fields and the versioned document blob trees are read from, folding into the engine state fingerprint."
 maturity = "bootstrap"
 core = false
 extension_points = []

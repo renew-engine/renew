@@ -40,7 +40,12 @@ use crate::{NIL, NodeId, Ui};
 pub enum UiEvent {
     /// The pointer moved to these physical pixels, in the same space
     /// the solver's rectangles live in.
-    PointerMoved { x: i32, y: i32 },
+    PointerMoved {
+        /// Physical x, pixels from the left.
+        x: i32,
+        /// Physical y, pixels from the top.
+        y: i32,
+    },
     /// The primary button went down at the current pointer position.
     PointerPressed,
     /// The primary button came up at the current pointer position.
@@ -54,9 +59,15 @@ pub enum UiEvent {
     /// what a keystroke means, exactly as it decides what a pointer
     /// position is. A value that is not a scalar is ignored rather than
     /// refused — this event carries no failure back to anyone.
-    TextEntered { ch: u32 },
+    TextEntered {
+        /// The scalar value typed.
+        ch: u32,
+    },
     /// One editing operation, from the closed set the tree understands.
-    Edit { op: crate::EditOp },
+    Edit {
+        /// Which operation.
+        op: crate::EditOp,
+    },
 }
 
 /// One decision the tree made, queued for the host to drain.

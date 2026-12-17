@@ -1,6 +1,6 @@
 [package]
 name = "renew-ui-render"
-description = "Presentation for the widget tree: retained snapshots blended at display rate, clipped on the CPU, emitted as sprites"
+description = "Presentation for the user interface: draw lists through the vector canvas, a CPU reference rasteriser, a sprite fallback, and font metrics for layout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,7 +12,7 @@ readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "The presentation half of the UI: snapshot pairs of the solved widget tree, blended at display rate by the ratified interpolation factor, clipped to ancestor boxes on the CPU, and emitted as premultiplied sprites through the 2D renderer from one generated atlas."
+purpose = "The presentation half of the UI. For the kit: replaying an interface draw list onto the vector canvas (plates, shadows, gradients, images, text, clips, transforms, batched), a CPU reference rasteriser for headless pictures, a sprite fallback, and text metrics over real fonts for layout. For the compact tree: snapshot pairs of the solved widget tree, blended at display rate by the ratified interpolation factor, clipped to ancestor boxes on the CPU, and emitted as premultiplied sprites through the 2D renderer from one generated atlas."
 maturity = "bootstrap"
 core = false
 extension_points = []
@@ -29,6 +29,12 @@ renew-ui = { version = "0.1.1", path = "../ui" }
 # the crate a simulation is forbidden from reaching, which is exactly
 # why the presenter may.
 renew-math = { version = "0.1.1", path = "../core/math" }
+# Real fonts: faces parsed from font files, the metrics layout measures
+# with, and the outlines the reference rasteriser draws glyphs from.
+renew-font = { version = "0.1.1", path = "../font" }
+# The vector layer the interface is drawn through on a device: rounded
+# plates, shadows, gradients, clips, images and text, batched.
+renew-canvas = { version = "0.1.1", path = "../canvas" }
 # The emission surface: sprites over one atlas, one buffer, one item.
 renew-render2d = { version = "0.1.1", path = "../render2d" }
 # The transfer function. A panel colour is authored as bytes somebody

@@ -6,8 +6,9 @@
 
 use crate::Fixed;
 
-/// ASCII range the advance table covers.
+/// First code point of the ASCII range the advance table covers.
 pub const TEXT_FIRST: u32 = 32;
+/// Last code point of the ASCII range the advance table covers.
 pub const TEXT_LAST: u32 = 126;
 /// The baked line height, in pixels.
 pub const LINE_HEIGHT: u32 = 15;

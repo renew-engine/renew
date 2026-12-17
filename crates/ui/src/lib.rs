@@ -1,8 +1,20 @@
+//! The user interface, simulation side.
+//!
+//! Two layers live in this crate. [`kit`] is the game UI framework —
+//! elements, flex, grid and anchored layout, style sheets and themes,
+//! widgets, focus navigation, data binding and a draw list — and is
+//! what a game builds its interface with. The rest of the crate root
+//! is the compact tree described below: the fixed-capacity arena that
+//! compiled documents instantiate into, which [`kit::Interface::adopt`]
+//! can bring across.
+//!
+//! # The compact tree
+//!
 //! The retained widget tree: an arena of generationally addressed
 //! nodes, capacities fixed at construction.
 //!
 //! This crate is the simulation-side half of the UI: the tree, the
-//! fixed-point solver (the [`layout`] module vocabulary) that turns
+//! fixed-point solver (the `layout` module vocabulary) that turns
 //! its styles into pixel rectangles, and the integer-only interaction
 //! surface ([`Ui::handle`], [`Ui::absorb`]) that turns events into
 //! decisions and decisions into digests. Under all three sits the
@@ -48,6 +60,7 @@
 pub mod document;
 mod field;
 mod input;
+pub mod kit;
 mod layout;
 pub mod state;
 pub mod text;
@@ -820,6 +833,29 @@ mod tests {
         assert_eq!(ui.parent(ui.root()), None);
         assert_eq!(ui.children(ui.root()).count(), 0);
         assert_eq!(Ui::new(UiLimits { nodes: 0 }).limits().nodes, 1);
+    }
+
+    /// The state table and patch pool read back exactly as loaded; a
+    /// stale id has no table.
+    #[test]
+    fn state_tables_and_the_pool_read_back() {
+        let mut ui = small();
+        let root = ui.root();
+        let node = ui.insert(root).expect("room");
+        assert_eq!(ui.patch_pool(), []);
+        assert_eq!(ui.state_table(node), Some([NO_PATCH; STATE_COMBINATIONS]));
+        let patch = StatePatch {
+            style: Style::default(),
+            touches_layout: false,
+        };
+        assert!(ui.set_patch_pool(vec![patch]));
+        assert_eq!(ui.patch_pool().len(), 1);
+        let mut table = [NO_PATCH; STATE_COMBINATIONS];
+        table[1] = 0;
+        assert!(ui.set_state_table(node, table));
+        assert_eq!(ui.state_table(node), Some(table));
+        assert!(ui.remove(node));
+        assert_eq!(ui.state_table(node), None);
     }
 
     /// Children come back in insertion order — document order, which
