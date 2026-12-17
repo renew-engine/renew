@@ -396,8 +396,8 @@ mod tests {
 
     #[test]
     fn an_empty_volume_has_no_surface() {
-        assert!(faces(&volume(), Beyond::Solid).is_empty());
-        assert!(faces(&volume(), Beyond::Empty).is_empty());
+        assert_eq!(faces(&volume(), Beyond::Solid).len(), 0);
+        assert_eq!(faces(&volume(), Beyond::Empty).len(), 0);
     }
 
     #[test]
@@ -543,7 +543,7 @@ mod tests {
         let mut quads = vec![];
         chunk_faces(&v, v.chunk_count(), Beyond::Solid, &mut quads);
         chunk_faces(&v, usize::MAX, Beyond::Solid, &mut quads);
-        assert!(quads.is_empty());
+        assert_eq!(quads.len(), 0);
     }
 
     #[test]
@@ -558,7 +558,7 @@ mod tests {
         for chunk in 0..v.chunk_count() {
             chunk_faces(&v, chunk, Beyond::Empty, &mut quads);
         }
-        assert!(!quads.is_empty());
+        assert_ne!(quads.len(), 0);
         for (cell, _) in expanded(&quads) {
             assert!(
                 v.contains(cell),

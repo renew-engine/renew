@@ -108,7 +108,7 @@ fn two_static_bodies_are_not_proposed() {
     }
     let mut broadphase = Broadphase::new();
     broadphase.rebuild(&world, NO_TOLERANCE);
-    assert!(broadphase.pairs().is_empty());
+    assert_eq!(broadphase.pairs(), &[]);
 
     // But a kinematic body against a static one is proposed, or the only
     // movable kind in v0 could collide with nothing.

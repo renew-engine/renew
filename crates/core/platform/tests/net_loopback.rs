@@ -116,7 +116,7 @@ fn every_refusal_says_which_endpoint_it_was_about() {
     let text = Socket::bind(taken)
         .expect_err("the same port twice")
         .to_string();
-    assert!(!text.is_empty());
+    assert_ne!(text, "");
     assert!(
         text.contains(&taken.port().to_string()),
         "a refusal that does not name its endpoint cannot be acted on: \"{text}\""

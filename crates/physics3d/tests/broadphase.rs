@@ -39,7 +39,7 @@ fn pairs_for(positions: &[(i32, i32, i32)], order: &[usize]) -> Vec<(Collider, C
 #[test]
 fn overlapping_cubes_are_proposed_and_distant_ones_are_not() {
     assert_eq!(pairs_for(&[(0, 0, 0), (1, 0, 0)], &[0, 1]).len(), 1);
-    assert!(pairs_for(&[(0, 0, 0), (5, 0, 0)], &[0, 1]).is_empty());
+    assert_eq!(pairs_for(&[(0, 0, 0), (5, 0, 0)], &[0, 1]), vec![]);
 }
 
 /// **The mistake a lifted two-dimensional sweep makes.** Sweeping *x* alone
@@ -101,7 +101,7 @@ fn two_static_bodies_are_not_proposed_and_a_kinematic_one_is() {
     }
     let mut broadphase = Broadphase::new();
     broadphase.rebuild(&world, NO_TOLERANCE);
-    assert!(broadphase.pairs().is_empty());
+    assert_eq!(broadphase.pairs().len(), 0);
 
     let moving = entities.spawn();
     world.create_body(moving, BodyKind::Kinematic, Transform::IDENTITY);

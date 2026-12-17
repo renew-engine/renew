@@ -261,7 +261,7 @@ mod tests {
         assert_eq!(header.ticks(), 30);
         assert_eq!(header.timestep_ns(), 16_666_667);
         assert_eq!(header.budget(), 5);
-        assert!(header.keys().is_empty());
+        assert_eq!(header.keys(), []);
     }
 
     #[test]
@@ -449,6 +449,6 @@ mod tests {
     #[test]
     fn a_trace_with_no_events_is_a_trace() {
         let trace = Trace::new(header(), Vec::new()).unwrap();
-        assert!(trace.events().is_empty());
+        assert_eq!(trace.events(), []);
     }
 }

@@ -7,7 +7,14 @@
 
 // An integration test is its own crate, so the `allow-*-in-tests`
 // settings in `clippy.toml` do not reach it.
-#![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+// Asserting emptiness reads as the claim it is; the lint that asks for
+// an equality against an empty array would bury it.
+#![allow(
+    clippy::panic,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::assert_is_empty
+)]
 
 use renew_mesh::accessor::{Component, Shape};
 use renew_mesh::gltf::{self, GltfError};
@@ -1473,7 +1480,7 @@ fn a_document_with_no_materials_has_none() {
 
 /// **Every member the format states, read into the vocabulary it states
 /// them in.**
-#[expect(
+#[allow(
     clippy::float_cmp,
     reason = "the claim is that the document's own numbers came back unchanged, and no arithmetic happens between the file and the assertion, so equality with what the file says is exactly what must hold; a tolerance would pass a reader that rounded a factor or read the wrong member"
 )]
@@ -1748,7 +1755,7 @@ fn a_cutoff_is_checked_whatever_the_mode_names() {
 /// The whole-material fixture states both, so the branch that supplies
 /// the default was reached by nothing -- and a default that drifted
 /// would be a value this crate invented with nothing to say so.
-#[expect(
+#[allow(
     clippy::float_cmp,
     reason = "these are the format's stated defaults, written as literals in both places and reached without arithmetic; a tolerance would let a default drift onto a neighbouring value and still pass, which is the one thing this test exists to prevent"
 )]

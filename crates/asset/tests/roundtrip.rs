@@ -71,7 +71,7 @@ proptest! {
             prop_assert_eq!(found.bytes, &blob[..]);
             prop_assert_eq!(found.hash, fnv1a64(blob));
         }
-        prop_assert!(pack.mismatched().is_empty());
+        prop_assert_eq!(pack.mismatched().len(), 0);
     }
 
     /// Entries come back in name order however they went in.
@@ -220,7 +220,7 @@ fn a_truncated_pack_is_refused() {
         let error = Pack::read(&bytes[..cut]).expect_err("a short pack must be refused");
         // Every refusal names something; none of them panics, which is
         // the claim that matters on this path.
-        assert!(!error.to_string().is_empty());
+        assert_ne!(error.to_string(), "");
     }
     assert!(Pack::read(&bytes).is_ok(), "the whole thing still reads");
 }
@@ -244,7 +244,7 @@ fn an_empty_pack_round_trips() {
     assert!(pack.is_empty());
     assert_eq!(pack.len(), 0);
     assert!(pack.get("anything").is_none());
-    assert!(pack.mismatched().is_empty());
+    assert_eq!(pack.mismatched().len(), 0);
 }
 
 /// A file that is not a pack is refused at the magic, before any length
@@ -378,7 +378,7 @@ fn an_impossible_entry_count_is_refused() {
     let mut bytes = two_entry_pack().expect("the fixture packs");
     put_u32(&mut bytes, 12, u32::MAX);
     let error = Pack::read(&bytes).expect_err("must refuse");
-    assert!(!error.to_string().is_empty());
+    assert_ne!(error.to_string(), "");
 }
 
 /// Lookup misses answer `None` rather than the neighbouring entry, which

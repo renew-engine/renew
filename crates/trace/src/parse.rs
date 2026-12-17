@@ -542,7 +542,7 @@ mod tests {
         assert_eq!(trace.header().ticks(), 30);
         assert_eq!(trace.header().timestep_ns(), 16_666_667);
         assert_eq!(trace.header().budget(), 5);
-        assert!(trace.events().is_empty());
+        assert_eq!(trace.events(), []);
     }
 
     /// A file need not end with a newline, and a file that does not is the

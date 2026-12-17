@@ -250,7 +250,6 @@ fn report_error(error: &SampleError, strict: bool) -> u8 {
 
 /// The binary's entry point, as a value: the process boundary in
 /// `main.rs` is one line so that everything above it is testable.
-#[must_use]
 pub fn exit_code(code: u8) -> ExitCode {
     ExitCode::from(code)
 }

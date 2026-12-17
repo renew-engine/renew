@@ -864,7 +864,7 @@ mod tests {
     /// Probed by swapping `dv2` and `dv1` throughout the solve: red, the
     /// determinant goes to zero and the frame comes back with no tangent
     /// at all.
-    #[expect(
+    #[allow(
         clippy::float_cmp,
         reason = "the normal of an axis-aligned face is exact, and the handedness is a sign this code writes as a literal 1 or -1"
     )]
@@ -903,7 +903,7 @@ mod tests {
     ///
     /// Probed by returning a constant `1.0` for the handedness: red on
     /// the mirrored half.
-    #[expect(
+    #[allow(
         clippy::float_cmp,
         reason = "the handedness is a sign written as a literal, and the two tangents are the same arithmetic on the same inputs, so equality is the claim rather than an approximation of it"
     )]
@@ -947,7 +947,7 @@ mod tests {
     /// property every shader reading the record relies on, and the first
     /// change to store an interpolated or caller-derived tangent instead
     /// is the one that would break it.
-    #[expect(
+    #[allow(
         clippy::float_cmp,
         reason = "only the handedness is compared exactly, and it is a sign written as a literal; the vectors are compared with a tolerance"
     )]
@@ -997,7 +997,7 @@ mod tests {
     /// Probed by replacing the `unit` refusal with a fallback axis: red
     /// on the fourth case. Probed by deleting the determinant check:
     /// green, and that is recorded at the check itself rather than here.
-    #[expect(
+    #[allow(
         clippy::float_cmp,
         reason = "every value compared here is one this code writes as a literal zero or one: the point is that no arithmetic reached the output at all"
     )]
@@ -1529,7 +1529,7 @@ mod tests {
     /// Probed by sorting the corners before the cross product: both
     /// windings then report the same normal and the second assertion
     /// fails.
-    #[expect(
+    #[allow(
         clippy::float_cmp,
         reason = "an axis-aligned normal is exact: the cross product of integral edges is integral, and its length divides it back to one component of exactly 1 or -1"
     )]
@@ -1593,7 +1593,7 @@ mod tests {
     /// of it.** The voxel world's faces are axis-aligned, so this is
     /// exact rather than approximate, and a caller that never asked for
     /// a normal gets a correct one without changing a line.
-    #[expect(
+    #[allow(
         clippy::float_cmp,
         reason = "an axis-aligned normal is exact: the cross product of integral edges is integral, and its length divides it back to one component of exactly 1 or -1"
     )]

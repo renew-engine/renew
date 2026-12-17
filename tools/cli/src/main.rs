@@ -2959,6 +2959,6 @@ mod tests {
         // captured for an envelope that will not be written.
         let mut plain = String::new();
         emit_note("wrote 15 digests", false, &mut plain);
-        assert!(plain.is_empty());
+        assert_eq!(plain.len(), 0);
     }
 }

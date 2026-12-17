@@ -391,7 +391,7 @@ mod tests {
     // claim (alpha zero is exactly the previous tick, a capture is
     // exactly its solve), so approximate comparison would weaken the
     // tests into passing when the arithmetic drifts.
-    #![expect(
+    #![allow(
         clippy::float_cmp,
         reason = "bit equality is the claim these tests make"
     )]

@@ -1065,7 +1065,10 @@ mod tests {
             wanted_device_extensions(&[extension(c"VK_KHR_maintenance5")]).is_empty(),
             "nothing v0 needs on offer, nothing requested"
         );
-        assert!(wanted_device_extensions(&[]).is_empty());
+        assert!(
+            wanted_device_extensions(&[]).is_empty(),
+            "nothing on offer, nothing requested"
+        );
     }
 
     #[cfg(feature = "present")]
