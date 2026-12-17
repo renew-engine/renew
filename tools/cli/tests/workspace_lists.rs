@@ -201,6 +201,7 @@ fn the_sanitizer_workflow_names_every_crate_that_declares_the_feature() {
 /// written naming three of four items, and another naming one of three
 /// test files. Neither was caught by anything mechanical.
 const ALLOWS_UNSAFE: &[&str] = &[
+    "crates/app/tests/window_out_of_date.rs",
     "crates/core/diag/tests/zero_alloc.rs",
     "crates/core/memory/src/lib.rs",
     "crates/core/platform/src/gamepad_xinput.rs",
