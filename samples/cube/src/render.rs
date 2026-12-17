@@ -867,6 +867,23 @@ pub(crate) mod tests {
         }
     }
 
+    /// Hand the pixels of a draw to `check`, or skip where there is no
+    /// device — refused under `RENEW_GOLDEN=1`, as [`pixels_or_skip`]
+    /// says.
+    ///
+    /// **No branch of its own, and that is the point.** An `if let`
+    /// around the check owns an implicit `else`, which coverage charges
+    /// to its closing brace, and only a lane with no driver ever takes
+    /// it — so on every lane that draws it is a line nothing executes.
+    /// Handed to the option, the choice stays inside the standard
+    /// library, where no lane is charged for it.
+    pub(crate) fn check_pixels(outcome: Result<Vec<u8>, RenderError>, check: impl FnMut(&[u8])) {
+        pixels_or_skip(outcome, golden_strict())
+            .as_deref()
+            .into_iter()
+            .for_each(check);
+    }
+
     /// A present device hands the pixels back; an absent one is a skip.
     #[test]
     fn an_absent_device_is_a_skip_and_pixels_are_not() {
@@ -918,14 +935,12 @@ pub(crate) mod tests {
         // `RENEW_GOLDEN=1`, the lane that exists to run these, a skip is
         // a failure instead, so the oracle can never pass by not running.
         //
-        // `if let` rather than an early return, so the skip costs no line
-        // that a lane which draws can never execute.
-        if let Some(plain) = pixels_or_skip(
-            draw_through(&grid, &camera, None, None, None),
-            golden_strict(),
-        ) {
-            assert_the_highlight_reaches_the_pixels(&grid, &camera, &plain);
-        }
+        // Through `check_pixels` rather than an early return or an
+        // `if let`, so the skip costs no line that a lane which draws can
+        // never execute.
+        check_pixels(draw_through(&grid, &camera, None, None, None), |plain| {
+            assert_the_highlight_reaches_the_pixels(&grid, &camera, plain);
+        });
     }
 
     /// **The overlay reaches the still.** The window draws the crosshair
@@ -937,12 +952,9 @@ pub(crate) mod tests {
     fn an_overlay_is_drawn_over_the_world() {
         let grid = crate::arena();
         let camera = crate::camera::free_view([-8.0, 6.0, -10.0], [4.0, 1.5, 0.0], 1.0);
-        if let Some(plain) = pixels_or_skip(
-            draw_through(&grid, &camera, None, None, None),
-            golden_strict(),
-        ) {
-            assert_the_overlay_reaches_the_middle(&grid, &camera, &plain);
-        }
+        check_pixels(draw_through(&grid, &camera, None, None, None), |plain| {
+            assert_the_overlay_reaches_the_middle(&grid, &camera, plain);
+        });
     }
 
     /// **The dust reaches the still, deterministically, and only while
@@ -955,12 +967,9 @@ pub(crate) mod tests {
     fn dust_reaches_the_picture_only_while_it_lives() {
         let grid = crate::arena();
         let camera = crate::camera::free_view([-8.0, 6.0, -10.0], [4.0, 1.5, 0.0], 1.0);
-        if let Some(plain) = pixels_or_skip(
-            draw_through(&grid, &camera, None, None, None),
-            golden_strict(),
-        ) {
-            assert_dust_reaches_only_while_alive(&grid, &camera, &plain);
-        }
+        check_pixels(draw_through(&grid, &camera, None, None, None), |plain| {
+            assert_dust_reaches_only_while_alive(&grid, &camera, plain);
+        });
     }
 
     /// A living burst changes pixels, the same pool twice is

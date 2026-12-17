@@ -150,15 +150,13 @@ mod tests {
     /// `RENEW_GOLDEN=1`, like the other picture oracles.
     #[test]
     fn the_crosshair_lands_in_the_middle_of_the_picture() {
-        // `if let` rather than a `let ... else { return }`: the early
-        // return would be a line that only a lane with no driver ever
-        // runs, and so a line no lane that draws can cover.
-        if let Some(pixels) = crate::render::tests::pixels_or_skip(
+        // Through `check_pixels` rather than a `let ... else { return }`
+        // or an `if let`: either would own a line that only a lane with
+        // no driver ever runs, and so a line no lane that draws can cover.
+        crate::render::tests::check_pixels(
             crate::render::draw_clip_space(&scene(1.0), crate::render::ClipSurface::Flat),
-            crate::render::tests::golden_strict(),
-        ) {
-            assert_a_cross_at_the_centre(&pixels);
-        }
+            assert_a_cross_at_the_centre,
+        );
     }
 
     /// What the picture must show: ink in the middle, backdrop between

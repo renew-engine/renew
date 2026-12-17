@@ -317,3 +317,53 @@ proptest! {
         prop_assert_eq!(seen.len(), pairs.len(), "a pair was proposed twice");
     }
 }
+
+/// A negative tolerance shrinks every box, and a box smaller than the shrink
+/// turns inside out: its interval closes before it opens. That closing end
+/// has nothing to retire, and it must retire nothing — here it arrives while a
+/// large box is still open, and dropping that box would lose a real pair.
+#[test]
+fn a_box_turned_inside_out_by_a_negative_tolerance_leaves_the_sweep_intact() {
+    let mut entities = Entities::new();
+    let mut world = World::new();
+    let large = entities.spawn();
+    let tiny = entities.spawn();
+    let beside = entities.spawn();
+    // The large box spans [2, 10]; the tiny circle sits inside it at 6; the
+    // unit box at 10 straddles the large box's right edge.
+    world.create_body(large, BodyKind::Kinematic, at(6, 0));
+    world.add_shape(large, box_shape(4), Transform::IDENTITY, Filter::ALL);
+    world.create_body(tiny, BodyKind::Kinematic, at(6, 0));
+    world.add_shape(
+        tiny,
+        Shape::Circle {
+            radius: Fixed::from_ratio(1, 8),
+        },
+        Transform::IDENTITY,
+        Filter::ALL,
+    );
+    world.create_body(beside, BodyKind::Kinematic, at(10, 0));
+    world.add_shape(beside, box_shape(1), Transform::IDENTITY, Filter::ALL);
+
+    // A quarter unit off every side: the circle's eighth-unit radius becomes
+    // an interval from 6.125 down to 5.875, closing before it opens.
+    let mut broadphase = Broadphase::new();
+    broadphase.rebuild(&world, Fixed::ZERO - Fixed::from_ratio(1, 4));
+
+    let collider = |handle| Collider {
+        handle,
+        index: renew_physics2d::ShapeIndex::from_raw(0),
+    };
+    assert_eq!(
+        broadphase.pairs(),
+        &[
+            // The tiny circle really is inside the large box, so the pair
+            // stands; what must not appear is the circle against the box at
+            // 10, which it never reaches.
+            (collider(large), collider(tiny)),
+            // Still proposed: the large box stayed open past the circle's
+            // early end, and still overlaps the box at 10 by half a unit.
+            (collider(large), collider(beside)),
+        ],
+    );
+}

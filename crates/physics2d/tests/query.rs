@@ -280,3 +280,27 @@ fn an_overlap_against_an_empty_world_answers() {
             .is_none()
     );
 }
+
+/// An overlap into a buffer too small for everything it finds writes the
+/// lowest colliders, counts every one that exists, and says it lost some —
+/// the same contract the point query keeps.
+#[test]
+fn an_overlap_into_a_small_buffer_reports_what_it_could_not_write() {
+    let (world, handles) = world_of(&[(0, 0), (1, 0), (0, 1)]);
+    // A placeholder no answer can equal, so a slot left unwritten shows.
+    let placeholder = Collider {
+        handle: handles[2],
+        index: renew_physics2d::ShapeIndex::from_raw(9),
+    };
+    let mut found = [placeholder; 2];
+    let counts = world.overlap_query(square(1), at(0, 0), ANY, Exclude::NONE, &mut found);
+    assert_eq!(counts.written, 2, "only two fitted");
+    assert_eq!(counts.existed, 3, "and three existed");
+    assert!(
+        counts.truncated(),
+        "the caller can tell it lost information"
+    );
+    assert_eq!(found[0].handle, handles[0], "lowest collider first");
+    assert_eq!(found[1].handle, handles[1]);
+    assert!(found.iter().all(|&slot| slot != placeholder));
+}

@@ -198,3 +198,43 @@ fn an_unknown_flag_is_refused_with_the_usage_exit_code() {
     assert!(refused.stderr.contains("--turbo"), "{}", refused.stderr);
     assert!(refused.stdout.is_empty(), "{}", refused.stdout);
 }
+
+/// A capture path that cannot be written is the caller's to fix, so it
+/// is refused with the usage exit code, naming the path, and leaves no
+/// file behind. The frames ran first: a capture is a picture of a run
+/// that happened, and only a machine with a device has one to take.
+#[test]
+fn a_capture_that_cannot_be_written_is_refused_naming_the_path() {
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("no-such-directory")
+        .join("triangle.png");
+    let path_text = path.to_string_lossy().into_owned();
+    let refused = run(&["--headless", "--frames", "2", "--capture", &path_text]);
+    if refused.stdout.starts_with("SKIP:") {
+        assert!(
+            !strict(),
+            "strict mode, but the run skipped: {}",
+            refused.stdout
+        );
+        eprintln!("{}", refused.stdout.trim_end());
+        return;
+    }
+    assert_eq!(
+        refused.code,
+        Some(2),
+        "{} / {}",
+        refused.stdout,
+        refused.stderr
+    );
+    assert!(
+        refused.stderr.contains("writing") && refused.stderr.contains(&path_text),
+        "the refusal names the path it could not write: {}",
+        refused.stderr
+    );
+    assert!(
+        refused.stdout.is_empty(),
+        "no digest for a refused run: {}",
+        refused.stdout
+    );
+    assert!(!path.exists(), "and nothing is left behind");
+}

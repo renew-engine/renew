@@ -406,3 +406,52 @@ fn an_empty_move_list_says_so() {
     // And a position with moves does not.
     assert!(!legal(&Board::initial()).is_empty());
 }
+
+/// Putting a piece on a square that is not on the board leaves the board as
+/// it was: no square takes the piece, and nothing else moves.
+#[test]
+fn putting_a_piece_off_the_board_changes_nothing() {
+    let mut board = Board::initial();
+    let before = board;
+    let queen = Some(Piece::new(Colour::White, Kind::Queen));
+    board.put(Square::at(8, 0), queen);
+    board.put(Square::at(0, -1), queen);
+    assert_eq!(board, before, "an off-board put must be ignored");
+
+    // The anti-vacuity twin: an on-board put does change the position.
+    board.put(Square::at(4, 3), queen);
+    assert_eq!(board.piece_at(square("e4")), queen);
+    assert_ne!(board, before);
+}
+
+/// A move list holds `MAX_MOVES` and ignores anything past that, keeping the
+/// moves it already has rather than overwriting one.
+#[test]
+fn a_full_move_list_keeps_what_it_has_and_drops_the_rest() {
+    use renew_sample_chess_rules::{MAX_MOVES, MoveList};
+
+    let first = Move::new(square("a1"), square("a2"));
+    let last = Move::new(square("h7"), square("h8"));
+    let overflow = Move::new(square("e2"), square("e4"));
+    let mut moves = MoveList::new();
+    moves.push(first);
+    for _ in 1..MAX_MOVES - 1 {
+        moves.push(Move::new(square("b1"), square("c3")));
+    }
+    moves.push(last);
+    assert_eq!(moves.len(), MAX_MOVES, "filled to exactly its capacity");
+
+    moves.push(overflow);
+    assert_eq!(moves.len(), MAX_MOVES, "a push past capacity is ignored");
+    assert_eq!(moves.as_slice().len(), MAX_MOVES);
+    assert_eq!(moves.as_slice().first(), Some(&first));
+    assert_eq!(
+        moves.as_slice().last(),
+        Some(&last),
+        "the last move survives"
+    );
+    assert!(
+        !moves.as_slice().contains(&overflow),
+        "the refused move is nowhere in the list"
+    );
+}
