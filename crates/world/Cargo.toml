@@ -20,9 +20,9 @@ extension_points = []
 simulation = true
 
 [dependencies]
-renew-fixed = { version = "0.1.1", path = "../fixed" }
-renew-ecs = { version = "0.1.1", path = "../ecs" }
-renew-rng = { version = "0.1.1", path = "../rng" }
+renew-fixed = { version = "0.2.0", path = "../fixed" }
+renew-ecs = { version = "0.2.0", path = "../ecs" }
+renew-rng = { version = "0.2.0", path = "../rng" }
 
 # The counting allocator behind the steady-state test. A dev edge only.
 [dev-dependencies]

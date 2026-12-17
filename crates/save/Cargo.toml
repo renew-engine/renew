@@ -20,8 +20,8 @@ extension_points = []
 simulation = false
 
 [dependencies]
-renew-platform = { version = "0.1.1", path = "../core/platform", default-features = false }
-renew-json = { version = "0.1.1", path = "../json" }
+renew-platform = { version = "0.2.0", path = "../core/platform", default-features = false }
+renew-json = { version = "0.2.0", path = "../json" }
 
 [lints]
 workspace = true

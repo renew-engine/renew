@@ -20,16 +20,16 @@ extension_points = []
 simulation = false
 
 [dependencies]
-renew-math = { version = "0.1.1", path = "../core/math" }
-renew-mesh = { version = "0.1.1", path = "../mesh" }
+renew-math = { version = "0.2.0", path = "../core/math" }
+renew-mesh = { version = "0.2.0", path = "../mesh" }
 
 [dev-dependencies]
 # For `examples/world.rs` only: the example draws what this crate builds
 # with the scene renderer, offscreen, and writes the picture as a PNG.
 # The library itself depends on nothing but the two crates above.
-renew-render = { version = "0.1.1", path = "../render", default-features = false }
-renew-rhi = { version = "0.1.1", path = "../rhi", default-features = false }
-renew-png = { version = "0.1.1", path = "../png" }
+renew-render = { version = "0.2.0", path = "../render", default-features = false }
+renew-rhi = { version = "0.2.0", path = "../rhi", default-features = false }
+renew-png = { version = "0.2.0", path = "../png" }
 
 [lints]
 workspace = true

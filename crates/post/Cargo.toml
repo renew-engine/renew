@@ -23,14 +23,14 @@ simulation = false
 # passes and never presents, and taking the default would pull windowing
 # into every consumer's graph.
 [dependencies]
-renew-rhi = { version = "0.1.1", path = "../rhi", default-features = false }
-renew-math = { version = "0.1.1", path = "../core/math" }
+renew-rhi = { version = "0.2.0", path = "../rhi", default-features = false }
+renew-math = { version = "0.2.0", path = "../core/math" }
 
 # The gallery test writes the pictures it renders so they can be looked at.
 [dev-dependencies]
-renew-png = { version = "0.1.1", path = "../png" }
+renew-png = { version = "0.2.0", path = "../png" }
 # The counting allocator behind the steady-state test.
-renew-memory = { version = "0.1.1", path = "../core/memory" }
+renew-memory = { version = "0.2.0", path = "../core/memory" }
 
 [lints]
 workspace = true

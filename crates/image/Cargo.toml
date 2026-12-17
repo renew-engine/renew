@@ -20,8 +20,8 @@ extension_points = []
 simulation = false
 
 [dependencies]
-renew-png = { version = "0.1.1", path = "../png" }
-renew-jpeg = { version = "0.1.1", path = "../jpeg" }
+renew-png = { version = "0.2.0", path = "../png" }
+renew-jpeg = { version = "0.2.0", path = "../jpeg" }
 
 [lints]
 workspace = true
