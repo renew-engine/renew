@@ -1,0 +1,24 @@
+[package]
+name = "renew-csv"
+description = "Reading and writing delimiter-separated tables"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["csv", "tsv", "parser", "gamedev", "no-dependencies"]
+categories = ["encoding", "parser-implementations", "game-development"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Parses and writes CSV-style tables, refusing malformed input by name."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = false
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1,10 +1,11 @@
 # renew-json
 
-JSON with no dependencies, one direction: bytes in, a document that
-borrows them out, and a named refusal for every way the bytes can be
-wrong. It never touches the filesystem — opening the file is the
-caller's business, which is what lets the same reader serve a whole file
-and a chunk carved out of the middle of a larger one.
+JSON with no dependencies. The main part is a reader: bytes in, a
+document that borrows them out, and a named refusal for every way the
+bytes can be wrong. A writer and an owned document sit beside the reader
+and build on it (see "Beside the reader" below). It never touches the
+filesystem: the caller opens the file, so the same reader serves a whole
+file or a chunk cut out of a larger one.
 
 ## What it is for
 
@@ -42,7 +43,7 @@ million-digit number is legal JSON, and every consumer of one pays for
 it. The shortest decimal form that round-trips a double needs twenty-odd
 characters.
 
-**There is no writer, and there is no tree.** What comes back is a flat
+**The reader builds no tree.** What comes back is a flat
 table of fixed-width records, one per accepted token, and cursors into
 it. The obvious alternative — a tree of enums holding owned strings and
 nested vectors — is wrong here for three separate reasons. It allocates
@@ -51,7 +52,10 @@ and all of it before any layer above has looked at a single field. It
 drops *recursively*, so a deep document unwinds through as many frames on
 the way out as the parser refused to use on the way in. And it has to
 decide what a number is by how it was spelled, which is exactly the
-decision that has to wait for a caller who knows the schema.
+decision that has to wait for a caller who knows the schema. (The owned
+`tree::Tree` beside the reader exists for documents assembled or edited
+in code; it is never what a parse returns unless asked for, and it drops,
+clones and compares with a work list rather than by recursion.)
 
 **Strings stay where they lie.** Every escape is validated during the
 parse and none is decoded until somebody asks. Almost every string a
@@ -99,15 +103,32 @@ begins with `N`" — because the fault is upstream in whatever wrote the
 file, and a message about a stray character sends the reader looking in
 the wrong place.
 
+## Beside the reader
+
+Modules that sit on top of the reader and never change it:
+
+- `write` — a streaming writer into a caller's `String`: a fixed nesting
+  stack, shortest round-trip floats, NaN and infinities refused; every
+  document it finishes parses with `Json::parse`.
+- `tree` — an owned, editable document (`Tree`) with JSON Merge Patch
+  (RFC 7386) for layering configuration, and deterministic sorted-key
+  output.
+- `pointer` — RFC 6901 JSON Pointers over a `Value`.
+- `access` — typed reads for configuration whose errors carry the path
+  they failed at (`/video/width: expected a number, found a string`).
+- `relaxed` — comments, trailing commas and a byte-order mark in
+  hand-written files, turned into strict JSON of the same length.
+
 ## The charter, so this does not become a junk drawer
 
-**Reading JSON, and nothing else.**
+**Reading JSON — and, beside the reader, writing it.**
 
 Explicitly out of scope:
 
-- **Writing JSON.** A writer is a second body of knowledge with a second
-  set of decisions — how to escape, how to round a float so it reads back
-  — and it belongs beside whatever needs it.
+- **Writing inside the reader.** The writer is a second body of
+  knowledge with a second set of decisions — how to escape, how to round
+  a float so it reads back — so it lives in its own modules (`write`,
+  `tree`) and the reader knows nothing of it.
 - **A mapping to a caller's own types.** No derive, no schema, no
   reflection. That is a second crate if anything ever wants it.
 - **Any particular format's member names.** The layer that knows a schema

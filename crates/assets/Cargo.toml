@@ -1,0 +1,31 @@
+[package]
+name = "renew-assets"
+description = "Loading and tracking assets at runtime: sources, typed handles, background loads and hot reload"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "assets", "hot-reload", "vfs", "engine"]
+categories = ["game-development", "filesystem"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Finds asset bytes, loads them off the main thread, and hands out typed handles that follow reloads."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = false
+
+[dependencies]
+renew-asset = { version = "0.1.1", path = "../asset" }
+# default-features = false: only the file and thread seams are used, and
+# platform defaults would compile the windowing stack into every headless
+# consumer of the asset system (tools, servers, tests).
+renew-platform = { version = "0.1.1", path = "../core/platform", default-features = false }
+renew-jobs = { version = "0.1.1", path = "../jobs" }
+renew-diag = { version = "0.1.1", path = "../core/diag" }
+
+[lints]
+workspace = true

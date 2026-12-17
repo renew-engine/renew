@@ -22,9 +22,21 @@
 //!   returns bytes. The size bound on reading an untrusted file belongs
 //!   at the seam that can refuse an oversized one, which is the caller.
 //!
+//! # Two formats
+//!
+//! [`Pack`] and [`PackBuilder`] are format 1: read whole, borrowed,
+//! uncompressed — right for a small bundle. [`IndexedPack`] and
+//! [`IndexedPackBuilder`] are format 2, for builds with many large
+//! entries: looked up by path hash, each entry aligned and optionally
+//! compressed through a [`PackCodec`] the application supplies, readable
+//! one entry at a time without loading the pack, with hashes over the
+//! header, the index and every entry's content. Both are deterministic
+//! and both validate everything they read.
+//!
 //! # What this is not
 //!
-//! Not compression, not encryption, not streaming, and **not an
+//! Not encryption, not a compression library (format 2 has a codec seam
+//! and one small run-length codec), and **not an
 //! importer**. There is no PNG decoder here and no audio decoder: those
 //! need dependencies that are the owner's to approve, and a subcommand
 //! that only copied bytes would be worse than its absence. v0 is the
@@ -60,12 +72,17 @@
 
 mod error;
 mod hash;
+mod indexed;
 mod layout;
 mod read;
 mod write;
 
 pub use error::{BuildError, PackError};
 pub use hash::fnv1a64;
+pub use indexed::{
+    CODEC_STORED, INDEXED_FORMAT, INDEXED_MAGIC, IndexedBuildError, IndexedEntry, IndexedPack,
+    IndexedPackBuilder, IndexedPackError, IndexedPackWriter, PackCodec, PackWriteError, RleCodec,
+};
 pub use layout::{FORMAT, MAX_NAME_BYTES};
 pub use read::{EntryRef, Pack};
 pub use write::PackBuilder;

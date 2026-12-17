@@ -78,6 +78,9 @@ impl std::error::Error for AudioError {}
 pub struct AudioDevice {
     device: cpal::Device,
     config: AudioConfig,
+    /// What the device said about the buffer sizes it accepts, kept so
+    /// that a requested size can be held to it.
+    buffer: cpal::SupportedBufferSize,
 }
 
 impl AudioDevice {
@@ -151,6 +154,7 @@ impl AudioDevice {
                 channels: chosen.channels(),
                 sample_rate: chosen.sample_rate(),
             },
+            buffer: *chosen.buffer_size(),
             device,
         })
     }
@@ -159,6 +163,40 @@ impl AudioDevice {
     #[must_use]
     pub fn config(&self) -> AudioConfig {
         self.config
+    }
+
+    /// The smallest and largest buffer, in frames, the device says it
+    /// accepts — `None` when it does not say. A buffer of `n` frames is
+    /// `n / sample_rate` seconds of output latency.
+    #[must_use]
+    pub fn buffer_frames(&self) -> Option<(u32, u32)> {
+        match self.buffer {
+            cpal::SupportedBufferSize::Range { min, max } => Some((min, max)),
+            cpal::SupportedBufferSize::Unknown => None,
+        }
+    }
+
+    /// [`start`](Self::start), asking the device for buffers of `frames`
+    /// frames instead of its default — the latency knob.
+    ///
+    /// The request is held to the range the device stated
+    /// ([`buffer_frames`](Self::buffer_frames)); a device that stated
+    /// none gets its default, because a size it never offered is a
+    /// stream that may not build. The callback may still be handed
+    /// slices of other lengths: the size is what the host is asked for,
+    /// not a promise about every call.
+    ///
+    /// # Errors
+    ///
+    /// [`AudioError::Stream`] when the stream cannot be built at the
+    /// negotiated shape and size, or cannot be started once built.
+    pub fn start_with_buffer(
+        self,
+        frames: u32,
+        fill: impl FnMut(&mut [f32]) + Send + 'static,
+    ) -> Result<AudioOutput, AudioError> {
+        let size = requested_buffer_size(frames, &self.buffer);
+        self.start_sized(size, fill)
     }
 
     /// Build the output stream and start it playing.
@@ -184,6 +222,15 @@ impl AudioDevice {
     /// negotiated shape, or cannot be started once built.
     pub fn start(
         self,
+        fill: impl FnMut(&mut [f32]) + Send + 'static,
+    ) -> Result<AudioOutput, AudioError> {
+        self.start_sized(cpal::BufferSize::Default, fill)
+    }
+
+    /// Build and start the stream with the given buffer-size request.
+    fn start_sized(
+        self,
+        buffer_size: cpal::BufferSize,
         mut fill: impl FnMut(&mut [f32]) + Send + 'static,
     ) -> Result<AudioOutput, AudioError> {
         let healthy = Arc::new(AtomicBool::new(true));
@@ -191,7 +238,7 @@ impl AudioDevice {
         let config = cpal::StreamConfig {
             channels: self.config.channels,
             sample_rate: self.config.sample_rate,
-            buffer_size: cpal::BufferSize::Default,
+            buffer_size,
         };
         let stream = self
             .device
@@ -279,6 +326,21 @@ fn choose_output_config(
     supported
         .find(|range| range.sample_format() == cpal::SampleFormat::F32)
         .map(cpal::SupportedStreamConfigRange::with_max_sample_rate)
+}
+
+/// Turn a requested buffer length into what the host is asked for: the
+/// request held to the device's stated range, or the host's default when
+/// the device stated none.
+///
+/// Pure over the device's answer rather than over a device, for the
+/// reason the negotiation ladder is: a build machine has no sound card.
+fn requested_buffer_size(frames: u32, supported: &cpal::SupportedBufferSize) -> cpal::BufferSize {
+    match *supported {
+        cpal::SupportedBufferSize::Range { min, max } if min <= max => {
+            cpal::BufferSize::Fixed(frames.clamp(min, max))
+        }
+        _ => cpal::BufferSize::Default,
+    }
 }
 
 /// What one report from the stream's error callback means for the stream
@@ -440,6 +502,30 @@ mod tests {
             choose_output_config(None, std::iter::empty()),
             None,
             "a device that offers nothing at all is refused too"
+        );
+    }
+
+    #[test]
+    fn a_buffer_request_is_held_to_the_range_the_device_stated() {
+        let range = SupportedBufferSize::Range { min: 64, max: 4096 };
+        assert_eq!(
+            requested_buffer_size(256, &range),
+            cpal::BufferSize::Fixed(256)
+        );
+        assert_eq!(
+            requested_buffer_size(8, &range),
+            cpal::BufferSize::Fixed(64),
+            "too small is raised to the minimum"
+        );
+        assert_eq!(
+            requested_buffer_size(1 << 20, &range),
+            cpal::BufferSize::Fixed(4096),
+            "too large is lowered to the maximum"
+        );
+        assert_eq!(
+            requested_buffer_size(256, &SupportedBufferSize::Unknown),
+            cpal::BufferSize::Default,
+            "a device that states no range gets its own default"
         );
     }
 

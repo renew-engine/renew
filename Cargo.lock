@@ -1595,6 +1595,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-assets"
+version = "0.1.1"
+dependencies = [
+ "renew-asset",
+ "renew-diag",
+ "renew-jobs",
+ "renew-platform",
+]
+
+[[package]]
 name = "renew-audio"
 version = "0.1.1"
 dependencies = [
@@ -1651,6 +1661,10 @@ dependencies = [
  "renew-mesh",
  "renew-ui",
 ]
+
+[[package]]
+name = "renew-csv"
+version = "0.1.1"
 
 [[package]]
 name = "renew-curve"
@@ -1744,6 +1758,14 @@ version = "0.1.1"
 dependencies = [
  "proptest",
  "renew-memory",
+]
+
+[[package]]
+name = "renew-l10n"
+version = "0.1.1"
+dependencies = [
+ "renew-csv",
+ "renew-json",
 ]
 
 [[package]]
@@ -2032,6 +2054,14 @@ dependencies = [
  "renew-frame",
  "renew-physics2d",
  "renew-scene",
+]
+
+[[package]]
+name = "renew-save"
+version = "0.1.1"
+dependencies = [
+ "renew-json",
+ "renew-platform",
 ]
 
 [[package]]

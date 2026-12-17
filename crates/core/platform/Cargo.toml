@@ -1,6 +1,6 @@
 [package]
 name = "renew-platform"
-description = "Operating-system seams: monotonic time, whole-file I/O, named threads, the window, game controllers, audio output, and UDP datagrams"
+description = "Operating-system seams: monotonic time, files and directories, named threads, the window, game controllers, audio output, and UDP datagrams"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,0 +1,26 @@
+[package]
+name = "renew-save"
+description = "Save files: versioned binary sections, compression, checksums and atomic writes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "save-game", "serialization", "lz4", "checksum"]
+categories = ["game-development", "encoding", "compression"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "A save that either loads exactly as written or is refused, and is never half written."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = false
+
+[dependencies]
+renew-platform = { version = "0.1.1", path = "../core/platform", default-features = false }
+renew-json = { version = "0.1.1", path = "../json" }
+
+[lints]
+workspace = true

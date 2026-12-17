@@ -1,0 +1,30 @@
+# Crate-local lint configuration (a crate-local file fully replaces the
+# workspace one, so the test allowances are repeated). Contract
+# tripwires: this crate reaches files only through the platform seam,
+# never reads a clock (hot reload compares file stamps, and its pacing is
+# counted in updates), and never calls the standard library's thread
+# spawning: loads run on job-pool lanes, and the one coordinating thread
+# that keeps the pool's blocking dispatch off the main thread is started
+# through the platform seam (see src/background.rs).
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "this crate never reads a clock; pacing is counted in calls to update()" },
+    { path = "std::time::SystemTime::now", reason = "this crate never reads a clock; change detection compares file stamps" },
+    { path = "std::fs::read", reason = "files are reached through renew_platform::fs, which names the path in every error" },
+    { path = "std::fs::read_to_string", reason = "files are reached through renew_platform::fs" },
+    { path = "std::fs::write", reason = "files are reached through renew_platform::fs" },
+    { path = "std::fs::File::open", reason = "files are reached through renew_platform::fs" },
+    { path = "std::fs::File::create", reason = "files are reached through renew_platform::fs" },
+    { path = "std::fs::copy", reason = "files are reached through renew_platform::fs" },
+    { path = "std::fs::metadata", reason = "files are reached through renew_platform::fs" },
+    { path = "std::fs::read_dir", reason = "files are reached through renew_platform::fs" },
+    { path = "std::thread::spawn", reason = "loads run on job-pool lanes; the coordinating thread comes from the platform seam" },
+    { path = "std::thread::Builder::spawn", reason = "the named-thread spelling of the same act" },
+]
+
+accept-comment-above-statement = true
+accept-comment-above-attributes = true

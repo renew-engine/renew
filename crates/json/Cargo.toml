@@ -1,6 +1,6 @@
 [package]
 name = "renew-json"
-description = "A JSON reader with no dependencies: bytes in, a borrowed document out, and a named refusal for every way the bytes can be wrong"
+description = "JSON with no dependencies: a reader (bytes in, a borrowed document out, a named refusal for every way the bytes can be wrong), plus a writer, an owned tree, JSON Pointer and typed configuration reads"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,7 +12,7 @@ readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "A JSON reader for untrusted bytes: it validates a whole document up front, leaves every string and number where it lies, and names every refusal. It never touches the filesystem."
+purpose = "A JSON reader for untrusted bytes: it validates a whole document up front, leaves every string and number where it lies, and names every refusal. Beside it: a writer, an owned editable tree, JSON Pointer and typed configuration reads. It never touches the filesystem."
 maturity = "bootstrap"
 core = false
 extension_points = []

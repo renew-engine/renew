@@ -1,0 +1,26 @@
+[package]
+name = "renew-l10n"
+description = "Localised text: string tables, fallback chains, plurals and argument formatting"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["localization", "i18n", "plurals", "icu", "gamedev"]
+categories = ["localization", "internationalization", "game-development"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Looks up and formats the text a player reads, in their language."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = false
+
+[dependencies]
+renew-csv = { version = "0.1.1", path = "../csv" }
+renew-json = { version = "0.1.1", path = "../json" }
+
+[lints]
+workspace = true

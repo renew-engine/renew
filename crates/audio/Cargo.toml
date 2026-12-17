@@ -1,21 +1,21 @@
 [package]
 name = "renew-audio"
-description = "The audio mixer and WAV reader: a fixed-voice mixer that fills an interleaved buffer, and a reader that trusts nothing a file's header claims"
+description = "The audio engine: voices, 3D positioning, a bus graph with effects, synthesis, streaming and music, mixed into an interleaved buffer with no device in sight"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-keywords = ["gamedev", "audio", "mixer", "wav", "engine"]
+keywords = ["gamedev", "audio", "mixer", "dsp", "engine"]
 categories = ["multimedia::audio", "game-development"]
 readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "Sound as arithmetic: a fixed-voice mixer with no steady-state allocation, a command ring a game thread can push into while an audio thread drains it, and a WAV reader that validates every field before it is used. Carrying the samples to a device belongs to the platform crate."
+purpose = "Sound as arithmetic: an engine whose game half queues commands and whose audio half mixes voices, 3D, buses and effects into an interleaved buffer without locking or allocating; synthesis and streaming seams; WAV in every common flavour. Carrying the samples to a device belongs to the platform crate."
 maturity = "bootstrap"
 core = false
-extension_points = []
+extension_points = ["Effect", "Generator", "Decoder"]
 simulation = false
 
 [features]
@@ -26,8 +26,8 @@ sanitized = []
 # Deliberately empty, for the same reason the asset pack's is. This
 # crate turns bytes into sounds and sounds into a buffer; it never opens
 # a file, never names a device, and never reads a clock. That keeps the
-# untrusted-input surface to one function and makes the reader fuzzable
-# with no filesystem.
+# untrusted-input surface to the two readers (`wav::parse` and
+# `wave::decode`) and makes both fuzzable with no filesystem.
 [dependencies]
 
 [dev-dependencies]
