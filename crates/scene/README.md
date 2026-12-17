@@ -127,6 +127,8 @@ test asserts that a buffer which has just served a different world answers ident
 
 **No transform matrices, no 3D, no scale.** Two dimensions, a translation and a rotation, because
 that is what the one consumer needs and every unused axis is a thing to keep correct for nothing.
+The 3D hierarchy — translation, rotation and scale, with change tracking — is in `renew-world`,
+beside the world that owns the components it reads.
 
 **No change tracking.** The pass composes the whole hierarchy each call. A dirty-flag scheme would
 be measured against this one before it replaced it, not instead of it.

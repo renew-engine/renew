@@ -35,11 +35,38 @@ impl Entity {
         self.generation
     }
 
-    /// Construct a handle. Crate-internal: only the allocator may mint
-    /// one, because a hand-made handle could name a live entity it has no
-    /// right to.
+    /// Construct a handle for the allocator to hand out. Handles rebuilt
+    /// from stored halves come from [`Entity::from_parts`] and
+    /// [`Entity::from_bits`]; either way a handle carries no authority of
+    /// its own — [`Entities::is_alive`] decides what it names.
     pub(crate) const fn new(index: u32, generation: u32) -> Self {
         Self { index, generation }
+    }
+
+    /// Rebuild a handle from its two halves, for decoding one that was
+    /// stored (a save, a snapshot, a network message).
+    ///
+    /// A rebuilt handle has no more authority than a stale one: it names
+    /// an entity only if [`Entities::is_alive`] agrees.
+    #[must_use]
+    pub const fn from_parts(index: u32, generation: u32) -> Self {
+        Self { index, generation }
+    }
+
+    /// The handle packed into 64 bits: generation in the high half, slot
+    /// in the low half. The inverse of [`Entity::from_bits`].
+    #[must_use]
+    pub const fn to_bits(self) -> u64 {
+        ((self.generation as u64) << 32) | self.index as u64
+    }
+
+    /// The handle [`Entity::to_bits`] packed.
+    #[must_use]
+    pub const fn from_bits(bits: u64) -> Self {
+        Self {
+            index: (bits & 0xFFFF_FFFF) as u32,
+            generation: (bits >> 32) as u32,
+        }
     }
 }
 
@@ -58,9 +85,30 @@ pub struct Entities {
     /// cleverness that is wrong once and then wrong forever.
     generations: Vec<u32>,
     alive: Vec<bool>,
-    /// Slots ready for reuse, newest first.
+    /// Slots ready for reuse, in the order they were freed. The last one
+    /// is the next to be handed out, so reuse is newest-first.
     free: Vec<u32>,
     live_count: usize,
+}
+
+/// A copy of the table. `clone_from` reuses the target's buffers, so copying
+/// one table into another of the same size — a rollback — allocates nothing.
+impl Clone for Entities {
+    fn clone(&self) -> Self {
+        Self {
+            generations: self.generations.clone(),
+            alive: self.alive.clone(),
+            free: self.free.clone(),
+            live_count: self.live_count,
+        }
+    }
+
+    fn clone_from(&mut self, source: &Self) {
+        self.generations.clone_from(&source.generations);
+        self.alive.clone_from(&source.alive);
+        self.free.clone_from(&source.free);
+        self.live_count = source.live_count;
+    }
 }
 
 impl Entities {
@@ -104,9 +152,10 @@ impl Entities {
         self.live_count = self.live_count.saturating_add(1);
         if let Some(index) = self.free.pop() {
             let slot = index as usize;
-            if let Some(alive) = self.alive.get_mut(slot) {
-                *alive = true;
-            }
+            self.alive
+                .get_mut(slot)
+                .into_iter()
+                .for_each(|alive| *alive = true);
             let generation = self.generations.get(slot).copied().unwrap_or_default();
             return Entity::new(index, generation);
         }
@@ -139,10 +188,12 @@ impl Entities {
             return false;
         }
         let slot = entity.index() as usize;
-        if let Some(alive) = self.alive.get_mut(slot) {
-            *alive = false;
-        }
-        if let Some(generation) = self.generations.get_mut(slot) {
+        self.alive
+            .get_mut(slot)
+            .into_iter()
+            .for_each(|alive| *alive = false);
+        let generation = self.generations.get_mut(slot);
+        let _ = generation.map(|generation| {
             // Wrapping is the honest choice: at four billion reuses of one
             // slot a handle from the first pass could alias, and there is
             // no cheaper fix that does not leak slots forever. A
@@ -152,10 +203,68 @@ impl Entities {
             // it cannot be tested, because reaching it needs 2^32
             // despawns of one slot.
             *generation = generation.wrapping_add(1);
-        }
+        });
         self.free.push(entity.index());
         self.live_count = self.live_count.saturating_sub(1);
         true
+    }
+
+    /// The live entity occupying a slot, if the slot is occupied.
+    #[must_use]
+    pub fn entity_at(&self, slot: u32) -> Option<Entity> {
+        let index = slot as usize;
+        if !self.alive.get(index).copied().unwrap_or(false) {
+            return None;
+        }
+        Some(Entity::new(slot, self.generations.get(index).copied()?))
+    }
+
+    /// The generation a slot currently carries, alive or not. `None` for a
+    /// slot that was never allocated.
+    #[must_use]
+    pub fn generation_of(&self, slot: u32) -> Option<u32> {
+        self.generations.get(slot as usize).copied()
+    }
+
+    /// The slots waiting for reuse, oldest first; the last one is the next
+    /// to be handed out. Part of the allocator's state: two allocators with
+    /// the same live set and different free lists spawn different handles.
+    #[must_use]
+    pub fn free_slots(&self) -> &[u32] {
+        &self.free
+    }
+
+    /// Rebuild an allocator from stored state: a generation per slot,
+    /// which slots are alive, and the free list in reuse order.
+    ///
+    /// Returns `None` unless the three agree — the same number of
+    /// generations and alive flags, and a free list naming every dead slot
+    /// exactly once and no live one. Stored state is input; it is checked,
+    /// not trusted.
+    #[must_use]
+    pub fn from_parts(generations: Vec<u32>, alive: Vec<bool>, free: Vec<u32>) -> Option<Self> {
+        if generations.len() != alive.len() || u32::try_from(generations.len()).is_err() {
+            return None;
+        }
+        let mut listed = vec![false; alive.len()];
+        for &slot in &free {
+            let entry = listed.get_mut(slot as usize)?;
+            if *entry || alive.get(slot as usize).copied().unwrap_or(true) {
+                return None;
+            }
+            *entry = true;
+        }
+        let dead = alive.iter().filter(|alive| !**alive).count();
+        if dead != free.len() {
+            return None;
+        }
+        let live_count = alive.len().saturating_sub(dead);
+        Some(Self {
+            generations,
+            alive,
+            free,
+            live_count,
+        })
     }
 
     /// Every live entity, in ascending slot order.
@@ -261,6 +370,46 @@ mod tests {
         assert_eq!(entities.capacity(), 2, "no new slots were needed");
         assert!(entities.is_alive(a));
         assert!(entities.is_alive(b));
+    }
+
+    /// A handle survives being stored as its two halves or as 64 bits, and
+    /// an allocator rebuilt from its parts hands out the same next handle.
+    #[test]
+    fn handles_and_the_allocator_survive_being_stored() {
+        let mut entities = Entities::new();
+        let made: Vec<Entity> = (0..5).map(|_| entities.spawn()).collect();
+        entities.despawn(made[1]);
+        entities.despawn(made[3]);
+        let reused = entities.spawn();
+        assert_eq!(Entity::from_bits(reused.to_bits()), reused);
+        assert_eq!(
+            Entity::from_parts(reused.index(), reused.generation()),
+            reused
+        );
+        assert_eq!(entities.entity_at(reused.index()), Some(reused));
+        assert_eq!(entities.entity_at(made[1].index()), None);
+
+        let capacity = u32::try_from(entities.capacity()).expect("small");
+        let generations: Vec<u32> = (0..capacity)
+            .filter_map(|slot| entities.generation_of(slot))
+            .collect();
+        let alive: Vec<bool> = (0..capacity)
+            .map(|slot| entities.entity_at(slot).is_some())
+            .collect();
+        let mut rebuilt = Entities::from_parts(
+            generations.clone(),
+            alive.clone(),
+            entities.free_slots().to_vec(),
+        )
+        .expect("consistent parts");
+        assert_eq!(rebuilt.len(), entities.len());
+        assert_eq!(rebuilt.spawn(), entities.clone().spawn());
+
+        // A free list that names a live slot, misses a dead one, or repeats
+        // itself is refused.
+        assert!(Entities::from_parts(generations.clone(), alive.clone(), vec![0]).is_none());
+        assert!(Entities::from_parts(generations.clone(), alive.clone(), Vec::new()).is_none());
+        assert!(Entities::from_parts(generations, alive, vec![1, 1]).is_none());
     }
 
     #[test]

@@ -1,8 +1,7 @@
 # renew-ecs
 
-Entity handles and component storage. A sparse set, chosen by measurement,
-with an iteration order that is part of the contract rather than a
-consequence of the layout.
+Entity handles and sparse-set component storage, a layout chosen by
+measurement. The iteration order is part of the contract.
 
 ## Contract
 
@@ -53,10 +52,17 @@ set. `Store<T>` for insert, remove, get, `get_mut`, `contains`, and the two
 iterators. `join` for the ordered intersection of two stores — it walks one
 side and probes the other, which is what a sparse set is good at.
 
+For storing and rebuilding: `Entity::to_bits` / `from_bits` / `from_parts`
+(a rebuilt handle has no more authority than a stale one — `is_alive`
+decides), `Entities::entity_at`, `generation_of`, `free_slots`, and
+`Entities::from_parts`, which refuses parts that contradict each other.
+`Entities` is `Clone`.
+
 A caller holds one store per component type explicitly. **There is no type
-map**, and that absence is deliberate: asking a world for `Store<Position>`
-by type needs a design for how systems declare what they touch, and there
-is no system yet to design against.
+map** in this crate, and that absence is deliberate: storage stays a thing
+a caller can hold directly. The world that owns components by type — with
+queries, events, a hierarchy and a schedule — is `renew-world`, built on
+these handles and this allocator.
 
 ## Thread safety and ownership
 

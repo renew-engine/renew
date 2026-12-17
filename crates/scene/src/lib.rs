@@ -412,10 +412,8 @@ fn set_mark(marks: &mut [Mark], slot: u32, mark: Mark) {
         usize::try_from(slot).is_ok_and(|slot| slot < marks.len()),
         "slot {slot} is outside the range the walk marked"
     );
-    if let Some(entry) = usize::try_from(slot)
+    let entry = usize::try_from(slot)
         .ok()
-        .and_then(|slot| marks.get_mut(slot))
-    {
-        *entry = mark;
-    }
+        .and_then(|slot| marks.get_mut(slot));
+    let _ = entry.map(|entry| *entry = mark);
 }

@@ -1997,6 +1997,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-world"
+version = "0.1.1"
+dependencies = [
+ "renew-ecs",
+ "renew-fixed",
+ "renew-memory",
+ "renew-rng",
+]
+
+[[package]]
 name = "rustc_version"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
