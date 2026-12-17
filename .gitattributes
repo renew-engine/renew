@@ -26,3 +26,6 @@ third_party/moltenvk/**/*.dylib binary
 # The import golden. Committed bytes compared exactly, so a line-ending
 # translation would break the comparison rather than merely annoy it.
 crates/mesh/tests/goldens/** -text
+
+# Shell scripts run under bash on every platform: a CRLF checkout breaks them.
+*.sh text eol=lf

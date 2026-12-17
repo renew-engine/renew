@@ -1,0 +1,34 @@
+[package]
+name = "renew-geom"
+description = "Geometry construction: primitives, curves and paths, sweeps, mesh operations and spatial queries"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["gamedev", "procedural", "mesh", "geometry", "terrain"]
+categories = ["game-development", "graphics", "mathematics"]
+readme = "README.md"
+homepage.workspace = true
+
+[package.metadata.renew]
+purpose = "Building and transforming meshes in code, and asking spatial questions of them."
+maturity = "bootstrap"
+core = false
+extension_points = []
+simulation = false
+
+[dependencies]
+renew-math = { version = "0.1.1", path = "../core/math" }
+renew-mesh = { version = "0.1.1", path = "../mesh" }
+
+[dev-dependencies]
+# For `examples/world.rs` only: the example draws what this crate builds
+# with the scene renderer, offscreen, and writes the picture as a PNG.
+# The library itself depends on nothing but the two crates above.
+renew-render = { version = "0.1.1", path = "../render", default-features = false }
+renew-rhi = { version = "0.1.1", path = "../rhi", default-features = false }
+renew-png = { version = "0.1.1", path = "../png" }
+
+[lints]
+workspace = true

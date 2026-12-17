@@ -32,13 +32,124 @@
 //!   its own vertices would have to clip polygons against the near
 //!   plane itself — inside a room, with walls behind the viewer, that
 //!   is the ordinary case rather than a corner.
-//! - **No roll.** World up is fixed; a roll control with no consumer
-//!   would be a knob that exists to be wrong. It arrives as a field
-//!   with a consumer, not before.
+//! - **A [`View`] has no roll.** World up is fixed for a view and for
+//!   everything built on one. Roll arrived with its consumers — shake
+//!   and head bob — as a field of [`Shot`], beside the view rather than
+//!   inside it, and a shot with zero roll has exactly the view's matrix.
+//!
+//! # Rigs
+//!
+//! Beyond the matrices, the crate holds the rigs that decide where the
+//! eye stands from frame to frame — orbit, follow, shoulder, first
+//! person, top-down, 2D, dolly — each a small state struct advanced by
+//! `update(dt, &input)`. Screen right is [`View::axes`]'s first axis
+//! (looking along +Z, world +X is on the right of the picture); yaw is
+//! zero along +Z and grows toward +X; pitch is the elevation of the
+//! line of sight, held a thousandth of a radian short of straight up or
+//! down. Time is the caller's: nothing here reads a clock. Every rig is
+//! total: no number it can be handed — not-a-number, infinite, limits
+//! in the wrong order — makes it panic, hang, or stay broken.
+//!
+//! ```
+//! use renew_camera::{Envelope, FollowConfig, FollowRig, FollowTarget, FovKick, aspect_of};
+//! use renew_math::{Rect, Vec2, Vec3};
+//!
+//! // A chase camera whose framing opens up with speed.
+//! let mut rig = FollowRig::new(FollowConfig {
+//!     distance: Envelope::new(15.0, 58.0),
+//!     fov_y: Envelope::new(54f32.to_radians(), 84f32.to_radians()),
+//!     full_speed: 60.0,
+//!     ..FollowConfig::default()
+//! });
+//! let mut kick = FovKick::default();
+//!
+//! // Once per frame: the game hands over what it knows, the rig
+//! // answers with a view.
+//! let dt = 1.0 / 60.0;
+//! let target = FollowTarget {
+//!     position: Vec3::new(0.0, 0.0, 0.0),
+//!     forward: Vec3::new(0.0, 0.0, 1.0),
+//!     velocity: Vec3::new(0.0, 0.0, 20.0),
+//! };
+//! let view = rig.update(dt, &target);
+//! let shot = rig.shot(view).with_fov_offset(kick.update(dt));
+//!
+//! // For the renderer: one matrix, or the view and projection apart.
+//! let aspect = aspect_of(1280, 720);
+//! let view_projection = shot.view_projection(aspect, 0.1, 2000.0);
+//! let (view_matrix, projection) = shot.matrices(aspect, 0.1, 2000.0);
+//! # let _ = (view_projection, view_matrix, projection);
+//!
+//! // For the game: what is under the pointer?
+//! let viewport = Rect::from_xywh(0.0, 0.0, 1280.0, 720.0);
+//! // Through the shot's own lens, so a shaken or rolled picture is
+//! // picked where it is drawn.
+//! let ray = shot
+//!     .with_lens(aspect, 0.1, 2000.0)
+//!     .screen_to_ray(viewport, Vec2::new(640.0, 360.0));
+//! assert!(ray.direction.dot(target.position - view.eye) > 0.0);
+//! ```
+//!
+//! An orbit camera is driven by pointer deltas. Say whether the drag
+//! control is held: a pointer reports less often than frames are
+//! drawn, and only `engaged` tells a frame without a report from a
+//! release (after which the view glides to a stop).
+//!
+//! ```
+//! use renew_camera::{OrbitConfig, OrbitInput, OrbitRig};
+//! use renew_math::{Vec2, Vec3};
+//!
+//! let mut orbit = OrbitRig::new(Vec3::ZERO, 0.0, -0.4, 8.0, OrbitConfig::default());
+//! let button_down = true;
+//! let pointer_delta = Vec2::new(12.0, -3.0); // pixels this frame, if any
+//! let view = orbit.update(
+//!     1.0 / 60.0,
+//!     &OrbitInput {
+//!         rotate: pointer_delta * 0.005, // radians per pixel
+//!         engaged: button_down,
+//!         ..OrbitInput::default()
+//!     },
+//! );
+//! # let _ = view;
+//! ```
 
 // Diagnostics go through sinks; the standard output macros are banned in
 // this crate by construction, not convention.
 #![deny(clippy::print_stdout, clippy::print_stderr)]
+
+mod director;
+mod dolly;
+mod first_person;
+mod flat;
+mod fly;
+mod follow;
+mod orbit;
+mod project;
+mod shadow;
+mod shot;
+mod shoulder;
+mod smooth;
+mod top_down;
+
+pub use director::{BlendRule, Director};
+pub use dolly::{DollyConfig, DollyInput, DollyPath, DollyRig};
+pub use first_person::{FirstPersonConfig, FirstPersonInput, FirstPersonRig, HeadBob};
+pub use flat::{Camera2d, Camera2dConfig};
+pub use fly::{FlyConfig, FlyInput, FlyRig};
+pub use follow::{Envelope, FollowConfig, FollowRig, FollowTarget, apparent_size};
+pub use orbit::{OrbitConfig, OrbitInput, OrbitRig};
+pub use project::{
+    ShotCamera, fit_distance, fov_x_from_y, fov_y_for_aspect, fov_y_from_focal_length,
+    fov_y_from_x, frame_points, grid_cell, keep_in_view, letterbox, ndc_to_pixel, pixel_to_ndc,
+    split_screen, viewport_aspect,
+};
+pub use shadow::{
+    Cascade, ShadowFit, cascade_index, cascade_splits, fit_cascade, fit_cascades,
+    fit_light_to_points,
+};
+pub use shot::{Blend, FovKick, LookAt, Shot, ShotMixer};
+pub use shoulder::{ShoulderConfig, ShoulderInput, ShoulderRig, SphereCast};
+pub use top_down::{TopDownConfig, TopDownInput, TopDownRig};
 
 use renew_math::{Alpha, Mat4, Vec3, Vec4};
 
@@ -312,6 +423,12 @@ impl LightCamera {
             .map(|column| [column.x, column.y, column.z, column.w])
     }
 }
+
+/// A viewpoint and an orthographic projection used as a camera in its
+/// own right — an isometric or other parallel view — rather than as a
+/// light. The same type as [`LightCamera`], under the name that says
+/// what it is being used for.
+pub type OrthoCamera = LightCamera;
 
 /// A viewpoint and a projection: everything a draw needs from a camera.
 #[derive(Clone, Copy, Debug, PartialEq)]

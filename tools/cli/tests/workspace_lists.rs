@@ -207,6 +207,7 @@ const ALLOWS_UNSAFE: &[&str] = &[
     "crates/core/platform/src/locale.rs",
     "crates/core/platform/src/window.rs",
     "crates/jobs/src/lib.rs",
+    "crates/render/tests/fault.rs",
     "crates/render2d/tests/fault.rs",
     "crates/render3d/tests/fault.rs",
     "crates/rhi/src/lib.rs",
