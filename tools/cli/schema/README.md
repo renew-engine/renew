@@ -151,6 +151,7 @@ the failure code in place of `target`.
 | `coverage` | once classified | no | yes |
 | `doctor` | no — it diagnoses environments that may have no workspace at all | no | no |
 | `asset-pack`, `asset-inspect`, `asset-import`, `ui-compile` | no — they operate on files, not trees | no | no |
+| `new`, `templates`, `compile`, `project-test`, `headless`, `shot`, `doc`, `texture`, `atlas`, `font-bake`, `navmesh-bake`, `asset-info`, `image-info`, `audio-info` | no — they name the project or files they act on; their own fields follow the envelope | no | no |
 | `help` | no | no | no |
 
 `doctor` is the one subcommand that reads a tree without naming one: where a workspace root

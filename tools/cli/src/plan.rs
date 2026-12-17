@@ -80,7 +80,23 @@ pub fn steps(command: Command, smoke: bool) -> &'static [Step] {
         | Command::Record
         | Command::Replay
         | Command::Determinism
-        | Command::UiCompile => &[],
+        | Command::UiCompile
+        // The project and asset subcommands run in the task module, which
+        // builds its own children (if any) from the invocation.
+        | Command::New
+        | Command::Templates
+        | Command::Compile
+        | Command::ProjectTest
+        | Command::Headless
+        | Command::Shot
+        | Command::Doc
+        | Command::Texture
+        | Command::Atlas
+        | Command::FontBake
+        | Command::NavmeshBake
+        | Command::AssetInfo
+        | Command::ImageInfo
+        | Command::AudioInfo => &[],
     }
 }
 
