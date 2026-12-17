@@ -604,17 +604,13 @@ mod tests {
     /// was supposed to be refused.
     fn refusal(text: &str) -> JsonErrorKind {
         Json::parse(text.as_bytes())
-            .err()
-            .unwrap_or_else(|| panic!("`{text}` was accepted and should not have been"))
+            .expect_err("the document should have been refused")
             .kind()
             .clone()
     }
 
     fn accepts(text: &str) -> Kind {
-        Json::parse(text.as_bytes())
-            .unwrap_or_else(|error| panic!("`{text}` was refused: {error}"))
-            .root()
-            .kind()
+        Json::parse(text.as_bytes()).unwrap().root().kind()
     }
 
     /// **A document cut short says which piece went missing**, at every

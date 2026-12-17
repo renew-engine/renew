@@ -1673,6 +1673,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-image"
+version = "0.1.1"
+dependencies = [
+ "renew-jpeg",
+ "renew-png",
+]
+
+[[package]]
 name = "renew-input"
 version = "0.1.1"
 dependencies = [
@@ -1689,6 +1697,10 @@ dependencies = [
  "renew-memory",
  "renew-platform",
 ]
+
+[[package]]
+name = "renew-jpeg"
+version = "0.1.1"
 
 [[package]]
 name = "renew-json"
@@ -1719,6 +1731,7 @@ dependencies = [
  "proptest",
  "renew-json",
  "renew-math",
+ "renew-memory",
 ]
 
 [[package]]

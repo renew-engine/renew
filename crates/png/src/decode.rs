@@ -537,8 +537,7 @@ mod tests {
         for (width, height) in [(1, 1), (16, 9), (37, 5), (5, 37), (64, 64)] {
             let pixels = picture(width, height);
             let file = crate::encode(width, height, &pixels).expect("the encoder accepts this");
-            let image = decode(&file)
-                .unwrap_or_else(|error| panic!("{width}x{height} did not decode: {error:?}"));
+            let image = decode(&file).expect("what the encoder wrote decodes");
             assert_eq!(image.width, width, "{width}x{height} changed width");
             assert_eq!(image.height, height, "{width}x{height} changed height");
             assert_eq!(
@@ -814,8 +813,7 @@ mod filters {
             vec![1, 2, 1, 2, 1],
         ] {
             let file = built(width, &pixels, &filters);
-            let image = decode(&file)
-                .unwrap_or_else(|error| panic!("{filters:?} did not decode: {error:?}"));
+            let image = decode(&file).expect("every filter combination decodes");
             assert_eq!(image.width, width);
             assert_eq!(image.height, 5);
             for (row, ((got, want), filter)) in image

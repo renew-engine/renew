@@ -1,18 +1,18 @@
 [package]
 name = "renew-mesh"
-description = "Readers for the mesh files other tools write, and a writer for the one this repository owns: geometry validated on the way in, with one named refusal for every way a file can be wrong"
+description = "Readers for the mesh and model files other tools write (glTF 2.0 in full, OBJ, STL, PLY), an importer that turns them into one plain-data scene, and a cooked binary form of it: everything validated on the way in, with one named refusal for every way a file can be wrong"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-keywords = ["gamedev", "mesh", "stl", "3d", "engine"]
+keywords = ["gamedev", "mesh", "gltf", "3d", "engine"]
 categories = ["game-development", "parser-implementations"]
 readme = "README.md"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "Turn the bytes of a mesh file this engine did not write into validated geometry, decoding the payloads such a file may embed, refusing by name everything it cannot vouch for, and write that geometry back out in the one format this repository owns."
+purpose = "Turn the bytes of a mesh or model file this engine did not write into validated geometry and, for a whole model, a plain-data scene of meshes, materials, hierarchy, skins and clips; decode the payloads such a file may embed, refuse by name everything it cannot vouch for, and write the result back out in the formats this repository owns."
 maturity = "bootstrap"
 core = false
 extension_points = []
@@ -45,6 +45,9 @@ renew-math = { version = "0.1.1", path = "../core/math", default-features = fals
 # broken test rather than a disagreement between two parsers.
 renew-json = { version = "0.1.1", path = "../json", default-features = false }
 proptest = "1.11"
+# The real-memory test reads what the engine's own counting allocator
+# saw; the crate itself never names it.
+renew-memory = { path = "../core/memory" }
 
 [lints]
 workspace = true

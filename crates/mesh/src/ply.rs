@@ -57,7 +57,9 @@
 //! [`Mesh`]: crate::Mesh
 
 use crate::Mesh;
+use crate::data::MeshData;
 use crate::error::{MeshError, quoted};
+use crate::ops::{SoupOptions, UpAxis};
 use crate::refuse_over_ceiling;
 
 /// How the body after the header is written.
@@ -225,11 +227,243 @@ const MAX_FACE_CORNERS: u16 = 1024;
 pub fn read(bytes: &[u8]) -> Result<Mesh, MeshError> {
     let (elements, encoding, body_at) = header(bytes)?;
     let body = bytes.get(body_at..).unwrap_or(&[]);
+    let rows = read_rows(&elements, encoding, body, &[])?;
+    assemble(&rows.vertices, &rows.faces)
+}
+
+/// What a body holds once its rows are read.
+struct Rows {
+    /// One position per vertex row.
+    vertices: Vec<[f32; 3]>,
+    /// The other scalar columns a caller asked to keep, row after row.
+    kept: Vec<f32>,
+    /// The index list of each face row.
+    faces: Vec<Vec<u64>>,
+}
+
+/// Read a body in whichever encoding the header named, keeping the
+/// scalar columns of the vertex element that `keep` lists.
+fn read_rows(
+    elements: &[Element],
+    encoding: Encoding,
+    body: &[u8],
+    keep: &[usize],
+) -> Result<Rows, MeshError> {
     match encoding {
-        Encoding::Ascii => ascii_body(&elements, body),
-        Encoding::BinaryLittle => binary_body(&elements, body, false),
-        Encoding::BinaryBig => binary_body(&elements, body, true),
+        Encoding::Ascii => ascii_body(elements, body, keep),
+        Encoding::BinaryLittle => binary_body(elements, body, false, keep),
+        Encoding::BinaryBig => binary_body(elements, body, true, keep),
     }
+}
+
+/// The kept columns of one vertex row, narrowed to the record's width.
+/// A value that is not finite becomes zero: these are shading values,
+/// and each has a fallback a mesh can be drawn with.
+fn keep_columns(row: &[f64], keep: &[usize], kept: &mut Vec<f32>) {
+    for &column in keep {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "narrowing to the record's width is the conversion, and the result is checked on the next line"
+        )]
+        let value = row.get(column).copied().unwrap_or(0.0) as f32;
+        kept.push(if value.is_finite() { value } else { 0.0 });
+    }
+}
+
+/// Where the optional per-vertex streams sit in a vertex element.
+#[derive(Default)]
+struct Streams {
+    /// Scalar columns to keep, in the order the fields below index.
+    keep: Vec<usize>,
+    /// Offset in a kept row of `nx ny nz`.
+    normal: Option<usize>,
+    /// Offset in a kept row of the two texture coordinates.
+    texcoord: Option<usize>,
+    /// Offset in a kept row of `red green blue`, how many channels
+    /// follow it, and what the largest stored value means.
+    color: Option<(usize, usize, f32)>,
+}
+
+impl Streams {
+    fn locate(element: &Element) -> Self {
+        // Numbered over scalars only, exactly as the coordinates are.
+        let scalars: Vec<(&str, Scalar)> = element
+            .properties
+            .iter()
+            .filter_map(|property| match property.kind {
+                PropertyKind::Scalar(scalar) => Some((property.name.as_str(), scalar)),
+                PropertyKind::List { .. } => None,
+            })
+            .collect();
+        let find = |name: &str| scalars.iter().position(|(found, _)| *found == name);
+        let all = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| find(name))
+                .collect::<Option<Vec<_>>>()
+        };
+
+        let mut streams = Self::default();
+        if let Some(columns) = all(&["nx", "ny", "nz"]) {
+            streams.normal = Some(streams.keep.len());
+            streams.keep.extend(columns);
+        }
+        // Three spellings of the same two numbers are in circulation.
+        let texcoord = all(&["s", "t"])
+            .or_else(|| all(&["u", "v"]))
+            .or_else(|| all(&["texture_u", "texture_v"]));
+        if let Some(columns) = texcoord {
+            streams.texcoord = Some(streams.keep.len());
+            streams.keep.extend(columns);
+        }
+        if let Some(mut columns) = all(&["red", "green", "blue"]) {
+            // An integer colour is a fraction of its type's range.
+            let full = match scalars[columns[0]].1 {
+                Scalar::U8 => 255.0,
+                Scalar::U16 => 65535.0,
+                _ => 1.0,
+            };
+            columns.extend(find("alpha"));
+            streams.color = Some((streams.keep.len(), columns.len(), full));
+            streams.keep.extend(columns);
+        }
+        streams
+    }
+}
+
+/// Read a PLY file into an indexed mesh, with the normals, texture
+/// coordinates and colours its vertices carry.
+///
+/// PLY is indexed already, so vertices are kept as the file has them
+/// rather than split and welded. Per-vertex `nx ny nz` become normals;
+/// `s t`, `u v` or `texture_u texture_v` become the first texture
+/// coordinate set, flipped vertically to a top-left origin; `red green
+/// blue` and `alpha` become linear colours, eight- and sixteen-bit ones
+/// being decoded from sRGB. A file with no normals gets smooth ones.
+///
+/// # Errors
+///
+/// A [`MeshError`], exactly as [`read`] gives.
+pub fn read_mesh_data(bytes: &[u8]) -> Result<MeshData, MeshError> {
+    read_mesh_data_with(
+        bytes,
+        &SoupOptions {
+            flip_v: true,
+            ..SoupOptions::default()
+        },
+    )
+}
+
+/// Read a PLY file into an indexed mesh with stated conversion options.
+///
+/// See [`read_mesh_data`] for what is read.
+///
+/// # Errors
+///
+/// A [`MeshError`], exactly as [`read`] gives.
+pub fn read_mesh_data_with(bytes: &[u8], options: &SoupOptions) -> Result<MeshData, MeshError> {
+    let (elements, encoding, body_at) = header(bytes)?;
+    let body = bytes.get(body_at..).unwrap_or(&[]);
+    let (vertex_at, _) = geometry_elements(&elements)?;
+    let streams = Streams::locate(&elements[vertex_at]);
+    let rows = read_rows(&elements, encoding, body, &streams.keep)?;
+
+    let turn = |v: [f32; 3]| match options.up {
+        UpAxis::Y => v,
+        UpAxis::Z => [v[0], v[2], -v[1]],
+    };
+    let stride = streams.keep.len();
+    let count = rows.vertices.len();
+    let kept =
+        |vertex: usize, at: usize| rows.kept.get(vertex * stride + at).copied().unwrap_or(0.0);
+    let mut mesh = MeshData {
+        positions: rows
+            .vertices
+            .iter()
+            .map(|&p| turn(p).map(|value| value * crate::ops::unit_scale(options.scale)))
+            .collect(),
+        ..MeshData::default()
+    };
+    if let Some(at) = streams.normal {
+        mesh.normals = (0..count)
+            .map(|v| {
+                let stated = turn([kept(v, at), kept(v, at + 1), kept(v, at + 2)]);
+                crate::ops::unit_or(stated, [0.0, 1.0, 0.0])
+            })
+            .collect();
+    }
+    if let Some(at) = streams.texcoord {
+        mesh.uv0 = (0..count)
+            .map(|v| {
+                let (u, t) = (kept(v, at), kept(v, at + 1));
+                [u, if options.flip_v { 1.0 - t } else { t }]
+            })
+            .collect();
+    }
+    if let Some((at, channels, full)) = streams.color {
+        // Colours stored as integers are authored for display.
+        let decode = |value: f32| {
+            let fraction = (value / full).clamp(0.0, 1.0);
+            if full > 1.0 {
+                crate::import::srgb_to_linear(fraction)
+            } else {
+                fraction
+            }
+        };
+        mesh.colors = (0..count)
+            .map(|v| {
+                let alpha = if channels > 3 {
+                    (kept(v, at + 3) / full).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                };
+                [
+                    decode(kept(v, at)),
+                    decode(kept(v, at + 1)),
+                    decode(kept(v, at + 2)),
+                    alpha,
+                ]
+            })
+            .collect();
+    }
+
+    for (number, corners) in rows.faces.iter().enumerate() {
+        let face = u32::try_from(number).unwrap_or(u32::MAX);
+        if corners.len() < 3 {
+            return Err(MeshError::NotAFace {
+                face,
+                corners: corners.len(),
+            });
+        }
+        let mut named = Vec::with_capacity(corners.len());
+        for &corner in corners {
+            match u32::try_from(corner) {
+                Ok(index) if (index as usize) < count => named.push(index),
+                _ => {
+                    return Err(MeshError::IndexOutOfRange {
+                        index: i64::try_from(corner).unwrap_or(i64::MAX),
+                        count,
+                        face,
+                    });
+                }
+            }
+        }
+        refuse_over_ceiling(mesh.indices.len(), (named.len() - 2) * 3)?;
+        for step in 1..named.len() - 1 {
+            mesh.indices
+                .extend([named[0], named[step], named[step + 1]]);
+        }
+    }
+    if mesh.indices.is_empty() {
+        return Err(MeshError::NoGeometry);
+    }
+    if mesh.normals.is_empty() {
+        mesh.compute_normals(options.normals);
+    }
+    if options.tangents {
+        mesh.compute_tangents();
+    }
+    Ok(mesh)
 }
 
 /// Whether these bytes open the way a PLY does.
@@ -636,7 +870,7 @@ fn assemble(vertices: &[[f32; 3]], faces: &[Vec<u64>]) -> Result<Mesh, MeshError
 }
 
 /// Read an ASCII body: whitespace-separated numbers, in schema order.
-fn ascii_body(elements: &[Element], body: &[u8]) -> Result<Mesh, MeshError> {
+fn ascii_body(elements: &[Element], body: &[u8], keep: &[usize]) -> Result<Rows, MeshError> {
     let (vertex_at, face_at) = geometry_elements(elements)?;
     let coordinates = Coordinates::locate(&elements[vertex_at])?;
     let list_at = face_list(&elements[face_at])?;
@@ -648,6 +882,7 @@ fn ascii_body(elements: &[Element], body: &[u8]) -> Result<Mesh, MeshError> {
     })?;
     let mut words = text.split_ascii_whitespace();
     let mut vertices = Vec::new();
+    let mut kept = Vec::new();
     let mut faces = Vec::new();
 
     // The elements are read in the order the header declared them,
@@ -698,12 +933,17 @@ fn ascii_body(elements: &[Element], body: &[u8]) -> Result<Mesh, MeshError> {
             }
             if index == vertex_at {
                 vertices.push(read_position(&row, &coordinates, vertices.len())?);
+                keep_columns(&row, keep, &mut kept);
             } else if index == face_at {
                 faces.push(list);
             }
         }
     }
-    assemble(&vertices, &faces)
+    Ok(Rows {
+        vertices,
+        kept,
+        faces,
+    })
 }
 
 /// The three coordinates out of one row, checked for being numbers a
@@ -753,13 +993,19 @@ fn read_position(
 /// which an attacker writes, and their product is exactly the number a
 /// reader must not trust. The cursor here only ever moves forward by a
 /// width it has just confirmed is there.
-fn binary_body(elements: &[Element], body: &[u8], big: bool) -> Result<Mesh, MeshError> {
+fn binary_body(
+    elements: &[Element],
+    body: &[u8],
+    big: bool,
+    keep: &[usize],
+) -> Result<Rows, MeshError> {
     let (vertex_at, face_at) = geometry_elements(elements)?;
     let coordinates = Coordinates::locate(&elements[vertex_at])?;
     let list_at = face_list(&elements[face_at])?;
 
     let mut cursor = Cursor { bytes: body, at: 0 };
     let mut vertices = Vec::new();
+    let mut kept = Vec::new();
     let mut faces = Vec::new();
 
     for (index, element) in elements.iter().enumerate() {
@@ -831,12 +1077,17 @@ fn binary_body(elements: &[Element], body: &[u8], big: bool) -> Result<Mesh, Mes
             }
             if index == vertex_at {
                 vertices.push(read_position(&row, &coordinates, vertices.len())?);
+                keep_columns(&row, keep, &mut kept);
             } else if index == face_at {
                 faces.push(list);
             }
         }
     }
-    assemble(&vertices, &faces)
+    Ok(Rows {
+        vertices,
+        kept,
+        faces,
+    })
 }
 
 /// A forward-only cursor over the body, which never reads past its end.

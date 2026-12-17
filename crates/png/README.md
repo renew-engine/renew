@@ -2,8 +2,8 @@
 
 PNG with no dependencies, both ways: RGBA pixels in and the bytes of a
 file out, or a file in and RGBA pixels out. It never touches the
-filesystem — reading and writing the file are the caller's business, which
-is what keeps both halves pure functions and testable without one.
+filesystem: the caller reads and writes the file, which keeps both halves
+pure functions that are testable without one.
 
 ## What it is for
 
@@ -31,6 +31,36 @@ second decoder.
 Every chunk's CRC is checked, every declared length is validated against
 the bytes actually present, and the decompressor takes a ceiling — a
 sixty-byte header can otherwise ask for sixty-four gigabytes.
+
+## The wide pair: every PNG, in its own layout
+
+`encode` and `decode::decode` are the narrow pair described above and are
+unchanged: 8-bit RGBA out, 8-bit RGBA in. Beside them:
+
+- **`read::read`** reads every PNG the specification defines — all five
+  colour types at depths of 1, 2, 4, 8 and 16 bits, Adam7 interlacing,
+  palettes, and `tRNS` on palettes, greyscale and truecolour — and returns a
+  `Picture` in the narrowest `Layout` that holds the file exactly: greyscale
+  stays one channel, sixteen bits stay sixteen (little-endian). Palettes are
+  expanded to colour and sub-byte greys are scaled to eight bits. The `gAMA`
+  and `sRGB` chunks are handed to the caller, not applied.
+- **`write::write`** writes greyscale, grey + alpha, RGB and RGBA at 8 or 16
+  bits, with a filter chosen per row, LZ77 over a 32 KiB window and dynamic
+  Huffman codes rebuilt per block — the encoder for photographs and
+  textures, where the narrow one makes files larger than raw. It can write
+  `gAMA` and `sRGB` chunks.
+
+`read::read_with` takes `read::Limits` (width, height, picture bytes) and
+holds the header to them before anything is decompressed; `read::probe`
+reads the header chunks alone — size, the layout `read` would return,
+`gAMA`, `sRGB`, `pHYs` — without decompressing anything. The wide reader
+requires `IHDR` to be the first chunk, as the specification does, so a
+decoy chunk cannot stand in for the header; `PLTE`, `tRNS`, `gAMA`, `sRGB`
+and `pHYs` count only before the first `IDAT`, where they must stand.
+
+The narrow decoder still refuses interlaced and sub-byte files by name; that
+refusal is its contract. Not there in either pair: palette or sub-byte
+*output*, interlaced output, text and colour-profile chunks, APNG.
 
 ## The charter, so this does not become a junk drawer
 

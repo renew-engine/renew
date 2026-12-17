@@ -206,8 +206,7 @@ mod tests {
 
     /// The root of a one-number document.
     fn number(text: &str) -> Json<'_> {
-        Json::parse(text.as_bytes())
-            .unwrap_or_else(|error| panic!("`{text}` is not a number: {error}"))
+        Json::parse(text.as_bytes()).unwrap()
     }
 
     fn as_u64(text: &str) -> Result<u64, JsonErrorKind> {

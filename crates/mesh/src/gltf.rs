@@ -270,6 +270,20 @@ pub enum GltfError {
         /// What was found, in the document's own vocabulary.
         found: &'static str,
     },
+
+    /// Reading the document would hold more than the caller allows.
+    ///
+    /// Not a fault in the file: the limit is the caller's, set in the
+    /// import options, and the answer to a legitimate asset that meets
+    /// it is to raise it.
+    OverLimit {
+        /// What was being counted.
+        what: &'static str,
+        /// How many bytes the import would hold with the next step.
+        needed: u64,
+        /// The limit the caller set.
+        limit: u64,
+    },
 }
 
 impl GltfError {
@@ -301,6 +315,7 @@ impl GltfError {
             Self::ImageSource { .. } => "ImageSource",
             Self::NodeCycle { .. } => "NodeCycle",
             Self::Unsupported { .. } => "Unsupported",
+            Self::OverLimit { .. } => "OverLimit",
         }
     }
 }
@@ -364,6 +379,14 @@ impl core::fmt::Display for GltfError {
             Self::Unsupported { found } => {
                 write!(f, "`{found}` is in the format and not in this reader")
             }
+            Self::OverLimit {
+                what,
+                needed,
+                limit,
+            } => write!(
+                f,
+                "the import would hold {needed} bytes of {what}, past the limit of {limit} it was given"
+            ),
         }
     }
 }
