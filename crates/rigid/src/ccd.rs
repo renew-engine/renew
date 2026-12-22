@@ -9,6 +9,7 @@
 
 use crate::Aabb;
 use crate::body::BodyKind;
+use crate::cluster::{Clusters, NONE};
 use crate::handle::BodyHandle;
 use crate::math::length;
 use crate::narrow::{self, NarrowScratch};
@@ -110,6 +111,7 @@ impl World {
                     handle,
                     reach,
                     &s.solver.start_poses,
+                    &s.solver.clusters,
                     dt,
                     &mut s.narrow,
                 );
@@ -121,11 +123,25 @@ impl World {
             }
             if let Some((t, _, carry)) = first {
                 if t < Fixed::ONE {
-                    if let Some(body) = self.bodies.at_mut(index) {
-                        body.com = start_com + travel * t + carry;
-                        body.sync_origin();
+                    // Translation only: the correction must be shared by
+                    // every member or the sweep itself would open a weld.
+                    let shift = start_com + travel * t + carry - body.com;
+                    let clusters = &s.solver.clusters;
+                    let cluster = clusters.cluster[index as usize];
+                    let members = if cluster == NONE {
+                        core::slice::from_ref(&index)
+                    } else {
+                        let (lo, hi) = clusters.ranges[cluster as usize];
+                        &clusters.members[lo as usize..hi as usize]
+                    };
+                    for &part in members {
+                        let generation = self.bodies.generation_at(part);
+                        if let Some(part_body) = self.bodies.at_mut(part) {
+                            part_body.com += shift;
+                            part_body.sync_origin();
+                        }
+                        self.refresh_colliders(BodyHandle::from_parts(part, generation));
                     }
-                    self.refresh_colliders(handle);
                 }
             }
         }
@@ -147,6 +163,7 @@ impl World {
         ignore: BodyHandle,
         reach: Fixed,
         starts: &[(u32, Vec3)],
+        clusters: &Clusters,
         dt: Fixed,
         scratch: &mut NarrowScratch,
     ) -> Option<(Fixed, u32, Vec3)> {
@@ -157,7 +174,9 @@ impl World {
         // Colliders are found at where they ended the step; widen the search by how far
         // one can have come from.
         self.colliders_in_aabb(&swept.expanded(reach.max(Fixed::ZERO)), |index, other| {
+            let root = clusters.root[ignore.index() as usize];
             if other.body == ignore
+                || (root != NONE && root == clusters.root[other.body.index() as usize])
                 || other.sensor
                 || !other.filter.eligible(mover.filter)
                 || (other.group != 0 && other.group == mover.group)

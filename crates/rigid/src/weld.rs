@@ -49,6 +49,10 @@ struct Branch {
 pub(crate) struct WeldLoads {
     /// Required impulses on each part.
     parts: Vec<Wrench>,
+    /// Total linear and angular velocity lost to damping, per cluster.
+    drag: Vec<(Vec3, Vec3)>,
+    /// End poses relative to the final centre, in world axes.
+    poses: Vec<Transform3>,
     /// Impulse delivered to the higher of a weld's two body slots.
     welds: Vec<Wrench>,
     branch: Vec<Branch>,
@@ -60,6 +64,10 @@ pub(crate) struct WeldLoads {
 
 impl WeldLoads {
     pub(crate) fn begin(&mut self, clusters: &Clusters) {
+        self.drag.clear();
+        self.drag
+            .resize(clusters.ranges.len(), (Vec3::ZERO, Vec3::ZERO));
+        self.poses.resize(clusters.root.len(), Transform3::IDENTITY);
         self.parts.clear();
         self.parts.resize(clusters.root.len(), Wrench::default());
         self.welds.clear();
@@ -94,6 +102,14 @@ impl WeldLoads {
         }
     }
 
+    /// Each substep damps a different velocity. Using the last velocity
+    /// for all of them attributes part of the drag to the welds.
+    pub(crate) fn damped(&mut self, cluster: u32, linear: Vec3, angular: Vec3) {
+        let drag = &mut self.drag[cluster as usize];
+        drag.0 += linear;
+        drag.1 += angular;
+    }
+
     /// Subtract a row's applied impulse. Its angular Jacobians already
     /// contain the lever arms about the two clusters' centres of mass.
     pub(crate) fn external(&mut self, a: u32, b: u32, row: &Row, impulse: Fixed) {
@@ -113,21 +129,30 @@ impl WeldLoads {
         velocity: Vec3,
         spin: Vec3,
         pose: Transform3,
-        dt: Fixed,
+        h: Fixed,
+        substeps: Fixed,
+        cluster: u32,
     ) {
         let Some(b) = world.bodies.at(part) else {
             return;
         };
+        self.poses[part as usize] = pose;
         let arm = pose.apply(b.local_com);
-        let free = world.config.gravity * b.gravity_scale;
-        let linear = (velocity + spin.cross(arm) - b.lin_vel
-            + (velocity * b.lin_damping - free) * dt)
+        let start = b.com - centre;
+        let (drag_v, drag_w) = self.drag[cluster as usize];
+        let dt = h * substeps;
+        let free = world.config.gravity * b.gravity_scale * h * substeps;
+        let linear = (velocity + spin.cross(arm) - b.lin_vel + drag_v + drag_w.cross(start) - free)
             * b.mass
             - b.force * dt;
         let inertia = b.inertia.rotated(&b.rotation.to_mat3());
-        let delta = spin - b.ang_vel + spin * (b.ang_damping * dt);
+        let delta = spin - b.ang_vel + drag_w;
+        // The arm turns too. Measure the change in orbital momentum
+        // r × m v at both ends of the step, relative to the moving centre.
+        // Using just the starting arm would turn tension into a torque.
         let angular = inertia.mul_vec(delta).scale(Fixed::ONE) - b.torque * dt
-            + (b.com - centre).cross(linear);
+            + start.cross(linear)
+            + (arm - start).cross(spin.cross(arm) * b.mass);
         self.parts[part as usize].add(Wrench { linear, angular }, false);
     }
 
@@ -204,8 +229,10 @@ impl WeldLoads {
             } else {
                 joint.frame_b
             };
-            let arm =
+            let start =
                 part.transform().apply(frame.translation) - centres[part.solver_index as usize];
+            let end = self.poses[a as usize].apply(frame.translation);
+            let arm = (start + end) * Fixed::HALF;
             let w = self.welds[index as usize];
             joint.applied_force = length(w.linear) * inv_dt;
             joint.applied_torque = length(w.angular - arm.cross(w.linear)) * inv_dt;

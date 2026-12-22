@@ -102,6 +102,8 @@ struct JointRange {
 /// The rows of one manifold.
 #[derive(Clone, Copy, Debug)]
 struct ContactConstraint {
+    /// A joint in the same component needs contact sweeps between joint passes.
+    coupled: bool,
     pair: u32,
     manifold: u32,
     normal: [Row; 4],
@@ -146,8 +148,10 @@ enum Batch {
 struct Island {
     balls: u32,
     joint: bool,
+    joint_rows: bool,
     limited: bool,
     support: bool,
+    engaged: bool,
     driven: bool,
     moving: bool,
     short: bool,
@@ -177,7 +181,7 @@ impl Island {
         if self.support && !self.joint && self.ratio > 16 {
             return Batch::Stack;
         }
-        if sleep && self.limited && self.support && self.balls == 0 && !self.moving {
+        if sleep && self.limited && self.engaged && self.balls == 0 && !self.moving {
             return Batch::Settle;
         }
         Batch::Normal
@@ -230,7 +234,7 @@ impl Schedule {
         // The schedule depends only on the current state. Components use
         // their largest adjacent mass ratio, measured before any rounding
         // of a body's mass to the public 16 fractional bits.
-        let mut edge = |a: u32, b: u32, joint: Option<&Joint>| {
+        let mut edge = |a: u32, b: u32, joint: Option<&Joint>, engaged: bool| {
             if !dynamic(a) && !dynamic(b) {
                 return;
             }
@@ -274,15 +278,16 @@ impl Schedule {
                     }
                     _ => island.driven = true,
                 }
-            } else {
-                island.support |= ba.kind != BodyKind::Dynamic || bb.kind != BodyKind::Dynamic;
+            } else if ba.kind != BodyKind::Dynamic || bb.kind != BodyKind::Dynamic {
+                island.support = true;
+                island.engaged |= engaged;
             }
         };
         for (_, _, j) in world.joints.iter().filter(|(_, _, j)| !j.broken) {
-            edge(j.body_a.index(), j.body_b.index(), Some(j));
+            edge(j.body_a.index(), j.body_b.index(), Some(j), false);
         }
         for p in world.pairs.iter().filter(|p| p.touching && !p.sensor) {
-            edge(p.body_a.index(), p.body_b.index(), None);
+            edge(p.body_a.index(), p.body_b.index(), None, p.engaged);
         }
         let quiet = world.config.sleep_linear * Fixed::from_int(4);
         for (i, _, b) in world.bodies.iter() {
@@ -346,13 +351,15 @@ pub(crate) struct SolverScratch {
     /// Slot and start-of-step centre of mass of every dynamic body that was solved.
     pub(crate) start_poses: Vec<(u32, Vec3)>,
     /// This step's clusters of welded bodies, each solved as one body.
-    clusters: Clusters,
+    pub(crate) clusters: Clusters,
     weld_loads: crate::weld::WeldLoads,
     /// Per cluster: its solver body, and the solver slot it was given.
     cluster_bodies: Vec<ClusterBody>,
     cluster_slots: Vec<u32>,
     /// Per solver slot: the centre of mass its velocities and lever arms refer to.
     slot_com: Vec<Vec3>,
+    /// Sum over substeps before multiplying by h, so even slow spins are resolved.
+    spin_sum: Vec<Vec3>,
 }
 
 fn mask(v: Vec3, locks: AxisLocks, x: AxisLocks, y: AxisLocks, z: AxisLocks) -> Vec3 {
@@ -405,7 +412,6 @@ impl World {
         });
         s.slot_com.push(Vec3::ZERO);
         let gravity = self.config.gravity;
-        self.find_clusters(&mut s.clusters);
         s.cluster_bodies.clear();
         for c in 0..s.clusters.ranges.len() {
             let body = self.cluster_body(&s.clusters, c, h);
@@ -663,6 +669,10 @@ impl World {
             if (!a_moves && !b_moves) || ia == ib {
                 continue;
             }
+            let moving = if a_moves { pair.body_a } else { pair.body_b };
+            let coupled = !s.joint_rows.is_empty()
+                && s.schedule.islands[s.schedule.parent[moving.index() as usize] as usize]
+                    .joint_rows;
             let (com_a, com_b) = (s.slot_com[ia as usize], s.slot_com[ib as usize]);
             let (sa, sb) = (s.bodies[ia as usize], s.bodies[ib as usize]);
             let (a, b) = ((ia, &sa), (ib, &sb));
@@ -684,6 +694,7 @@ impl World {
                 }
                 let n = m.normal;
                 let mut c = ContactConstraint {
+                    coupled,
                     pair: u32::try_from(pi).unwrap_or(u32::MAX),
                     manifold: u32::try_from(mi).unwrap_or(u32::MAX),
                     normal: [Row::EMPTY; 4],
@@ -804,6 +815,9 @@ impl World {
             );
             let end = s.joint_rows.len();
             if end > start {
+                let moving = if a_moves { joint.body_a } else { joint.body_b };
+                let root = s.schedule.parent[moving.index() as usize];
+                s.schedule.islands[root as usize].joint_rows = true;
                 let (local_a, local_b) = (side_a.local, side_b.local);
                 let (arm_a, arm_b) = (side_a.arm, side_b.arm);
                 let gap = (side_b.com + arm_b) - (side_a.com + arm_a);
@@ -881,6 +895,9 @@ impl World {
 
     /// The substepped soft-constraint solver, then write-back of poses and velocities.
     pub(crate) fn solve(&mut self, s: &mut SolverScratch, dt: Fixed) {
+        // Keep the same membership through the final continuous collision sweep,
+        // even for welds that break under this step's load.
+        self.find_clusters(&mut s.clusters);
         let used = s.schedule.partition(self);
         s.start_poses.clear();
         for batch in [
@@ -910,7 +927,8 @@ impl World {
         };
         let maximum = (dt.to_bits() / crate::step::MIN_SUBSTEP_BITS).clamp(1, 64) as u32;
         let substeps = self.config.substeps.max(minimum).min(maximum);
-        let h = dt / Fixed::from_int(i32::try_from(substeps).unwrap_or(1));
+        let count = Fixed::from_int(i32::try_from(substeps).unwrap_or(1));
+        let h = dt / count;
         let inv_h = Fixed::ONE / h;
         // A soft row is only stable below a quarter of the substep rate.
         let ceiling = inv_h * Fixed::from_ratio(1, 4);
@@ -927,7 +945,7 @@ impl World {
         let ctx = RowCtx {
             h,
             inv_h,
-            dt: h * Fixed::from_int(i32::try_from(substeps).unwrap_or(1)),
+            dt: h * count,
             joint_soft: Softness::new(self.config.joint_hertz, self.config.joint_damping_ratio, h),
             limit_soft: Softness::new(
                 self.config.joint_hertz.min(ceiling),
@@ -939,8 +957,12 @@ impl World {
             max_push: self.config.contact_push_velocity.max(Fixed::ZERO),
         };
         self.gather_bodies(s, h, batch);
-        self.gather_contacts(s, &ctx);
         self.gather_joints(s, &ctx);
+        self.gather_contacts(s, &ctx);
+        if batch == Batch::Settle {
+            s.spin_sum.clear();
+            s.spin_sum.resize(s.bodies.len(), Vec3::ZERO);
+        }
         let trace_welds = batch == Batch::Normal && s.clusters.breakable;
         if trace_welds {
             s.weld_loads.begin(&s.clusters);
@@ -1035,8 +1057,12 @@ impl World {
         for _ in 0..substeps {
             for (body, m) in bodies.iter_mut().zip(motion.iter()) {
                 if m.dynamic {
-                    body.v = (body.v + m.dv) * m.lin_keep;
-                    body.w = mask_ang((body.w + m.dw) * m.ang_keep, m.locks);
+                    let (v, w) = (body.v + m.dv, body.w + m.dw);
+                    body.v = v * m.lin_keep;
+                    body.w = mask_ang(w * m.ang_keep, m.locks);
+                    if trace_welds && m.cluster != NONE {
+                        s.weld_loads.damped(m.cluster, v - body.v, w - body.w);
+                    }
                 }
             }
             // Joints and contacts are solved in turn several times (`joint_iterations`): the
@@ -1086,7 +1112,7 @@ impl World {
                     }
                 }
                 if sweep + 1 < joint_sweeps && !joint_rows.is_empty() {
-                    for c in contacts.iter_mut() {
+                    for c in contacts.iter_mut().filter(|c| c.coupled) {
                         solve_contact(c, bodies, true, inv_h, sweep % 2 == 0);
                     }
                 }
@@ -1104,6 +1130,11 @@ impl World {
             } else {
                 for c in contacts.iter_mut() {
                     solve_contact(c, bodies, true, inv_h, true);
+                }
+            }
+            if batch == Batch::Settle {
+                for (sum, body) in s.spin_sum.iter_mut().zip(bodies.iter()) {
+                    *sum += body.w;
                 }
             }
             for (body, m) in bodies.iter_mut().zip(motion.iter_mut()) {
@@ -1301,8 +1332,9 @@ impl World {
                     for &part in &s.clusters.members[lo as usize..hi as usize] {
                         // Place each part relative to the final centre of mass.
                         let relative = pose * s.clusters.rel[part as usize];
-                        s.weld_loads
-                            .motion(self, part, group.com, state.v, state.w, relative, ctx.dt);
+                        s.weld_loads.motion(
+                            self, part, group.com, state.v, state.w, relative, h, count, m.cluster,
+                        );
                     }
                 }
                 s.weld_loads.finish(self, &s.clusters, &s.slot_com, inv_dt);
@@ -1338,7 +1370,7 @@ impl World {
                     // another's motion. Keep the final spin only to the extent
                     // that the step actually turned the body that way. Scaling
                     // down along the same axis cannot add kinetic energy.
-                    let average = state.dth * inv_dt;
+                    let average = s.spin_sum[body.solver_index as usize] * (Fixed::ONE / count);
                     let speed = body.ang_vel.length_squared();
                     if speed > Fixed::ZERO && speed < Fixed::from_int(4) {
                         let net = body.ang_vel.dot(average);

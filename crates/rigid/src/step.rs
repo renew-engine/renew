@@ -900,13 +900,21 @@ impl World {
                 s.island_rest[root] = Fixed::ZERO;
             }
         }
+        // A joint may have held its load motionless for the entire step in
+        // which it broke. Give the parts a free step before allowing sleep.
+        for joint in self.joint_breaks.iter().filter_map(|&h| self.joint(h)) {
+            for body in [joint.body_a, joint.body_b] {
+                let root = find(&mut s.parent, body.index()) as usize;
+                s.island_rest[root] = Fixed::ZERO;
+            }
+        }
         let limit = self.config.time_to_sleep;
         for (index, _, body) in self.bodies.iter_mut() {
             if body.kind != BodyKind::Dynamic || body.sleeping {
                 continue;
             }
             let root = find(&mut s.parent, index) as usize;
-            if s.island_rest[root] >= limit {
+            if s.island_rest[root] > Fixed::ZERO && s.island_rest[root] >= limit {
                 body.sleeping = true;
                 body.lin_vel = Vec3::ZERO;
                 body.ang_vel = Vec3::ZERO;
