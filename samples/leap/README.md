@@ -1,13 +1,21 @@
 # renew-sample-leap
 
-The platformer sample of the renew game engine: one character that
-runs, jumps, lands and slides along a level of solid boxes, run headless from a named script and
-answered with one digest line. `--show` draws the level and the
-character as the box the simulation collides with.
+[Samples](../README.md) · [Simulation](world/README.md) · [Manifest](Cargo.toml)
+
+Run, jump and slide on a level of solid boxes. The driver prints a final
+digest and can draw the character and terrain as text.
+
+Run the 0.3.0 sample from the workspace root.
+
+```sh
+cargo run -p renew-sample-leap --bin leap -- --script dash --ticks 120 --show
+```
 
 ## Running it
 
-```
+The examples below use `leap` for the compiled binary.
+
+```sh
 leap                                    # the stand script, 600 ticks
 leap --script dash --ticks 120          # run right until the wall stops it
 leap --script hop --ticks 900           # jump, land, jump again
@@ -15,11 +23,9 @@ leap --script dash --ticks 120 --show   # draw where it ended up
 leap --script hop --ticks 900 --json    # the same answer, for a machine
 ```
 
-From a fresh clone those are spelled
-`cargo run --bin renew -- run leap -- <arguments>`, or
-`cargo run -p renew-sample-leap --bin leap -- <arguments>` to skip
-the wrapper. Everything after the bare `--` is this binary's own
-command line, and `--help` lists every flag it accepts.
+To use the [workspace CLI](../../tools/cli/README.md), run
+`cargo run -p renew-cli --bin renew -- run leap -- --help` and replace
+`--help` with the arguments above.
 
 Every run prints one line last:
 
@@ -251,5 +257,5 @@ leap: no script called `fly`; try stand, dash, hop
 
 ## Manifest
 
-`Cargo.toml` is authoritative for maturity, core status, dependencies
+[Cargo.toml](Cargo.toml) is authoritative for maturity, core status, dependencies
 and extension points.

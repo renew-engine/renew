@@ -1,6 +1,6 @@
 [package]
 name = "renew-render2d"
-description = "2D rendering over the rendering crate: batched sprites in painter's or sorted order, tile layers, 2D lighting with shadows, and screen passes"
+description = "Batched 2D sprites and cached tile layers with normal maps, parallax, lights and shadows"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -28,8 +28,8 @@ renew-math = { version = "0.3.0", path = "../core/math" }
 renew-rhi = { version = "0.3.0", path = "../rhi", default-features = false }
 
 [dev-dependencies]
-renew-memory = { path = "../core/memory" }
-renew-image = { path = "../image" }
+renew-memory = { version = "0.3.0", path = "../core/memory" }
+renew-image = { version = "0.3.0", path = "../image" }
 proptest = "1.11"
 
 [features]

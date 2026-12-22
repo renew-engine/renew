@@ -1,8 +1,6 @@
 # renew-mp3
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-mp3 --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/mp3) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 MPEG-1, MPEG-2 and MPEG-2.5 Layer III audio decoding, written from ISO/IEC 11172-3 and ISO/IEC 13818-3. No dependencies.
 
@@ -37,3 +35,15 @@ Checked against an independent float decoder on files encoded at every MPEG-1, M
 ## Not here
 
 Layers I and II, the MPEG-2 multichannel extension, encoding, de-emphasis (the header field is reported, not applied), and reading tag contents.
+
+## Using renew-mp3 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-mp3 = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-mp3 --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

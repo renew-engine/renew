@@ -1,7 +1,11 @@
 # input_echo
 
-A renew game engine sample: window input feeding a fixed-timestep
-world, with no renderer anywhere in its dependency graph.
+[Samples](../README.md) · [Source](src/lib.rs) · [Manifest](Cargo.toml) · [Android](#android) · [iOS](#ios)
+
+Run this 0.3.0 sample from the workspace root to inspect how keyboard,
+mouse and focus events feed a fixed-timestep simulation. The first command
+opens a window. The second plays the [walk trace](traces/walk.trace)
+without a display or renderer.
 
 ```sh
 cargo run -p renew-sample-input-echo --bin input_echo -- --frames 600
@@ -55,7 +59,7 @@ that is what lets one trace be replayed across many seeds.
 | `--headless` | No window: replay a scripted trace on a synthetic clock. |
 | `--input-trace NAME` | Which trace to replay (default `walk`). Refused outside `--headless`: a window is driven by the person at the keyboard. |
 | `--frames N` | Frames of simulation to run (default 600, ten seconds at 60 Hz). Headless, one frame is exactly one step; windowed, the run ends once the simulation has advanced this many steps. A close request ends it sooner. |
-| `--seed N` | Selects the movement speed. The seed axis is a placeholder until there is a random-number service; it feeds the world so the shape of the flag survives. |
+| `--seed N` | Selects the movement speed. |
 | `--dump-stats PATH` | Write the JSON report there, after the run. |
 | `--record-trace PATH` | Write the input this run saw to a trace file. Requires `--headless`, and refused alongside `--replay-trace`: this sample records what a script produced, so there is nothing to record from a window, and re-recording a replay would write back the file it just read. |
 | `--replay-trace PATH` | Run the input in that file instead. The header owns the run, so `--input-trace`, `--frames` and `--seed` are refused alongside it. Requires `--headless`: replaying against a live window would mix recorded input with real input. |
@@ -76,8 +80,8 @@ The two trace flags also have a front door that does not require
 remembering them:
 
 ```
-renew record --output run.trace input_echo --headless --input-trace walk
-renew replay --input  run.trace input_echo --headless
+cargo run -p renew-cli --bin renew -- record --output run.trace input_echo --headless --input-trace walk
+cargo run -p renew-cli --bin renew -- replay --input run.trace input_echo --headless
 ```
 
 The two digest lines differ in one field: the replay reports
@@ -133,6 +137,9 @@ written before the last two were added.
 
 ## Tests
 
+Run `cargo test -p renew-sample-input-echo --test replay` to compare
+recorded input with playback.
+
 `tests/cli_determinism.rs` runs the real binary three times and compares
 the digest lines, checks that a different trace or seed moves them, and
 reads back the stats file. It also runs a seed matrix: four seeds, three
@@ -150,9 +157,7 @@ because it borrows a live OS window.
 
 ## Android
 
-The sample is also the engine's first APK. The library gains a second
-crate type (`cdylib`) and a second doorway beside `main.rs`:
-`src/android.rs` defines the `android_main` the activity looks up by
+The library builds a `cdylib` for Android. [The Android entry point](src/android.rs) defines the `android_main` the activity looks up by
 name, wraps the same `EchoApp` in a logging adapter, and sends every
 line the desktop prints to a log in the app's internal storage instead,
 because a phone has no terminal anyone watches, so the pulled file is the
@@ -160,19 +165,26 @@ sample's report: `ready`, every event as its one-line description, each
 surface epoch closing as the app is backgrounded, and the loop's
 outcome if one comes.
 
-Two commands produce an installable debug APK (run the second from
-`android/`):
+Build a debug APK from the workspace root with both Android targets installed.
 
-```
+```sh
 cargo ndk -t arm64-v8a -t x86_64 -o samples/input_echo/android/app/src/main/jniLibs build -p renew-sample-input-echo --release
-./gradlew assembleDebug
+samples/input_echo/android/gradlew -p samples/input_echo/android assembleDebug
 ```
 
-Two ABIs, because an APK with only `arm64-v8a` can be installed on a
-phone and on nothing else. `x86_64` is what an emulator runs, and it is
-what makes the app's lifecycle testable without hardware: install it,
+Use `arm64-v8a` for an ARM64 phone or emulator and `x86_64` for an
+x86-64 emulator. To test the lifecycle, install the app,
 send it to the background, bring it back, and the surface epochs are
 observable in the log this sample writes.
+
+`cargo-ndk` 4.1.2 needs `ANDROID_NDK_HOME` pointing at an r28 or newer NDK.
+Set `JAVA_HOME` and `ANDROID_HOME` for the Gradle wrapper. The debug-signed
+APK lands in `samples/input_echo/android/app/build/outputs/apk/debug/`.
+The generated `jniLibs/` directory is ignored.
+
+This sample reports events in a log. After installing and launching the APK,
+read it with `adb shell run-as com.renewengine.inputecho cat files/input_echo.log`.
+For an Android rendering example, see [hello triangle](../hello_triangle/README.md#android).
 
 ## iOS
 
@@ -190,7 +202,7 @@ from the host, since a simulator's filesystem is this machine's.
 **No Xcode project, and that is a decision rather than an omission.** An
 iOS application is a directory: an executable plus an `Info.plist`
 naming it. A Rust `[[bin]]` built for `aarch64-apple-ios-sim` is that
-executable, so `tools/ios-app-bundle.sh` assembles the bundle and
+executable, so [the bundle script](../../tools/ios-app-bundle.sh) assembles the bundle and
 nothing generates or parses a `project.pbxproj`. A *device* build would
 be different, because installing on hardware needs signing and
 provisioning, and this sample does not do one.
@@ -208,19 +220,5 @@ carries `suspended` and `resumed` lines and, unlike Android, no
 `surface lost` between them, because iOS keeps the window across an
 interruption.
 
-Both of these need macOS with Xcode's command-line tools; a simulator
+Use macOS with the simulator toolchain and a booted simulator. The simulator
 build needs no signing identity.
-
-`cargo-ndk` (pinned 4.1.2) needs `ANDROID_NDK_HOME` pointing at an
-r28+ NDK: r28 aligns segments to the 16 KB pages newer devices
-require, by default. Gradle needs `JAVA_HOME` and `ANDROID_HOME`; the
-committed wrapper pins Gradle itself, the shell's build file pins the
-Android plugin, and `assembleDebug` signs with the SDK's debug key, so
-the artifact under `android/app/build/outputs/apk/debug/` is ready for
-`adb install` with no further steps. The shell is owned source:
-edited, never regenerated. `jniLibs/` is a build product and ignored.
-
-The app draws nothing yet (rendering reaches Android in a later
-change), so the screen is the system's; the log is where the sample
-speaks: `adb shell run-as com.renewengine.inputecho cat
-files/input_echo.log`.

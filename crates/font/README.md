@@ -1,8 +1,6 @@
 # renew-font
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-font --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/font) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 From the bytes of a font file to rectangles a renderer can draw. Pure CPU, no dependencies.
 
@@ -200,3 +198,15 @@ three-channel fields, magnified), and the atlases themselves. It also reads ever
 directory and decodes every glyph. `RENEW_TEST_EXTRA_FONTS` (paths separated by `;`) adds font
 files from elsewhere, for instance `.otf` files with PostScript outlines, to `extra_fonts.png`
 and to the damaged-file test.
+
+## Using renew-font 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-font = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-font --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

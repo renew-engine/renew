@@ -1,8 +1,6 @@
 # renew-rigid2d
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-rigid2d --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/rigid2d) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 Deterministic 2D rigid-body dynamics in fixed point: shapes, contacts, joints, continuous
 collision, queries and a character mover for platformers.
@@ -152,3 +150,15 @@ Release build, one desktop CPU shared with other work, `examples/measure.rs`
 - Shapes cannot be edited in place; remove and re-create them (materials, filters and density
   can be changed).
 - No soft bodies, fluids or cloth; no multithreading.
+
+## Using renew-rigid2d 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-rigid2d = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-rigid2d --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

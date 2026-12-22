@@ -59,7 +59,7 @@ fn full(bytes: &[u8]) -> Decoded {
     decode_with(bytes, &DecodeOptions::default()).unwrap()
 }
 
-const BASELINE: &[u8] = include_bytes!("../../jpeg/tests/fixtures/baseline_420.jpg");
+const BASELINE: &[u8] = include_bytes!("fixtures/baseline_420.jpg");
 
 fn png(width: u32, height: u32, layout: Layout, data: &[u8]) -> Vec<u8> {
     write(width, height, layout, data, &WriteOptions::default()).unwrap()

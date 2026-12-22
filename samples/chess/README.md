@@ -1,13 +1,22 @@
 # renew-sample-chess
 
-Chess in a terminal, one run per move, as a sample for the renew game
-engine. It counts the legal games from a position, plays a
-deterministic game out, or prints the board. It stores nothing between
-runs, so a game is a shell variable and a saved game is a text file.
+[Samples](../README.md) · [Simulation](rules/README.md) · [Manifest](Cargo.toml)
+
+Apply moves, print a position, count legal move sequences or play a
+deterministic game. The terminal driver reads the entire position from the
+command line. It keeps no state between runs.
+
+Run the 0.3.0 sample from the workspace root.
+
+```sh
+cargo run -p renew-sample-chess --bin chess -- --move e2e4 --move e7e5
+```
 
 ## Running it
 
-```
+The examples below use `chess` for the compiled binary.
+
+```sh
 chess                            # count the games of length four: 197281
 chess --show                     # the board, the turn, what is legal
 chess --move e2e4 --move e7e5    # apply moves, then show
@@ -16,11 +25,9 @@ chess --play --depth 60          # 60 half-moves, answered with a digest
 chess --show --json              # the same answer, machine-readable
 ```
 
-From a fresh clone, `chess` above means
-`cargo run --bin renew -- run chess -- --show`, or, going straight
-at the package, `cargo run -p renew-sample-chess --bin chess --
---show`. Everything after the bare `--` is this binary's own
-command line.
+To use the [workspace CLI](../../tools/cli/README.md), run
+`cargo run -p renew-cli --bin renew -- run chess -- --help` and replace
+`--help` with the arguments above.
 
 ```console
 $ chess --show
@@ -154,11 +161,8 @@ the pinned runs whose digests are compared that way; it answers
 `digest=0x6bf0be22d95711ee` here in both a debug and a release
 build.
 
-The move chosen is always the first legal one, which is
-deterministic and plays badly. The sample has no search and no
-evaluation, because a search would turn the digest into a test of the
-search instead of a test of the rules. Nobody would want to watch the
-games it produces.
+The driver always chooses the first legal move. That makes play reproducible
+without adding search or position evaluation.
 
 Two limits on playing:
 
@@ -212,5 +216,5 @@ arithmetic shared with the other samples.
 
 ## Manifest
 
-`Cargo.toml` is authoritative for maturity, core status,
+[Cargo.toml](Cargo.toml) is authoritative for maturity, core status,
 dependencies and extension points.

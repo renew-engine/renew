@@ -41,8 +41,8 @@ raw-window-handle = { version = "=0.6.2", optional = true }
 renew-diag = { version = "0.3.0", path = "../core/diag" }
 
 [dev-dependencies]
-renew-memory = { path = "../core/memory" }
-renew-platform = { path = "../core/platform" }
+renew-memory = { version = "0.3.0", path = "../core/memory" }
+renew-platform = { version = "0.3.0", path = "../core/platform" }
 proptest = "1.11"
 
 [lints]

@@ -29,7 +29,7 @@ renew-diag = { version = "0.3.0", path = "../core/diag" }
 
 # The counting allocator behind the steady-frame allocation gate.
 [dev-dependencies]
-renew-memory = { path = "../core/memory" }
+renew-memory = { version = "0.3.0", path = "../core/memory" }
 
 [lints]
 workspace = true

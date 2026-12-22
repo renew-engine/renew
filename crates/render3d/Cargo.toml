@@ -31,7 +31,7 @@ renew-rhi = { version = "0.3.0", path = "../rhi", default-features = false }
 [dev-dependencies]
 proptest = "1.11"
 # The counting allocator behind the steady-state gate.
-renew-memory = { path = "../core/memory" }
+renew-memory = { version = "0.3.0", path = "../core/memory" }
 
 # The switch the scheduled sanitizer workflow flips: allocation counting
 # is invalid under instrumented allocators. Declared here ahead of the gate

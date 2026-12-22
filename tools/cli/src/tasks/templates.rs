@@ -1,7 +1,7 @@
 //! The project templates `renew new` instantiates, compiled into the
 //! binary so the tool works away from the checkout it was built in.
 //!
-//! The sources live in the repository's top-level `templates/` directory.
+//! The sources ship in the CLI package's `templates/` directory.
 //! Placeholders are `{{name}}` (the package name), `{{title}}`,
 //! `{{template}}`, `{{engine:<path inside the engine>}}` (a dependency
 //! source), and the documentation blocks filled in by [`render`].
@@ -34,14 +34,14 @@ pub const ALL: [Template; 4] = [
         files: &[
             (
                 "Cargo.toml",
-                include_str!("../../../../templates/3d/Cargo.toml.in"),
+                include_str!("../../templates/3d/Cargo.toml.in"),
             ),
             (
                 "src/main.rs",
-                include_str!("../../../../templates/3d/src/main.rs"),
+                include_str!("../../templates/3d/src/main.rs"),
             ),
         ],
-        notes: include_str!("../../../../templates/3d/notes.md"),
+        notes: include_str!("../../templates/3d/notes.md"),
     },
     Template {
         name: "2d",
@@ -50,14 +50,14 @@ pub const ALL: [Template; 4] = [
         files: &[
             (
                 "Cargo.toml",
-                include_str!("../../../../templates/2d/Cargo.toml.in"),
+                include_str!("../../templates/2d/Cargo.toml.in"),
             ),
             (
                 "src/main.rs",
-                include_str!("../../../../templates/2d/src/main.rs"),
+                include_str!("../../templates/2d/src/main.rs"),
             ),
         ],
-        notes: include_str!("../../../../templates/2d/notes.md"),
+        notes: include_str!("../../templates/2d/notes.md"),
     },
     Template {
         name: "ui",
@@ -66,14 +66,14 @@ pub const ALL: [Template; 4] = [
         files: &[
             (
                 "Cargo.toml",
-                include_str!("../../../../templates/ui/Cargo.toml.in"),
+                include_str!("../../templates/ui/Cargo.toml.in"),
             ),
             (
                 "src/main.rs",
-                include_str!("../../../../templates/ui/src/main.rs"),
+                include_str!("../../templates/ui/src/main.rs"),
             ),
         ],
-        notes: include_str!("../../../../templates/ui/notes.md"),
+        notes: include_str!("../../templates/ui/notes.md"),
     },
     Template {
         name: "headless",
@@ -82,25 +82,25 @@ pub const ALL: [Template; 4] = [
         files: &[
             (
                 "Cargo.toml",
-                include_str!("../../../../templates/headless/Cargo.toml.in"),
+                include_str!("../../templates/headless/Cargo.toml.in"),
             ),
             (
                 "src/main.rs",
-                include_str!("../../../../templates/headless/src/main.rs"),
+                include_str!("../../templates/headless/src/main.rs"),
             ),
         ],
-        notes: include_str!("../../../../templates/headless/notes.md"),
+        notes: include_str!("../../templates/headless/notes.md"),
     },
 ];
 
 /// The guide for assistants, shared by every template.
-pub const AGENTS: &str = include_str!("../../../../templates/common/AGENTS.md");
+pub const AGENTS: &str = include_str!("../../templates/common/AGENTS.md");
 /// The project README, shared by every template.
-pub const README: &str = include_str!("../../../../templates/common/README.md");
+pub const README: &str = include_str!("../../templates/common/README.md");
 /// The project's `.gitignore`.
-pub const GITIGNORE: &str = include_str!("../../../../templates/common/gitignore");
+pub const GITIGNORE: &str = include_str!("../../templates/common/gitignore");
 /// The getting-started guide.
-pub const GETTING_STARTED: &str = include_str!("../../../../templates/GETTING-STARTED.md");
+pub const GETTING_STARTED: &str = include_str!("../../templates/GETTING-STARTED.md");
 
 /// The template called `name`.
 #[must_use]
@@ -186,7 +186,7 @@ pub fn render(
                      and API summary; `renew doc --search \"<terms>\"` searches them. \
                      `cargo doc --open` builds the API reference of every crate this project \
                      uses. The getting-started guide is \
-                     `{root_text}/templates/GETTING-STARTED.md`."
+                     `{root_text}/tools/cli/templates/GETTING-STARTED.md`."
                 ),
                 format!("path dependencies on the checkout at `{root_text}`"),
                 format!("cargo install --path {root_text}/tools/mcp"),
@@ -196,8 +196,8 @@ pub fn render(
         EngineSource::Git(rev) => (
             format!(
                 "The engine is {ENGINE_GIT} at `{rev}`. `cargo doc --open` builds the API \
-                 reference of every engine crate this project uses, with each crate's README as \
-                 its front page. With an engine checkout, `renew doc <crate>` prints one crate's \
+                 reference of every engine crate this project uses. \
+                 With an engine checkout, `renew doc <crate>` prints one crate's \
                  README and API summary and `renew doc --search \"<terms>\"` searches them."
             ),
             format!("{ENGINE_GIT} at `{rev}`"),
@@ -293,6 +293,16 @@ mod tests {
                 .and_then(|s| s.get("renew"))
                 .is_some()
         );
+    }
+
+    #[test]
+    fn local_projects_link_to_the_packaged_getting_started_guide() {
+        let engine = EngineSource::Path(PathBuf::from("C:/engine"));
+        let files = render(&ALL[0], "my-game", &engine);
+        let guide = files.iter().find(|(path, _)| *path == "AGENTS.md");
+        let (_, text) = guide.expect("generated project has an assistant guide");
+        assert!(text.contains("C:/engine/tools/cli/templates/GETTING-STARTED.md"));
+        assert!(GETTING_STARTED.contains("renew new"));
     }
 
     #[test]

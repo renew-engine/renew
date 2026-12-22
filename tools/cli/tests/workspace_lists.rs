@@ -1003,10 +1003,6 @@ fn engine_crates(root: &Path) -> Result<Vec<String>, String> {
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one walk over the README's three counts, each held against the tree it describes"
-)]
 fn the_readme_counts_what_the_workspace_actually_holds() {
     // The front page states three numbers a reader is invited to trust:
     // how many removability configurations CI runs, which one builds the
@@ -1023,107 +1019,41 @@ fn the_readme_counts_what_the_workspace_actually_holds() {
 
     let workflow = std::fs::read_to_string(root.join(".github/workflows/ci.yml"))
         .expect("read the CI workflow");
-    let cells = workflow
-        .lines()
-        .filter(|line| line.contains("sel=\"--workspace --exclude"))
-        .count();
+    let mut cells = 0;
+    let mut core_cell = None;
+    for line in workflow.lines().map(str::trim_start) {
+        if line.starts_with("sel=\"--workspace --exclude") {
+            cells += 1;
+        } else if line == "- name: Build and test the minimal core alone" {
+            core_cell = Some(cells + 1);
+        }
+    }
+    assert_eq!(
+        core_cell,
+        Some(cells + 1),
+        "the minimal core should follow all individual removals"
+    );
 
     let crates = engine_crates(&root).expect("list the engine crates");
     let readme = std::fs::read_to_string(root.join("README.md")).expect("read the README");
 
-    // Written out, because the README writes them out.
-    let spelled = [
-        "zero",
-        "one",
-        "two",
-        "three",
-        "four",
-        "five",
-        "six",
-        "seven",
-        "eight",
-        "nine",
-        "ten",
-        "eleven",
-        "twelve",
-        "thirteen",
-        "fourteen",
-        "fifteen",
-        "sixteen",
-        "seventeen",
-        "eighteen",
-        "nineteen",
-        "twenty",
-        "twenty-one",
-        "twenty-two",
-        "twenty-three",
-        "twenty-four",
-        "twenty-five",
-        "twenty-six",
-        "twenty-seven",
-        "twenty-eight",
-        "twenty-nine",
-        "thirty",
-        "thirty-one",
-        "thirty-two",
-        "thirty-three",
-        "thirty-four",
-        "thirty-five",
-        "thirty-six",
-        "thirty-seven",
-        "thirty-eight",
-        "thirty-nine",
-        "forty",
-        "forty-one",
-        "forty-two",
-        "forty-three",
-        "forty-four",
-        "forty-five",
-        "forty-six",
-        "forty-seven",
-        "forty-eight",
-        "forty-nine",
-        "fifty",
-        "fifty-one",
-        "fifty-two",
-        "fifty-three",
-        "fifty-four",
-        "fifty-five",
-        "fifty-six",
-        "fifty-seven",
-        "fifty-eight",
-        "fifty-nine",
-    ];
-    let word = |n: usize| -> String {
-        spelled
-            .get(n)
-            .map_or_else(|| n.to_string(), |s| (*s).to_owned())
-    };
-    let capitalised = |n: usize| -> String {
-        let w = word(n);
-        let mut chars = w.chars();
-        chars.next().map_or(w.clone(), |first| {
-            first.to_uppercase().collect::<String>() + chars.as_str()
-        })
-    };
-
     let mut wrong = Vec::new();
-    let cell_phrase = format!("*one crate at a time*: {}", word(cells));
+    let cell_phrase = format!("CI builds and tests {cells} configurations");
     if !readme.contains(&cell_phrase) {
         wrong.push(format!(
             "the README does not say there are {cells} removability configurations \
              (expected the phrase {cell_phrase:?})"
         ));
     }
-    let core_phrase = format!("A {} builds the minimal core alone", ordinal(cells + 1));
+    let core_phrase = format!("Configuration {} builds the minimal core alone", cells + 1);
     if !readme.contains(&core_phrase) {
         wrong.push(format!(
-            "the minimal-core cell is step {} of the removability job \
+            "the minimal-core configuration is number {} in the CI workflow \
              (expected the phrase {core_phrase:?})",
             cells + 1
         ));
     }
-    let count_phrase = format!("{} engine crates", capitalised(crates.len()));
+    let count_phrase = format!("lists all {} libraries", crates.len());
     if !readme.contains(&count_phrase) {
         wrong.push(format!(
             "cargo reports {} engine crates (expected the phrase {count_phrase:?})",
@@ -1145,28 +1075,6 @@ fn the_readme_counts_what_the_workspace_actually_holds() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// The ordinal the README spells, for the cell that follows the removals.
-///
-/// Spelled from twenty to fifty-nine, where the matrix has lived and is
-/// going; anything else falls back to digits, which the README would not
-/// write, so the phrase check fails loudly rather than passing on a guess.
-fn ordinal(n: usize) -> String {
-    const TENS: [&str; 4] = ["twenty", "thirty", "forty", "fifty"];
-    const UNITS: [&str; 10] = [
-        "", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
-    ];
-    const ROUND: [&str; 4] = ["twentieth", "thirtieth", "fortieth", "fiftieth"];
-    if !(20..60).contains(&n) {
-        return format!("{n}th");
-    }
-    let (ten, unit) = (n / 10 - 2, n % 10);
-    if unit == 0 {
-        ROUND[ten].to_owned()
-    } else {
-        format!("{}-{}", TENS[ten], UNITS[unit])
-    }
 }
 
 /// The part of a line to read as prose.
@@ -1503,7 +1411,7 @@ fn every_fuzz_target_is_run_by_the_fuzz_workflow() {
 /// A project gets an `AGENTS.md` and an identical copy under the other
 /// name, so where that name stands beside `AGENTS.md` — on the same line
 /// or the one before, as a sentence wrapping or a list continuing does —
-/// it names a file the templates produce, which `templates/` contains.
+/// it names a file the templates produce, which `tools/cli/templates/` contains.
 /// Alone, it is still the citation this guard exists to catch.
 fn names_the_generated_guide(needle: &str, lines: &[&str], at: usize) -> bool {
     let generated = ["AG", "ENTS.md"].concat();

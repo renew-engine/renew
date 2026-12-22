@@ -1,6 +1,6 @@
 [package]
 name = "renew-audio"
-description = "The audio engine: voices, 3D positioning, a bus graph with effects, synthesis, streaming and music, mixed into an interleaved buffer with no device in sight"
+description = "Audio mixer with spatial sound, buses, effects, synthesis, streaming and built-in WAV, Ogg Vorbis and MP3 decoding"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,7 +13,7 @@ documentation = "https://docs.rs/renew-audio"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "Sound as arithmetic: an engine whose game half queues commands and whose audio half mixes voices, 3D, buses and effects into an interleaved buffer without locking or allocating; synthesis and streaming seams; WAV in every common flavour. Carrying the samples to a device belongs to the platform crate."
+purpose = "Sound as arithmetic: an engine whose game half queues commands and whose audio half mixes voices, 3D, buses and effects into an interleaved buffer without locking or allocating; synthesis and streaming seams; WAV, Ogg Vorbis and MP3 decoding. Carrying the samples to a device belongs to the platform crate."
 maturity = "bootstrap"
 core = false
 extension_points = ["Effect", "Generator", "Decoder"]
@@ -31,19 +31,19 @@ sanitized = []
 # (`wav::parse` and `wave::decode`) and the two codec crates, every one
 # of them fuzzable with no filesystem.
 [dependencies]
-renew-mp3 = { path = "../mp3" }
-renew-vorbis = { path = "../vorbis" }
+renew-mp3 = { version = "0.3.0", path = "../mp3" }
+renew-vorbis = { version = "0.3.0", path = "../vorbis" }
 
 [dev-dependencies]
 proptest = "1.11"
 # The allocation gate counts what the engine's own allocator sees; the
 # crate itself never names it.
-renew-memory = { path = "../core/memory" }
+renew-memory = { version = "0.3.0", path = "../core/memory" }
 # The stress test spawns its producer through the engine's one thread
 # seam -- the crate's own lint wall bans `std::thread::spawn`, with no
 # test exemption. Default features off: a headless dev graph has no
 # business compiling the windowing stack (the job pool's precedent).
-renew-platform = { path = "../core/platform", default-features = false }
+renew-platform = { version = "0.3.0", path = "../core/platform", default-features = false }
 
 [lints]
 workspace = true

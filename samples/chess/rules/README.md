@@ -1,42 +1,37 @@
 # renew-sample-chess-rules
 
-The rules of chess: positions, legal moves, and the outcome of a game.
+[Chess driver](../README.md) · [Samples](../../README.md) · [Manifest](Cargo.toml)
 
-**Status: bootstrap.** A sample, not an engine module — no engine crate depends on it.
+The 0.3.0 library implements chess positions, move generation and outcomes.
+Run the rules tests or ask the terminal driver for a reference count from
+the workspace root.
 
-## Why it exists here
+```sh
+cargo test -p renew-sample-chess-rules
+cargo run -p renew-sample-chess -- --count --depth 4
+```
 
-Every other sample in this repository is checked against itself: run it twice, compare the digest,
-and reproduction is proved while correctness is assumed. **Chess is the exception, and that is the
-point of having it.**
+## Count legal move sequences
 
-Move generation has a published oracle. Perft counts — how many distinct legal games of a given
-length exist from a position — are known numbers that other people computed independently: 20, 400,
-8902, 197281 from the start; 97862 for Kiwipete at depth three. A wrong count here is a wrong rule,
-not a wrong opinion, and no amount of internal consistency can hide it.
+[`perft`](src/moves.rs) counts the legal sequences of a given length. The
+initial position has 20, 400, 8902 and 197281 sequences at depths one through
+four. The [Kiwipete example](../README.md#counting) has 97862 at depth three.
+These reference counts check the rules independently of repeatability.
+The slower [depth-five test](tests/perft.rs) checks 4865609 sequences.
+Run it explicitly with
+`cargo test -p renew-sample-chess-rules --test perft -- --ignored`.
 
-That makes this crate a check on the *testing* approach used everywhere else, not just on itself.
+## Continue a game
 
-## What it does
+[`Board::initial`, `Board::from_fen` and `Board::to_fen`](src/board.rs)
+create or restore a position. Forsyth-Edwards notation records the side to
+move, castling rights, en passant square and move counters as well as the
+board. The tests round-trip positions and moves and check the initial
+position against its published notation.
 
-The whole game: castling both sides, en passant, promotion to any of four pieces, check, checkmate,
-stalemate, and the fifty-move rule. Positions read and write Forsyth-Edwards notation, and moves
-read and write their algebraic form.
-
-**Both notations are pairs, and both are tested by round trip.** A reader checked alone is only
-checked against its author's belief about the text — and the author of the test is the author of
-the code. Held against its writer it checks a fact instead. The pair caught a hand-written position
-in its own tests that omitted the en-passant square, which is exactly the field that matters one
-move later and only for one capture.
-
-One literal is kept deliberately: the starting position's published string. Self-consistency is
-satisfied by a pair that is wrong the same way on both sides, so something has to anchor it to the
-outside world.
-
-## What it is not
-
-**No search and no evaluation.** There is no opinion here about which move is good. `samples/chess`
-plays by taking the first legal move, which is deterministic rather than strong — a search would
-make the digest a test of the search instead of the rules.
-
-No clocks, no draw-by-repetition, no notation beyond the two above.
+Use [`legal`](src/moves.rs) to generate candidates, then apply a legal move.
+The driver accepts coordinates such as `e2e4` or `a7a8q`. The library covers
+both castling directions, en passant, four promotion choices, check,
+checkmate, stalemate and the fifty-move rule. The driver plays the first
+legal move without search or evaluation. The rules omit chess clocks and
+repetition tracking.

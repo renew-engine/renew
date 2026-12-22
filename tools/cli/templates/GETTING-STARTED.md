@@ -7,6 +7,9 @@ window, the GPU device, the fixed-step loop, input, audio and three run modes: w
 
 ## 1. Create a project
 
+Use Rust 1.97 or newer and the `renew` command from `renew-cli`. Pick one of the
+following commands to create a project. Use a fresh directory name for each game.
+
 ```sh
 renew new my-game                     # the 3d template
 renew new my-game --template 2d       # sprites and 2D collision
@@ -16,7 +19,7 @@ renew templates                       # the list, with descriptions
 ```
 
 Inside or next to an engine checkout the project depends on the checkout by path; elsewhere it
-depends on the engine's git repository at a pinned tag (`--engine git --rev <tag-or-commit>`).
+depends on the engine's git repository at a pinned tag (`--engine git --rev v0.3.0` for this release).
 
 ## 2. Run it
 

@@ -74,10 +74,11 @@ cargo test --workspace
 cargo run --bin renew -- check
 ```
 
-CI runs thirteen required checks on every pull request: formatting, lint, structure, tests on
-Linux, macOS and Windows, dev and release builds, benchmark build, licence and advisory scanning,
-line coverage, software-Vulkan rendering, and a configuration matrix that removes each optional
-crate in turn. All thirteen must pass before a change is merged.
+The [CI workflow](.github/workflows/ci.yml) checks formatting, lints, structure, builds,
+tests on Linux, macOS and Windows, coverage, benchmarks, rendering, audio, licences and
+advisories. It compares simulation digests across desktop and mobile targets and verifies
+that optional crates can be removed. See the pull request for the current required checks,
+including the contributor agreement. All required checks must pass before merging.
 
 Line coverage must be 100% of measured lines, apart from a short list of named exemptions, each
 with its own reason. A line that cannot be covered needs an exemption entry and a reason; the

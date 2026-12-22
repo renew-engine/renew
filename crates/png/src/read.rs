@@ -983,7 +983,8 @@ mod tests {
 
     #[test]
     fn the_wide_reader_agrees_with_the_narrow_one_and_survives_truncation() {
-        let bytes: &[u8] = include_bytes!("../../../assets/brand/renew-icon-512.png");
+        let bytes: &[u8] =
+            include_bytes!("../tests/fixtures/png_decode/dynamic-huffman-filtered.png");
         let narrow = crate::decode::decode(bytes).expect("decodes");
         let wide = read(bytes).expect("decodes");
         assert_eq!((wide.width, wide.height), (narrow.width, narrow.height));

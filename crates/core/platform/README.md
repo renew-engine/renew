@@ -1,8 +1,6 @@
 # renew-platform
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-[API reference](https://docs.rs/renew-platform) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Core crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/core/platform) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 The engine's only interface to the operating system: a monotonic clock,
 files and directories, named threads, the window, game controllers,
@@ -267,3 +265,15 @@ but text.
   — four bytes a pixel is an assumption every caller makes and none of
   them states, and a window is created at the one moment there is
   nowhere useful to report a mistake to.
+
+## Using renew-platform 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-platform = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-platform --open` for the API reference.
+This crate is at `internal` maturity. Its API can change between releases.

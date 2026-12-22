@@ -1,8 +1,6 @@
 # renew-ecs
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-[API reference](https://docs.rs/renew-ecs) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/ecs) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 Entity handles and sparse-set component storage, a layout chosen by
 measurement. The iteration order is part of the contract.
@@ -118,3 +116,15 @@ table in [Cargo.toml](https://github.com/renew-engine/renew/blob/main/crates/ecs
   walking every store, which the crate cannot do — it does not know what
   stores exist. A caller filters, and the alternative is a type map that
   has not been designed.
+
+## Using renew-ecs 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-ecs = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-ecs --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

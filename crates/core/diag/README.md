@@ -1,8 +1,6 @@
 # renew-diag
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-[API reference](https://docs.rs/renew-diag) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Core crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/core/diag) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 Diagnostics core: log records, severity levels, and the sink interface the
 rest of the engine reports through. Code emits records via the level
@@ -85,3 +83,15 @@ filesystem access are rejected at lint time, not by review.
 - **No runtime level filtering here (yet).** The sink decides what to
   keep; compile-time level switches can arrive later without breaking the
   macro surface.
+
+## Using renew-diag 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-diag = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-diag --open` for the API reference.
+This crate is at `internal` maturity. Its API can change between releases.

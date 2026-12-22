@@ -9,9 +9,9 @@
 <br>
 <br>
 
-[![CI](https://github.com/renew-engine/renew/actions/workflows/ci.yml/badge.svg)](https://github.com/renew-engine/renew/actions/workflows/ci.yml) [![Nightly checks](https://github.com/renew-engine/renew/actions/workflows/nightly-checks.yml/badge.svg)](https://github.com/renew-engine/renew/actions/workflows/nightly-checks.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![Rust](https://img.shields.io/badge/rust-1.97%2B-orange)](Cargo.toml) [![crates.io](https://img.shields.io/badge/crates.io-0.1.1-yellow)](https://crates.io/crates/renew-math)
+[![CI](https://github.com/renew-engine/renew/actions/workflows/ci.yml/badge.svg)](https://github.com/renew-engine/renew/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/renew-engine/renew)](https://github.com/renew-engine/renew/releases/latest) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![Rust](https://img.shields.io/badge/rust-1.97%2B-orange)](Cargo.toml) [![renew-math on crates.io](https://img.shields.io/crates/v/renew-math?label=renew-math)](https://crates.io/crates/renew-math)
 
-**[Showcase](#showcase)**&nbsp; · &nbsp;**[Quick start](#quick-start)**&nbsp; · &nbsp;**[Features](#features)**&nbsp; · &nbsp;**[AI assistants](#working-with-ai-coding-assistants)**&nbsp; · &nbsp;**[Benchmarks](#benchmarks)**&nbsp; · &nbsp;**[FAQ](#faq)**&nbsp; · &nbsp;**[Website](https://renew-engine.github.io/renew/)**
+**[Showcase](#showcase)**&nbsp; · &nbsp;**[Quick start](#quick-start)**&nbsp; · &nbsp;**[Crates](crates)**&nbsp; · &nbsp;**[Features](#features)**&nbsp; · &nbsp;**[AI assistants](#working-with-ai-coding-assistants)**&nbsp; · &nbsp;**[Benchmarks](#benchmarks)**&nbsp; · &nbsp;**[FAQ](#faq)**&nbsp; · &nbsp;**[Website](https://renew-engine.github.io/renew/)**
 
 </div>
 
@@ -21,6 +21,12 @@
 simulation, a Vulkan renderer, and a command line with JSON output and an MCP server, so scripts
 and AI coding assistants can build, run and test a game headless. It is licensed under
 Apache-2.0.
+
+**[Download 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0)** · [Release notes](RELEASES.md) · [Run a sample](samples) · [Developer tools](tools)
+
+The gameplay release adds 2D rigid bodies, tile maps, behaviour trees, character movement,
+vehicles and two audio decoders. Try the [platformer, driving and character scenes](samples/showcase)
+or run the [six gameplay histories](samples/gameplay) without a GPU.
 
 | Topic | Details |
 |---|---|
@@ -34,9 +40,9 @@ Apache-2.0.
 | Status | early development, version 0.3.0, no editor |
 
 > [!IMPORTANT]
-> **Early development.** The published crates are at 0.1.1, APIs change without notice, and no
-> crate has reached `stable` maturity, so renew is not ready for a shipping game. Everything this
-> page describes exists in the repository and runs, and the page says where a feature is partial.
+> **Early development.** APIs can change and no crate has reached `stable` maturity.
+> Use the tagged source below for the complete 0.3.0 engine. The
+> [registry](https://crates.io/crates/renew-math) tracks individual packages separately.
 
 <!-- showcase:start -->
 ## Showcase
@@ -101,18 +107,25 @@ scenes as video.
 
 ## Quick start
 
-You need stable [Rust](https://rustup.rs) 1.97 or newer. The headless samples need nothing else.
+You need stable [Rust](https://rustup.rs) 1.97 or newer. The gameplay sample needs no GPU.
 Rendering needs a GPU with Vulkan 1.3 (MoltenVK on macOS). On Linux, opening a window or playing
 sound also needs the usual desktop development packages.
 
 ```sh
-git clone https://github.com/renew-engine/renew
+git clone --branch v0.3.0 --depth 1 https://github.com/renew-engine/renew
 cd renew
+cargo run --locked -p renew-sample-gameplay
+```
+
+The last command prints six digests as JSON. Run it twice with the same build to compare results.
+To build and test the workspace, run
+
+```sh
 cargo run --bin renew -- build
 cargo run --bin renew -- test
 ```
 
-Then run a sample:
+Try the [samples](samples) with or without a window.
 
 ```sh
 # render the showcase landscape to a PNG, headless
@@ -128,7 +141,7 @@ cargo run -p renew-sample-cube --bin cube -- --script patrol --ticks 2000
 cargo run -p renew-sample-chess --bin chess
 ```
 
-Start a game of your own from a template (`3d`, `2d`, `ui` or `headless`):
+Start a game of your own from a [template](tools/cli/templates) (`3d`, `2d`, `ui` or `headless`).
 
 ```sh
 cargo run --bin renew -- new my-game --template 3d --path ..
@@ -243,7 +256,7 @@ wrote 21 digests for windows/x86_64 to windows.json
 }
 ```
 
-On every commit, CI writes this file on five targets (Windows, Linux and macOS on the desktop, an
+On pull requests and pushes to `main`, CI writes this file on five targets (Windows, Linux and macOS on the desktop, an
 Android emulator and an iOS simulator) and compares the targets with each other. A digest that
 differs on any target fails the build. A digest compared only with a value committed to the
 repository would show that one machine repeats itself, which is weaker evidence. The pinned set
@@ -252,7 +265,7 @@ Gameplay adds six histories for 2D and 3D rigid bodies, character movement, driv
 and group decisions. Each history includes every tick. The `world`, `anim` and `nav` crates
 have separate tests and no dedicated digest in this comparison.
 
-Eight samples ship with the engine. Five run headless and report simulation digests.
+Eight samples ship with the engine. These three examples run without a GPU and report simulation state.
 
 ```console
 $ cargo run -p renew-sample-cube --bin cube
@@ -266,7 +279,7 @@ renew-frame sample=glide seed=7 source=soar frames=600 ticks=600 dropped=0 score
 ```
 
 Run `cargo run -p renew-sample-gameplay` to print the six gameplay digests as JSON.
-Of the other three samples, `hello_triangle` and `input_echo` exercise the renderer and input path.
+`hello_triangle` and `input_echo` exercise the renderer and input path.
 The `showcase` scenes above support capture. The platformer, driving, character and rigid-body
 scenes can also run without a GPU.
 
@@ -384,10 +397,10 @@ Model credits and licences are in [samples/showcase/README.md](samples/showcase/
 
 ## The engine
 
-Fifty-seven engine crates, five of them core. Everything outside the core is optional and
-removable, and CI proves it *one crate at a time*: fifty-two configurations, each excluding one
-optional crate and everything that depends on it, each one built and tested.
-A fifty-third builds the minimal core alone and checks that no optional crate reached its graph.
+The [crate guide](crates) lists all 57 libraries by task, with links to their APIs and examples.
+Five form the [core](crates/core). CI builds and tests 52 configurations that each remove one
+optional crate and its dependents. Configuration 53 builds the minimal core alone. CI also checks
+headless configurations.
 
 | Group | Crates |
 |---|---|
@@ -398,8 +411,7 @@ A fifty-third builds the minimal core alone and checks that no optional crate re
 | **Content and IO** | `assets` loading, handles and hot reload · `image` decoding, encoding and texture processing · `jpeg` a JPEG decoder · `save` save files · `csv` tables · `l10n` localised text · `asset` content-addressed packs · `png` reading and writing with no dependencies · `json` a reader for untrusted data, and a writer · `mesh` model import: glTF with skins and animation, OBJ, STL, PLY, and a cooked format · `model` an imported glTF scene on screen: meshes, materials, textures, skeleton, clips and skinning · `audio` voices, 3D sound, buses, effects and streaming · `vorbis` and `mp3` decoding · `net` lockstep, replication, prediction and rollback · `replay` record a run and play it back · `trace` the recorded-input file format |
 | **Application** | `app` the runner a game starts from: windowed, headless and capture modes, plugins and record/replay |
 
-Twenty-seven of the 57 are published on [crates.io](https://crates.io/crates/renew-math)
-at 0.1.1. `cargo run --bin renew -- modules` prints the live list with each crate's declared
+`cargo run --bin renew -- modules` prints the live list with each crate's declared
 maturity, read from its manifest. Maturity runs from `bootstrap` to `internal` to `stable`, and no
 crate has reached `stable` yet.
 
@@ -418,7 +430,7 @@ The other checks use the platforms listed below or run on Linux.
 | Module graph is a DAG | manifests are checked against the real dependency graph |
 | Optional crates stay removable | one build and test per crate removed, plus the minimal core alone |
 | Licenses and advisories | `cargo-deny` across the whole tree, dev-dependencies included |
-| Determinism | five targets compared against each other |
+| Determinism | 21 simulation digests compared across five targets |
 
 Performance claims in this repository come with numbers and the configuration that produced
 them. The steady-state frame loop makes zero heap allocations through the engine's allocators,
@@ -502,8 +514,8 @@ for every operation, and a crate graph where every optional crate can be removed
 large ecosystem or a visual editor today, choose an established engine.
 
 **Can I use one crate without the rest of the engine?**
-Yes. Each crate is an ordinary Rust library, and 27 of them are on crates.io. Outside the five core
-crates, each one can be left out of a build.
+Yes. Pick a [library](crates) and copy its dependency entry into your `Cargo.toml`.
+For example, `renew-fixed` provides fixed-point arithmetic without a renderer or a window.
 
 **How fast is renew?**
 On an Intel Core i7-14700K, one fixed-point physics step of 400 resting boxes takes 1.73 ms, an

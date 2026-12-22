@@ -1,8 +1,6 @@
 # renew-net
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-net --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/net) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 Multiplayer networking without a socket. Two families live here side by
 side:
@@ -282,22 +280,15 @@ time, because a ceiling raised past it would produce datagrams that vanish
 on some paths and arrive on others, and that reads as a bug in the
 simulation rather than one in the network.
 
-## The socket belongs somewhere else, and that is the design
+## Sending and receiving datagrams
 
-This crate declares itself simulation code. The engine's structure check
-therefore denies it a dependency path to the platform crate at any depth,
-in any dependency kind — a graph property rather than a lint, because a
-lint matching a definition path is exactly one wrapper deep. So the socket cannot
-be here, and it will not be: it belongs behind a default-off feature on
-the platform crate, with no dependency edge between the two halves in
-either direction, and an application holding both and moving bytes across.
-**That half is not built yet** — today this crate is the format and
-nothing more.
+Enable the `net` feature of `renew-platform` for UDP. Your application passes datagrams
+between `renew_platform::net::Socket` and the session or connection it owns. The socket
+provides `bind`, `send_to` and `recv_from`. Keep the clock and transport in your application
+so tests can supply ticks and packets directly.
 
-What that buys is not tidiness. It is that every step of the security
-roadmap — an entropy source, a keyed authentication tag, encryption —
-lands at the socket seam and changes no line of the code that decides what
-a tick means.
+The engine's structure check prevents simulation code from depending on the platform crate,
+including through transitive or development dependencies.
 
 ## What this is not, stated plainly
 
@@ -439,3 +430,15 @@ The same offsets appear in
 as one named constant each, and a test types a whole datagram out by hand
 from *this* table and holds the codec against it — so the two halves of
 the crate cannot agree on a layout that this page denies.
+
+## Using renew-net 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-net = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-net --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

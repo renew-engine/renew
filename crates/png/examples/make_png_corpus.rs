@@ -42,7 +42,9 @@
 // And the path-type ban with it: the crate takes bytes and never a path.
 #![allow(clippy::disallowed_types)]
 
-use std::path::PathBuf;
+#[path = "../tests/support/mod.rs"]
+mod support;
+
 use std::process::ExitCode;
 
 /// The format's eight-byte signature, written out here rather than
@@ -184,7 +186,7 @@ fn corrupt_zlib_header(png: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn main() -> ExitCode {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/png_decode");
+    let dir = support::corpus_dir();
     if let Err(error) = std::fs::create_dir_all(&dir) {
         eprintln!("{}: {error}", dir.display());
         return ExitCode::FAILURE;
@@ -247,7 +249,8 @@ fn main() -> ExitCode {
     // largest parser in the crate, and filters one to four are reached by
     // no committed input at all. The icon rather than the banner: same
     // coverage, a sixth of the bytes, and a fuzzer's budget is per byte.
-    let brand = include_bytes!("../../../assets/brand/renew-icon-512.png").to_vec();
+    let brand =
+        include_bytes!("../tests/fixtures/png_decode/dynamic-huffman-filtered.png").to_vec();
 
     let seeds: [(&str, Vec<u8>); 22] = [
         ("valid-1x1.png", one),

@@ -1,37 +1,32 @@
 # renew-sample-cube-world
 
-The voxel sample's simulation: a block grid, a player who walks and jumps in it, and the reach that
-lets them break and place blocks.
+[Cube driver](../README.md) · [Samples](../../README.md) · [Manifest](Cargo.toml)
 
-**Status: bootstrap.** A sample, not an engine module. It exists to exercise `renew-physics3d`
-against a shape of problem a real game has, and it is the reason that crate has a consumer at all.
+The 0.3.0 simulation moves a player through a finite voxel grid and lets them
+dig and place blocks. Test the rules or inspect the result of a scripted
+build from the workspace root.
 
-## What it is
+```sh
+cargo test -p renew-sample-cube-world
+cargo run -p renew-sample-cube -- --script build --ticks 900 --show
+```
 
-A pure function of its inputs. `Cube::new` takes tuning, a `Grid` and a start position; `step`
-takes one `Intent` — walk, jump, dig, place — and advances one tick. No clock, no file, no
-unseeded randomness. The same intents produce the same digest everywhere.
+## One tick
 
-## What it demonstrates
+[`Cube::new`](src/lib.rs) takes tuning, a grid and a starting position.
+`Cube::step` consumes one `Intent` for movement, jumping and edits.
+`look_at` changes the direction used for the next [block pick](src/ray.rs).
+The simulation reads no clock and uses fixed-point arithmetic. The digest
+includes the grid because editing a block can change the next step.
 
-**A finite world has to say it is finite.** `Grid::get` returns nothing outside its bounds rather
-than guessing. Answering "air" would let a player walk off and fall forever with no way to tell
-that from a deep hole; answering "solid" would trap them at the boundary with no explanation. The
-caller decides, and the arena in `samples/cube` decides by being a closed box.
+## Collision and reach
 
-**The shell cannot be cleared, and that is the world having a bottom.** `Grid::set` refuses to turn
-a boundary cell to air. This is not decoration: without it the building script dug through the
-floor and spent most of its run below the world, and its digest described a fall. Two weaker rules
-were tried first and are recorded where the rule lives — a thicker floor (anything that can dig
-once can dig again) and an unbreakable bottom layer (which stopped the digging and not the
-climbing, since a player who places blocks can build a tower over any wall).
-
-**Reach is a ray, not a radius.** Breaking and placing use a pick along the look direction, so what
-gets edited is what the player is looking at rather than whatever happens to be nearest.
-
-## What it is not
-
-Not a game: no inventory, no block types beyond stone, no world generation. The grid is whatever
-the caller builds.
-
-No lighting, meshing or rendering. `samples/cube` draws it as two slices of text.
+- The [grid](src/grid.rs) stores air, stone and brick. Movement gathers the
+  cells crossed by the swept path and checks their boxes with
+  [renew-physics3d](../../../crates/physics3d/README.md).
+- `Grid::get` returns `None` outside the grid. The driver builds a solid
+  shell on every face, and `Grid::set` refuses to clear boundary cells.
+  This prevents digging through the floor and climbing over the walls.
+- A ray from the player's eye selects the block in reach and its exposed
+  face. The driver handles the text views, meshing, camera and optional
+  rendering. The world has no inventory or level generator.

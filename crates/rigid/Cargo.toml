@@ -1,6 +1,6 @@
 [package]
 name = "renew-rigid"
-description = "Deterministic 3D rigid-body physics in fixed point: bodies, colliders, joints, queries and continuous collision that reproduce bit for bit"
+description = "Deterministic 3D rigid-body physics with fixed-point contacts, joints, breakable welds, spatial queries and continuous collision detection"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

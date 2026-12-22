@@ -27,7 +27,8 @@
 #![allow(clippy::panic, clippy::expect_used)]
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+
+mod support;
 
 /// The committed corpus never shrinks below this many **distinct** inputs.
 ///
@@ -47,17 +48,13 @@ const LOW_WATER: usize = 16;
 /// unseeded without anyone noticing.
 const DISTINCT_OUTCOMES: usize = 10;
 
-fn corpus_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/png_decode")
-}
-
 /// Every committed input, as bytes.
 ///
 /// Read by content and never by name. `cargo fuzz cmin` renames what it
 /// keeps to a content hash, so a test that names a file forbids the
 /// minimisation the corpus's own procedure requires.
 fn corpus() -> Vec<Vec<u8>> {
-    let dir = corpus_dir();
+    let dir = support::corpus_dir();
     let entries = std::fs::read_dir(&dir).unwrap_or_else(|error| {
         panic!(
             "the committed corpus at {} must exist: {error}",

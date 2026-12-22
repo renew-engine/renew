@@ -8,11 +8,29 @@ compare the digests of repeated runs, process assets, and read the engine's crat
 
 - MCP Registry name: `mcp-name: io.github.renew-engine/renew-mcp`
 
-## Install
+## Install from source
+
+Use Rust 1.97 or newer. From the root of the renew 0.3.0 checkout, run
 
 ```sh
-cargo install --path tools/mcp          # from an engine checkout
-renew-mcp --root /path/to/my-game       # what a client runs
+cargo install --locked --path tools/mcp
+renew-mcp --help
+```
+
+Once renew-mcp 0.3.0 is available on crates.io, install that version with
+`cargo install --locked --version 0.3.0 renew-mcp`.
+
+The `renew-mcp` package builds a single executable. It calls the `renew-cli`
+library directly, so the server can run without a separate `renew` executable.
+It includes the `3d`, `2d`, `ui` and `headless` templates and the getting-started
+guide. The crate documentation tools read a local engine checkout.
+
+Configure the client to launch the server with the game directory as its
+root. Set `--engine` to the checkout to use for documentation and local
+project dependencies.
+
+```sh
+renew-mcp --root /path/to/my-game --engine /path/to/renew
 ```
 
 `renew-mcp --help` lists the flags: `--root <dir>` (default: the working directory), `--engine <dir>`
@@ -110,9 +128,6 @@ args = ["--root", "/path/to/my-game"]
 
 ## Registry metadata
 
-`server.json` beside this file is prepared for the official MCP Registry (schema `2025-12-11`,
-package type `cargo`, name `io.github.renew-engine/renew-mcp`). It is not published. Publishing
-needs: the crate (and the crates it depends on) on crates.io, this README rendered there with the
-`mcp-name:` line above visible, then `mcp-publisher login github` under the `renew-engine`
-organisation and `mcp-publisher publish` in this directory. A prebuilt-binary alternative is the
-`mcpb` package type (a `.mcpb` file on a GitHub release with its SHA-256 in `server.json`).
+The package includes `server.json` for `io.github.renew-engine/renew-mcp`.
+It identifies the Cargo package `renew-mcp` version `0.3.0` and its stdio
+transport. Registry submission is a separate step from installing the server.

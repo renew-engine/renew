@@ -1,8 +1,6 @@
 # renew-trace
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-[API reference](https://docs.rs/renew-trace) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/trace) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 The input-trace codec: a line-oriented text format for recorded input, a
 reader that refuses everything it does not understand, and a writer that
@@ -358,3 +356,15 @@ writing the call and watching the lint fire.
 - **No compression and no motion decimation.** Files are tens of lines.
   A pointer moving every tick for a long run would change that, and the
   answer then is a format decision, not a smarter writer.
+
+## Using renew-trace 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-trace = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-trace --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

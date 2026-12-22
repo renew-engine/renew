@@ -1,37 +1,21 @@
 # renew-fuzz
 
-Fuzz harnesses for the sixteen parsers that read data the engine did
-not write: the asset pack reader, the input-trace codec, the WAV reader,
-the UI document reader, the UI text grammar, the datagram reader, the
-PNG decoder, the JSON reader, the three mesh readers STL, PLY and OBJ,
-the MTL material libraries an OBJ refers to, the binary glTF container
-— which parses nothing and validates only framing — the accessor layer
-that turns a range of bytes into typed numbers, the binary glTF reader
-whole, and the canonical mesh blob
-— which is the one *mesh* format in this list the engine writes as
-well as reads, and so the one whose target can assert that reading and
-writing are inverses. Nine of them go further than the rest: bytes that read as a UI document are also
-instantiated as a tree, because validation claims instantiation never
-needs to re-check; text that compiles is read back through the
-runtime reader, because the compiler claims it only mints what that
-reader accepts; a JSON document that parses is walked, with every
-typed question asked of every value in it, because validation claims an
-accepted document has nothing deferred left in it; and a mesh that reads
-is checked for whole triangles, finite coordinates and a normal array
-matching what its format can carry, because those are what the returned
-type claims of itself. An input that breaks any of those claims is a
-finding.
+For renew 0.3.0, see the [reader coverage table](../REFUSALS.md) for the mapping from
+formats to harnesses and recorded inputs. The tile map importers and the MP3 and Vorbis
+decoders have malformed-input tests in the workspace but no dedicated fuzz targets.
 
-**Fourteen of the sixteen take their bytes unfiltered; two do not, and
-the dividing line is what the parser's own signature accepts.**
-`trace_parse` and `ui_text` guard their input with `from_utf8` and return
-early on failure, because both of those parsers take `&str` — a crash
-found past a lossy conversion would be unreachable from any real file.
-The other fourteen take `&[u8]`, so there is nothing for them to guard. The
-JSON reader in particular takes bytes on purpose, so
-that a caller holding one chunk of a larger file need not answer the "is
-this even text" question itself — which means the fuzzer is the thing
-that has to ask it.
+The [17 harnesses](fuzz_targets) exercise the asset pack, trace, WAV, UI document,
+UI text, network datagram, PNG and JSON readers. Mesh targets cover STL, PLY, OBJ,
+MTL, GLB framing, accessors, binary glTF scenes, data URIs and the engine's mesh blob.
+
+Most harnesses check more than whether a parser returns. For example, an accepted UI
+document must instantiate, a cooked mesh must round-trip and an accepted data URI must
+reproduce its original base64 payload when encoded independently.
+
+**Fourteen targets accept raw bytes.** `trace_parse` and `ui_text` require valid UTF-8
+and skip invalid input. [data_uri_read](fuzz_targets/data_uri_read.rs) replaces invalid
+sequences with the Unicode replacement character before calling the text parser.
+The JSON reader accepts byte slices, so malformed UTF-8 reaches it directly.
 
 ## Why this is a separate workspace
 
@@ -42,7 +26,7 @@ so the harness would break the build it exists to protect. The root
 manifest excludes this directory by name.
 
 The consequence worth knowing: the root licence check never resolves these
-dependencies, so the scheduled job runs that check here instead.
+dependencies, so the [fuzz workflow](../.github/workflows/fuzz.yml) runs that check here instead.
 
 ## What these add over the existing suites
 
@@ -123,8 +107,8 @@ skipped — the reach floor is what would eventually catch the
 consequence. Once a target's
 corpus exists the rule below is the same for all of them: the fuzzer adds
 its own finds, and nothing here deletes them. Runs start from it (locally
-and on the schedule),
-and the scheduled job uploads the grown corpus as an artifact —
+and in workflow runs),
+and the [fuzz workflow](../.github/workflows/fuzz.yml) uploads the grown corpus as an artifact —
 **re-commits are manual and event-driven, and every one carries the
 same two steps as the first commit**: `cargo fuzz cmin <target>
 corpus/<target>` to minimize, then a vocabulary sweep over the bytes
@@ -158,8 +142,8 @@ scheduled job uploads the directory when a run fails.
 
 ## What these targets deliberately do not assert
 
-**That an accepted input is *meaningful*.** Twelve of the sixteen do assert
-something past "it answered" — the datagram re-encodes to its own bytes,
+**That an accepted input is *meaningful*.** The targets check specific guarantees.
+For example, the datagram re-encodes to its own bytes,
 a UI document instantiates, compiled text reads back, a JSON document
 answers every typed question, a mesh that reads has whole triangles,
 finite coordinates and a normal count its format could have written, and

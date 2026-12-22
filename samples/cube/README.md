@@ -1,13 +1,22 @@
 # renew-sample-cube
 
-The three-dimensional sample of the renew game engine: a voxel world
-with a walking, jumping, block-breaking player in a closed arena, run
-headless from a named script and answered with one digest line. `--show` draws the world
-it left behind as two slices of text.
+[Samples](../README.md) · [Simulation](world/README.md) · [Manifest](Cargo.toml)
+
+Run a scripted walk through a closed voxel arena. Jump, break and place
+blocks, then inspect the final grid as text or JSON. Optional features add
+[offscreen rendering](#drawing-it) and [keyboard and mouse controls](#playing-it).
+
+Run the 0.3.0 sample from the workspace root.
+
+```sh
+cargo run -p renew-sample-cube --bin cube -- --script build --ticks 900 --json
+```
 
 ## Running it
 
-```
+The examples below use `cube` for the compiled binary.
+
+```sh
 cube                                    # the stand script, 600 ticks
 cube --script patrol --ticks 2000       # walk a loop around the arena
 cube --script build --ticks 900         # walk, jump, dig and place
@@ -15,12 +24,9 @@ cube --script stand --ticks 100 --show  # draw what it left behind
 cube --script build --ticks 900 --json  # the same answer, for a machine
 ```
 
-From a fresh clone the invocations above are spelled
-`cargo run --bin renew -- run cube -- <arguments>`, or
-`cargo run -p renew-sample-cube --bin cube -- <arguments>` to skip
-the wrapper. `--help` lists every flag the parser accepts, and a test
-checks that it does, because a flag a reader cannot discover is of no
-use to anyone but its author.
+To use the [workspace CLI](../../tools/cli/README.md), run
+`cargo run -p renew-cli --bin renew -- run cube -- --help` and replace
+`--help` with the arguments above.
 
 Every run prints one line last:
 
@@ -79,11 +85,10 @@ picture drawn the other way is still a correct slice and an
 unreadable one. The pictures come before the summary line: a reader
 scanning a terminal wants the summary nearest the prompt.
 
-Two limits. `--show` draws nothing under `--json`, because the
-machine-readable output is one document and a picture is not part of
-it; the flag is accepted rather than refused there. And the
-drawing is text: there is no renderer in this sample's dependency
-graph at all.
+With `--json`, the driver accepts `--show` and suppresses the pictures
+to keep the output a single JSON document. The default build draws
+text. The `render` feature adds a renderer and the `window` feature
+enables interactive play.
 
 ## The arena
 
@@ -104,7 +109,7 @@ showed the player twenty-five blocks below a floor at y = 0 after a
 four-hundred-tick run: the building script had dug through the floor
 and spent most of its run outside the world, and its digest described
 a fall. Every test passed, because they all asked whether the run
-reproduced rather than whether it made sense. `tests/view.rs` now runs
+reproduced rather than whether it made sense. [`tests/view.rs`](tests/view.rs) now runs
 every script at six lengths and asserts the player is still inside the
 grid, which is the assertion that was missing.
 
@@ -114,9 +119,8 @@ refused. So the arena has a mound (x 2 to 6, y 1 to 2, z −2 to 2)
 sitting in front of the start along the direction the player looks,
 and a test keeps it there.
 
-The player's look direction is set once, down and forward, and never
-changes: what a script digs at is whatever its walking puts in front
-of it. That is why `build` edits less than its button presses suggest.
+During a scripted run the player looks down and forward throughout.
+Walking determines which blocks the script can reach. That is why `build` edits less than its button presses suggest.
 Over nine hundred ticks it breaks two blocks and places ten, all
 within the first four hundred and fifty; after that it has walked into
 a corner where the only thing in reach is shell. It also ends most
@@ -182,7 +186,7 @@ with no recent change to blame.
 
 ## Writing the picture out
 
-`png::encode` turns RGBA bytes into a PNG, with no dependency. A PNG is
+[`renew_png::encode`](../../crates/png/README.md) turns RGBA bytes into a PNG. A PNG is
 four chunks, two checksums and a deflate stream -- and deflate's *fixed*
 Huffman tables are published constants, so a compressor good enough for
 pictures of geometry needs no tables of its own.
@@ -191,7 +195,7 @@ It matches against three candidates: the pixel to the left, the pixel
 above, and the byte before. Those are what a rendered picture is made of.
 A 256x256 flat image comes out at about **two kilobytes** against 256 KiB
 raw. Data with no such structure comes out slightly *larger* than raw,
-because fixed Huffman spends nine bits on half the byte values -- an
+because fixed Huffman spends nine bits on half the byte values, a
 reasonable trade for an encoder meant for renders rather than photographs.
 
 That matters because these pictures are committed: an uncompressed render
@@ -219,7 +223,7 @@ projection that stopped projecting and nothing finer. A change that
 moved every block three pixels, or lost a shadow, or swapped two atlas
 tiles would have passed all of them.
 
-`tests/golden.rs` compares the frame **byte for byte** against a
+[`tests/golden.rs`](tests/golden.rs) compares the frame **byte for byte** against a
 committed image, on one pinned software-rasterizer lane and nowhere
 else -- a real GPU and a software rasterizer disagree legitimately, and
 a golden that flakes is worse than no golden. Two checkpoints: the arena
@@ -243,6 +247,10 @@ refresh ritual is the same path run on purpose: delete the committed
 image, re-render on the pinned lane, inspect, commit.
 
 ## Playing it
+
+The commands beginning with `renew` use the [CLI](../../tools/cli/README.md).
+From the workspace root you can replace `renew` with
+`cargo run -p renew-cli --bin renew --`. Both render modes require Vulkan 1.3.
 
 ![From the player's eyes, mid-build: the crosshair centred on a lit floor tile about to be dug, a placed reddish-brown block in the foreground, the flagstone floor running to the arena wall](playing.png)
 
@@ -541,11 +549,11 @@ player runs carries no graphics crate at all.
 
 ```
 renew --features render run cube -- --view iso --render arena.png
-cargo run -p renew-sample-cube --features render --bin cube -- --render arena.png
+cargo run -p renew-sample-cube --features render --bin cube -- --view iso --render arena.png
 ```
 
-Either command draws it: the isometric view is what `--render` draws when
-no `--view` is given, and naming it changes nothing.
+Both commands request an isometric still. Use `--view player` to see through
+the eyes of the player.
 
 **The isometric view samples the same atlas as the game**, through the
 plain mesh pipeline rather than the camera one: its positions are already
@@ -553,8 +561,8 @@ clip space, so that pair has no matrix and no distance fade. Two pictures
 of one world that disagreed about what the world is made of would be
 worse than either alone.
 
-**The view is a fixed true isometric** -- a 45 degree turn and a 35.264
-degree tilt -- with no camera anywhere, because a camera is a later step.
+The isometric projection uses a fixed 45 degree turn and 35.264 degree tilt.
+The player and free views use a perspective camera.
 Every entry of that basis is a square root rather than a sine, which is
 not a style choice: `sqrt` is required by IEEE 754 to be correctly
 rounded and is therefore identical on every platform, while `sin` and
@@ -609,5 +617,5 @@ fault; an unknown script also lists the real ones.
 
 ## Manifest
 
-`Cargo.toml` is authoritative for maturity, core status, dependencies
+[Cargo.toml](Cargo.toml) is authoritative for maturity, core status, dependencies
 and extension points.

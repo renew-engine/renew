@@ -91,3 +91,5 @@ The layer is excluded from the coverage report. It is scaffolding that
 runs inside the loader rather than engine code, and holding test tooling
 to the engine's coverage bar would mean writing tests for the thing that
 exists to make tests possible.
+
+[Rendering interface](../../crates/rhi) · [Developer tools](../README.md)

@@ -1,6 +1,6 @@
 [package]
 name = "renew-mp3"
-description = "MPEG-1 and MPEG-2 Layer III audio decoding"
+description = "MP3 decoding for MPEG-1, MPEG-2 and MPEG-2.5 Layer III streams, with seeking and gapless playback"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

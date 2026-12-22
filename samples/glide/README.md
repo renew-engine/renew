@@ -1,9 +1,19 @@
 # renew-sample-glide
 
-A small complete game for the renew game engine, headless first: the
-glide world driven by scripted traces or a recorded replay, and, behind
-the `window` feature, playable in a window with the score in the title. Behind
-`audio`, it makes sounds while you play.
+[Samples](../README.md) · [Simulation](world/README.md) · [Manifest](Cargo.toml)
+
+Fly through a course of pipes using a scripted trace, a recording or live
+input. Start without a window or enable graphics and optional sound.
+
+Run the 0.3.0 sample from the workspace root.
+
+```sh
+cargo run -p renew-sample-glide --bin glide -- --input-trace soar --frames 600
+```
+
+For the live game with sound, run
+`cargo run -p renew-sample-glide --features audio -- --window`.
+See [controls and replays](#running-it) and the [sound files](sounds/README.md).
 
 ## What it looks like
 
@@ -81,17 +91,20 @@ moment in this game that has to look right.
 
 ## Running it
 
-```
+The examples below use `glide` for the compiled binary.
+
+```sh
 glide                                  # seed 7, the soar trace, 2000 frames
 glide --seed 3 --frames 600            # shorter, different world
-glide --input-trace sink               # no input; gravity wins
+glide --input-trace sink               # no flaps
+glide --input-trace soar --json        # machine-readable result
 glide --record-trace out.trace         # record the run's input
 glide --replay-trace out.trace         # the recording owns the run
 ```
 
-Every run prints one digest line last; two runs with the same seed,
-trace and length print bit-identical lines, cross-process, and the
-test suite holds that.
+A scripted run ends with a digest line. Repeat it with the same seed, trace
+and length to reproduce that line. Use `--json` to include the schema version,
+simulation hash and frame schedule hash in a machine-readable report.
 
 The library also exposes `world_at(trace, tick)` and its sibling
 `drawn_at(trace, tick)`, which returns the presentation effects beside
@@ -109,7 +122,7 @@ them, and the build matrix proves it with a build-only probe.
 window in. Either of these works from a clean clone:
 
 ```
-renew --features window run glide -- --window
+cargo run -p renew-cli --bin renew -- --features window run glide -- --window
 cargo run -p renew-sample-glide --features window --bin glide -- --window
 ```
 
@@ -135,7 +148,7 @@ before a crash stays silent, because the world could not consume it.
 
 The three sounds live in `sounds/` and the generator that wrote them
 lives in `examples/make_sounds.rs`; bytes and generator change together
-in one commit, and `sounds/README.md` carries the record. A machine
+in one commit, and [the sound guide](sounds/README.md) carries the record. A machine
 with no sound card plays the game in silence and says so once at
 close, which is not a failed run.
 
@@ -189,7 +202,7 @@ nothing to write with. A log that ends mid-run, with a nonzero exit and
 no failure line, is itself the finding: it says the fault was below the
 engine rather than in it.
 
-## The pause menu, and why the digest moved
+## The pause menu
 
 Escape pauses. The menu is a real retained widget tree (the same
 arena, solver, and hit-tester every document uses), and it is a
@@ -268,5 +281,5 @@ guarantee lives.
 
 ## Manifest
 
-`Cargo.toml` is authoritative for maturity, core status, dependencies
+[Cargo.toml](Cargo.toml) is authoritative for maturity, core status, dependencies
 and extension points.

@@ -41,7 +41,7 @@ renew-rhi = { version = "0.3.0", path = "../rhi", default-features = false, opti
 # first per-frame code rather than after it.
 [dev-dependencies]
 proptest = "1.11"
-renew-memory = { path = "../core/memory" }
+renew-memory = { version = "0.3.0", path = "../core/memory" }
 
 # The switch the scheduled sanitizer workflow flips: allocation counting
 # is invalid under instrumented allocators, so the gate ignores itself

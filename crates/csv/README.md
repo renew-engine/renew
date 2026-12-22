@@ -1,8 +1,6 @@
 # renew-csv
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-csv --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/csv) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 Reading and writing delimiter-separated tables: RFC 4180 CSV and its
 relatives (tabs, semicolons, comment lines, a header row or none).
@@ -87,3 +85,15 @@ while let Some(row) = reader.next_row()? {
 `Cargo.toml` is authoritative for maturity, core status and dependencies.
 Contract lints live in `clippy.toml`: clock reads, filesystem access and
 thread spawning are rejected at lint time.
+
+## Using renew-csv 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-csv = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-csv --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

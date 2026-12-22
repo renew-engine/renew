@@ -1,56 +1,32 @@
 # renew-sample-glide-world
 
-The glide game's rules: a bird, gravity, pipes, a score. A pure
-fixed-step function of (seed, per-tick input), integer-only, with a
-digest folded over every store, every scalar, and the generator each
-tick.
+[Glide driver](../README.md) · [Samples](../../README.md) · [Manifest](Cargo.toml)
 
-## Why the game is two crates
+Glide's 0.3.0 simulation keeps the bird, pipes, gravity and score in an
+integer-only world. Test it or watch a scripted flight's final result
+from the workspace root.
 
-This crate declares the determinism marker, so the workspace structure
-check refuses it a dependency path to the platform crate — no clock, no
-filesystem, no window, at any depth. A game needs all three of those
-things, and the driver crate beside it owns them: it maps keys and
-scripted traces to the one action, calls `step`, and does every piece
-of I/O. The split is what turns "the replay was identical" from a hope
-into a machine-checked property.
+```sh
+cargo test -p renew-sample-glide-world
+cargo run -p renew-sample-glide -- --seed 7 --input-trace soar --frames 600
+```
 
-## Contract
+## Replay a flight
 
-**Output is a function of build, seed and input, and nothing else.**
-Two runs with the same seed and the same flap schedule produce
-bit-identical digests; a different seed must move the digest, and a
-test asserts each direction — the second one exists because a digest
-that omits state passes the first check while hashing nothing that
-matters.
+[`World::new`](src/lib.rs) takes a seed. Each `step` needs one boolean
+indicating whether the player flapped. The driver resolves keyboard input
+and trace data, owns the clock and handles presentation. The simulation
+has no dependency on the platform crate.
 
-**The steady-state tick allocates nothing**, held by a
-counting-allocator gate. The world owns one scratch allocation for its
-whole life.
+The world digest covers the simulation state and random generator. The
+tests compare repeated schedules, vary the seed and exercise scoring,
+death and ticks after death. View accessors and pipe visitors leave that
+digest unchanged. Whole-unit coordinates truncate toward zero, including
+when a pipe has just moved past the left edge.
 
-**The render view is a read.** The whole-unit accessors and view
-constants exist for renderers and change nothing: no state, no digest
-movement — a test holds the digest still across view access — and the
-allocation-free visitor closes over no collection by construction.
-Division truncates, pinned where it differs from floor (a pipe's left
-edge one unit past the screen edge).
+## Allocation checks
 
-## Testing
-
-Determinism and discrimination over 3,000 ticks; an entity-slot leak
-regression over 60,000 piloted ticks whose bound is measured peak
-concurrency plus two — with the despawn call deleted it fails at 667
-slots against a peak of five, and that mutation kill is the test's
-acceptance bar; scoring and death reachability; ticking past death;
-the zero-allocation gate, measured over windows it proves are alive
-with pipes on screen; the view constants held identical to the
-fixed-point rules they describe, and the view accessors pinned against
-observed values from a piloted run. Property
-tests: N/A — not math, containers or allocators. Fuzz: N/A — no
-external data enters this crate; the trace bytes are parsed elsewhere
-and arrive as resolved booleans.
-
-## Manifest
-
-`Cargo.toml` is authoritative for maturity, core status, dependencies
-and extension points.
+The world reuses scratch storage across ticks. An allocation test checks
+steady-state steps while pipes are on screen. A 60,000-tick piloted run
+also bounds entity capacity by the peak number of live entities plus two,
+so a leak in pipe removal is visible even if the score still looks right.

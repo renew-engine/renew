@@ -1,8 +1,6 @@
 # renew-rhi
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-[API reference](https://docs.rs/renew-rhi) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/rhi) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 The engine's only interface to the GPU, over Vulkan: device bring-up,
 render targets and the v0 draw path. The caller describes a frame as data:
@@ -386,3 +384,15 @@ site carries a `// SAFETY:` comment (lint-enforced).
 - **Embedded pre-compiled shaders.** Offline compilation with a pinned
   toolchain keeps the runtime free of a compiler dependency; the asset
   pipeline will own shader delivery later.
+
+## Using renew-rhi 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-rhi = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-rhi --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

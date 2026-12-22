@@ -1,8 +1,6 @@
 # renew-snapshot
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-[API reference](https://docs.rs/renew-snapshot) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/snapshot) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 Two captures of one slot space, and the rule that decides which pairs may be blended.
 
@@ -100,3 +98,15 @@ all.
 
 No fuzz target: the testing table's fuzz row is for parsers of external data, and this crate
 parses nothing.
+
+## Using renew-snapshot 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-snapshot = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-snapshot --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.
