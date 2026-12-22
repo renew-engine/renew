@@ -198,15 +198,12 @@ pub(super) fn build_world() -> Result<(World, Bodies), RigidError> {
         solid(&mut world, &step(index))?;
     }
     let corners = ramp_corners().map(|[x, y, z]| at(x, y, z));
+    let hull = ConvexHull::from_points(&corners)?;
     let ramp = world.create_body(&BodyDesc::fixed());
-    world.create_collider(
-        ramp,
-        &ColliderDesc::new(Shape::Convex(std::sync::Arc::new(ConvexHull::from_points(
-            &corners,
-        )?)))
+    let slope = ColliderDesc::new(Shape::Convex(std::sync::Arc::new(hull)))
         .with_friction(Fixed::from_ratio(7, 10))
-        .with_filter(on(STATIC_LAYER)),
-    )?;
+        .with_filter(on(STATIC_LAYER));
+    world.create_collider(ramp, &slope)?;
 
     let start = shuttle_pose(mm(DOCK_A));
     let shuttle = world.create_body(&BodyDesc::kinematic().at(start.translation));

@@ -396,7 +396,7 @@ reason = "The stand-in direction for a frame with no sun: the effects scene is t
 
 [[exempt]]
 file = "samples/showcase/src/landscape.rs"
-lines = [645]
+lines = [646]
 reason = "The day-cycle look finding no renderer while drawing: a scene draws only in a run with a GPU, where the render plugin has created one."
 
 [[exempt]]
@@ -571,7 +571,7 @@ reason = "The fallback arm of the message-text lookup for a required flag. Every
 
 [[exempt]]
 file = "tools/cli/src/determinism.rs"
-lines = [850]
+lines = [857]
 reason = "The panic message closure of a test helper that asks rustc to print a target's cfg; it runs only when rustc itself cannot be started, which would also stop the build the test runs in."
 
 [[exempt]]
@@ -2278,11 +2278,6 @@ reason = "Sparse analysis collects every nonzero slot with a nonzero mask from t
 file = "crates/rigid/src/direct.rs"
 lines = [1164]
 reason = "Every neighbour updated during elimination is ready. Body nodes start ready. A row starts adjacent only to bodies, and eliminating a body marks each neighbouring row ready before the heap update. Only this first encounter can add a row neighbour to a row, so a row reached from another row is already ready. The closing brace represents the impossible false branch."
-
-[[exempt]]
-file = "samples/showcase/src/course/layout.rs"
-lines = [209]
-reason = "The ramp uses the same fixed set of noncoplanar corners on every run. The hull is valid before it reaches create_collider, and the static ramp body was just created. The error return at the question mark cannot be taken."
 
 [[exempt]]
 file = "samples/showcase/src/drive.rs"
