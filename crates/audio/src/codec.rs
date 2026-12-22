@@ -228,6 +228,17 @@ fn wav_sound(bytes: &[u8], seconds: Option<f32>) -> Result<SoundData, AudioError
     }
 }
 
+/// Without a file signature, a failed search says nothing about the
+/// format. Keep errors that occurred after recognising the audio.
+fn without_signature(error: AudioError) -> AudioError {
+    match error {
+        AudioError::Mp3(Mp3Error::NoAudioFrames { .. } | Mp3Error::UnsupportedLayer { .. }) => {
+            AudioError::UnknownFormat
+        }
+        other => other,
+    }
+}
+
 /// Decode a file in any format this crate reads, recognised from its
 /// bytes, with an optional limit on MP3 and Vorbis length.
 fn any_sound(bytes: &[u8], seconds: Option<f32>) -> Result<SoundData, AudioError> {
@@ -236,12 +247,7 @@ fn any_sound(bytes: &[u8], seconds: Option<f32>) -> Result<SoundData, AudioError
         Some(AudioFormat::OggVorbis) => ogg_sound(bytes, seconds),
         Some(AudioFormat::Mp3) => mp3_sound(bytes, seconds),
         // No signature up front: MP3 frames may still follow padding.
-        None => match mp3_sound(bytes, seconds) {
-            Err(AudioError::Mp3(
-                Mp3Error::NoAudioFrames { .. } | Mp3Error::UnsupportedLayer { .. },
-            )) => Err(AudioError::UnknownFormat),
-            other => other,
-        },
+        None => mp3_sound(bytes, seconds).map_err(without_signature),
     }
 }
 
@@ -298,13 +304,7 @@ pub fn open_stream(bytes: Arc<[u8]>) -> Result<Box<dyn Decoder>, AudioError> {
         },
         Some(AudioFormat::OggVorbis) => Ok(Box::new(OggVorbisDecoder::new(bytes)?)),
         Some(AudioFormat::Mp3) => Ok(Box::new(Mp3Decoder::new(bytes)?)),
-        None => match Mp3Decoder::new(bytes) {
-            Ok(decoder) => Ok(Box::new(decoder)),
-            Err(AudioError::Mp3(
-                Mp3Error::NoAudioFrames { .. } | Mp3Error::UnsupportedLayer { .. },
-            )) => Err(AudioError::UnknownFormat),
-            Err(error) => Err(error),
-        },
+        None => Ok(Box::new(Mp3Decoder::new(bytes).map_err(without_signature)?)),
     }
 }
 
@@ -657,4 +657,11 @@ mod tests {
         assert_eq!(tagged_loop(&tags(&["LOOPSTART=x"]), frames), None);
         assert_eq!(tagged_loop(&tags(&["TITLE=y"]), frames), None);
     }
+}
+
+#[test]
+fn degenerate_frames_have_no_samples() {
+    assert_eq!(layout_fold(&[]), (0.0, 0.0));
+    assert_eq!(samples_in(f32::INFINITY, 0, 2), 0);
+    assert_eq!(samples_in(-0.2, 48_000, 2), 0);
 }

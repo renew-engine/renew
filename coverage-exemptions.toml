@@ -2078,3 +2078,33 @@ reason = "The recording's header is built from the constant sample name and a de
 file = "samples/input_echo/src/scripted.rs"
 lines = [53]
 reason = "The recorder is fed only events decoded from a committed trace, each stamped with the world's tick before a step that follows it, so every event is encodable and none passes the header's length; closing the recording cannot refuse."
+
+[[exempt]]
+file = "crates/mp3/src/lib.rs"
+lines = [104]
+reason = "The running length limit backs up the opening check. Mp3Reader always reports a known frame count, clamps output at end_raw, and emits exactly the channel count used by the opening check. An overestimate can shorten playback but cannot enlarge it. The second check protects a future reader with unknown length."
+
+[[exempt]]
+file = "crates/vorbis/src/codebook.rs"
+lines = [354]
+reason = "The decoder accepts only complete prefix trees, except for empty and single-entry books that return earlier. A long-code prefix must therefore be covered by the matching predecessor in the sorted table, including when a short packet is padded with zero bits. The range guard rejects an inconsistent table."
+
+[[exempt]]
+file = "crates/vorbis/src/codebook.rs"
+lines = [381, 396]
+reason = "A decoded entry is strictly below the declared entry count. The expanded table holds entries times dimensions values and the requested prefix never exceeds the dimension. A lattice without multiplicands has zero entries and cannot yield a codeword. Both guards keep a bad internal table from causing an invalid read or division by zero."
+
+[[exempt]]
+file = "crates/vorbis/src/floor.rs"
+lines = [222]
+reason = "The absent slot in the floor 0 vector callback. decode_vector visits only the remaining order minus count coefficients, so count plus the supplied index is always within the order-sized slice."
+
+[[exempt]]
+file = "crates/vorbis/src/floor.rs"
+lines = [247]
+reason = "The amplitude width is a six-bit header field, at most 63. The saturation guard keeps the shift valid for any future wider field."
+
+[[exempt]]
+file = "crates/vorbis/src/residue.rs"
+lines = [335, 353]
+reason = "Both residue callbacks limit the vector to the target. For type 0 the largest index is step times dimensions minus one, with step the integer quotient of length and dimensions. For types 1 and 2 only length minus the starting index values are requested. Neither lookup can miss."

@@ -536,6 +536,7 @@ fn render_line(x0: usize, y0: i32, x1: usize, y1: i32, spectrum: &mut [f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::BitWriter;
 
     #[test]
     fn render_line_draws_the_specification_line() {
@@ -620,10 +621,8 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn floor_0_reads_its_coefficients_and_draws_the_lsp_curve() {
+    fn floor_books() -> Vec<Codebook> {
         use crate::codebook::{Budget, MAX_EXPANDED_VALUES, MAX_TABLE_VALUES};
-        use crate::testutil::BitWriter;
         // A two-dimensional book: entry 0 is [0.5, 1.25], entry 1 is
         // [1.0, 1.5] (codewords 00 and 01; entries 2 and 3 unused).
         let mut w = BitWriter::new();
@@ -648,7 +647,12 @@ mod tests {
             values: MAX_EXPANDED_VALUES,
             tables: MAX_TABLE_VALUES,
         };
-        let books = vec![Codebook::read(&mut BitReader::new(&w.bytes), 0, &mut budget).unwrap()];
+        vec![Codebook::read(&mut BitReader::new(&w.bytes), 0, &mut budget).unwrap()]
+    }
+
+    #[test]
+    fn floor_0_reads_its_coefficients_and_draws_the_lsp_curve() {
+        let books = floor_books();
         for order in [3_u32, 4] {
             let mut setup = BitWriter::new();
             setup.write(0, 16); // floor type 0
@@ -709,7 +713,6 @@ mod tests {
     #[test]
     fn hostile_floor_1_values_cannot_overflow_the_prediction() {
         use crate::codebook::{Budget, MAX_EXPANDED_VALUES, MAX_TABLE_VALUES};
-        use crate::testutil::BitWriter;
         // Any codebook will do for the setup; the values are planted.
         let mut w = BitWriter::new();
         w.write(0x56_4342, 24);
@@ -761,5 +764,94 @@ mod tests {
         // About 8.5 Bark at 1 kHz and about 24 at 15.5 kHz.
         assert!((bark(1000.0) - 8.51).abs() < 0.05, "{}", bark(1000.0));
         assert!((bark(15_500.0) - 24.0).abs() < 0.1, "{}", bark(15_500.0));
+    }
+
+    #[test]
+    fn floor_zero_checks_map_and_book_before_decoding_wide_amplitudes() {
+        let books = floor_books();
+        let setup = |map, book| {
+            let mut w = BitWriter::new();
+            w.write(2, 8);
+            w.write(0, 16); // zero rate maps all frequencies to the last slot
+            w.write(map, 16);
+            w.write(63, 6);
+            w.write(80, 8);
+            w.write(0, 4);
+            w.write(book, 8);
+            Floor0::read(&mut BitReader::new(&w.bytes), 3, &books, [64, 128])
+        };
+        assert!(
+            matches!(setup(0,0),Err(VorbisError::InvalidFloor{floor:3,reason}) if reason.contains("empty Bark"))
+        );
+        assert!(
+            matches!(setup(8,1),Err(VorbisError::InvalidFloor{floor:3,reason}) if reason.contains("beyond"))
+        );
+        let floor = setup(8, 0).unwrap();
+        assert_eq!(floor.maps[0], vec![7; 32]);
+        let mut packet = [0; 9];
+        packet[7] = 0x40; // bit 62 set, book 0
+        let mut state = FloorState::new();
+        assert_eq!(
+            floor.decode(&mut BitReader::new(&packet[..8]), &books, &mut state),
+            None
+        );
+        assert_eq!(
+            floor.decode(&mut BitReader::new(&packet), &books, &mut state),
+            Some(())
+        );
+        assert_eq!(state.amplitude, 1 << 62);
+        let mut spectrum = [1.0; 32];
+        floor.apply(&state, false, &mut spectrum);
+        assert!(spectrum[0].is_finite());
+        assert_eq!(spectrum, [spectrum[0]; 32]);
+    }
+
+    #[test]
+    fn floor_one_validates_subclasses_and_predicts_from_prior_neighbors() {
+        let books = floor_books();
+        let setup = |master, sub, partitions, second| {
+            let mut w = BitWriter::new();
+            w.write(partitions, 5);
+            for _ in 0..partitions {
+                w.write(0, 4);
+            }
+            w.write(2, 3); // three dimensions
+            w.write(1, 2);
+            w.write(master, 8);
+            w.write(0, 8); // no book for subclass 0
+            w.write(sub, 8);
+            w.write(0, 2);
+            w.write(5, 4);
+            for _ in 0..partitions {
+                for x in [20, second, 12] {
+                    w.write(x, 5);
+                }
+            }
+            Floor1::read(&mut BitReader::new(&w.bytes), 4, &books)
+        };
+        for (m, s, n, x, why) in [
+            (1, 1, 1, 8, "master"),
+            (0, 2, 1, 8, "subclass"),
+            (0, 1, 1, 20, "twice"),
+            (0, 1, 22, 8, "65 X"),
+        ] {
+            assert!(
+                matches!(setup(m,s,n,x),Err(VorbisError::InvalidFloor{floor:4,reason}) if reason.contains(why))
+            );
+        }
+        let floor = setup(0, 1, 1, 8).unwrap();
+        assert_eq!(floor.neighbors, [(0, 1), (0, 2), (3, 2)]);
+        let mut bits = BitWriter::new();
+        bits.write(1, 1);
+        bits.write(120, 8);
+        bits.write(90, 8);
+        bits.write(2, 2); // 01 selects subclass 1 once
+        bits.write(3, 2);
+        let mut state = FloorState::new();
+        assert_eq!(
+            floor.decode(&mut BitReader::new(&bits.bytes), &books, &mut state),
+            Some(())
+        );
+        assert_eq!(&state.ys[..5], &[120, 90, 3, 0, 0]);
     }
 }

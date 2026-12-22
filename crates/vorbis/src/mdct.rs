@@ -194,3 +194,17 @@ mod tests {
         }
     }
 }
+
+#[test]
+fn short_input_output_or_workspace_does_not_replace_the_destination() {
+    let plan = Imdct::new(128);
+    for (input, output, workspace) in [(63, 128, 128), (64, 127, 128), (64, 128, 64)] {
+        let mut values = [7.0; 128];
+        plan.inverse(
+            &[0.0; 64][..input],
+            &mut values[..output],
+            &mut ImdctScratch::new(workspace),
+        );
+        assert_eq!(values, [7.0; 128]);
+    }
+}

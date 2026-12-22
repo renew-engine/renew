@@ -201,3 +201,100 @@ impl From<std::io::Error> for VorbisError {
         Self::Io { kind: error.kind() }
     }
 }
+
+#[test]
+fn diagnostics_locate_the_failed_header_or_field() {
+    use VorbisError::*;
+    let io = VorbisError::from(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
+    assert_eq!(
+        io,
+        Io {
+            kind: std::io::ErrorKind::UnexpectedEof
+        }
+    );
+    for (error, detail) in [
+        (io, "byte source"),
+        (NotOgg, "no Ogg page"),
+        (NoVorbisStream, "no Vorbis audio"),
+        (
+            MissingHeader {
+                header: Header::Identification,
+            },
+            "before the Vorbis identification header",
+        ),
+        (
+            BadSignature {
+                header: Header::Comment,
+            },
+            "comment header lacks",
+        ),
+        (
+            HeaderTruncated {
+                header: Header::Setup,
+            },
+            "setup header ends",
+        ),
+        (
+            FramingBit {
+                header: Header::Comment,
+            },
+            "comment header has no framing bit",
+        ),
+        (UnsupportedVersion { version: 3 }, "version 3"),
+        (NoChannels, "no channels"),
+        (ZeroSampleRate, "rate of zero"),
+        (
+            BlockSizes {
+                short: 16,
+                long: 1024,
+            },
+            "16 and 1024",
+        ),
+        (CodebookSync { book: 4 }, "codebook 4"),
+        (
+            InvalidCodebook {
+                book: 12,
+                reason: "empty",
+            },
+            "codebook 12: empty",
+        ),
+        (TimeDomainTransform, "time-domain"),
+        (
+            InvalidFloor {
+                floor: 5,
+                reason: "missing book",
+            },
+            "floor 5: missing book",
+        ),
+        (
+            InvalidResidue {
+                residue: 7,
+                reason: "missing book",
+            },
+            "residue 7: missing book",
+        ),
+        (
+            InvalidMapping {
+                mapping: 13,
+                reason: "unknown type",
+            },
+            "mapping 13: unknown type",
+        ),
+        (
+            InvalidMode {
+                mode: 9,
+                reason: "missing mapping",
+            },
+            "mode 9: missing mapping",
+        ),
+        (SetupTooLarge, "table memory"),
+        (PacketTooLarge, "header packet"),
+        (TooLong { limit: 1024 }, "1024 samples"),
+        (
+            OutputTooSmall { needed: 8, got: 4 },
+            "4 samples cannot hold one frame of 8",
+        ),
+    ] {
+        assert!(error.to_string().contains(detail), "{error}");
+    }
+}

@@ -50,7 +50,7 @@ fn float32(sign: bool, mantissa: u32, exponent: u32) -> u32 {
     (u32::from(sign) << 31) | (exponent << 21) | mantissa
 }
 
-fn setup() -> Vec<u8> {
+fn setup_prefix() -> Bits {
     let mut b = Bits::new();
     for byte in b"\x05vorbis" {
         b.put(u32::from(*byte), 8);
@@ -116,6 +116,11 @@ fn setup() -> Vec<u8> {
     b.put(1, 3);
     b.put(0, 1);
     b.put(1, 8);
+    b
+}
+
+fn setup() -> Vec<u8> {
+    let mut b = setup_prefix();
     // One mapping coupling channel 1 to channel 0.
     b.put(0, 6);
     b.put(0, 16);
@@ -526,4 +531,227 @@ fn the_synthetic_stream_decodes_to_the_recorded_output() {
         close(energy, expected.0) && close(checksum, expected.1),
         "energy {energy:e}, checksum {checksum:e}"
     );
+}
+
+#[test]
+fn packet_decoder_checks_the_mapping_and_honours_separate_submaps() {
+    use renew_vorbis::PacketDecoder;
+    let open = |kind, angle, reserved, assigned, floor, residue, framing| {
+        let mut b = setup_prefix();
+        b.put(0, 6); // one mapping
+        b.put(kind, 16);
+        b.put(1, 1);
+        b.put(1, 4); // two submaps
+        b.put(1, 1); // coupling
+        b.put(0, 8);
+        b.put(0, 1);
+        b.put(angle, 1);
+        b.put(reserved, 2);
+        b.put(0, 4);
+        b.put(assigned, 4);
+        for _ in 0..2 {
+            b.put(0, 8);
+            b.put(floor, 8);
+            b.put(residue, 8);
+        }
+        b.put(0, 6); // one short mode
+        b.put(0, 1);
+        b.put(0, 16);
+        b.put(0, 16);
+        b.put(0, 8);
+        b.put(framing, 1);
+        PacketDecoder::new(&identification(), &comment(), &b.bytes)
+    };
+    for (fields, reason) in [
+        ([1, 1, 0, 1, 0, 0], "mapping type"),
+        ([0, 0, 0, 1, 0, 0], "coupling"),
+        ([0, 1, 1, 1, 0, 0], "reserved"),
+        ([0, 1, 0, 2, 0, 0], "missing submap"),
+        ([0, 1, 0, 1, 1, 0], "missing floor"),
+        ([0, 1, 0, 1, 0, 1], "missing residue"),
+    ] {
+        let [kind, angle, reserved, assigned, floor, residue] = fields;
+        let error = open(kind, angle, reserved, assigned, floor, residue, 1).unwrap_err();
+        assert!(
+            matches!(error,VorbisError::InvalidMapping{mapping:0,reason:msg} if msg.contains(reason)),
+            "{error}"
+        );
+    }
+    assert_eq!(
+        open(0, 1, 0, 1, 0, 0, 0).unwrap_err(),
+        VorbisError::FramingBit {
+            header: Header::Setup
+        }
+    );
+    let mut decoder = open(0, 1, 0, 1, 0, 0, 1).expect("two submaps");
+    assert_eq!(decoder.decode(&[0]), 0);
+    assert_eq!(decoder.decode(&[0]), 32);
+    assert!(format!("{decoder:?}").contains("frames: 32"));
+    assert_eq!(decoder.channel(0), &[0.0; 32]);
+    assert_eq!(decoder.channel(1), &[0.0; 32]);
+}
+
+fn headers() -> Vec<u8> {
+    let mut bytes = page(2, 0, 42, 0, &[(&identification(), true)]);
+    bytes.extend(page(0, 0, 42, 1, &[(&comment(), true), (&setup(), true)]));
+    bytes
+}
+
+#[test]
+fn single_audio_page_trims_at_the_end_and_keeps_the_reader_position() {
+    let mut bytes = headers();
+    bytes.extend(page(4, 17, 42, 2, &[(&[0], true), (&[0], true)]));
+    let mut reader = VorbisReader::new(Cursor::new(&bytes)).expect("opens");
+    assert_eq!(reader.serial(), 42);
+    assert!(format!("{reader:?}").contains("serial: 42"));
+    assert_eq!(reader.total_frames(), Some(17));
+    assert_eq!(reader.read(&mut [0.; 6]), Ok(3));
+    assert_eq!(reader.position(), 3);
+    assert_eq!(reader.read(&mut [0.; 64]), Ok(14));
+    assert_eq!(reader.position(), 17);
+    assert_eq!(reader.into_inner().into_inner(), &bytes);
+}
+
+#[test]
+fn lost_audio_is_seekable_and_position_advances_through_silence() {
+    let mut bytes = headers();
+    bytes.extend(page(4, 64, 42, 3, &[(&[0], true), (&[0], true)]));
+    let mut reader = VorbisReader::new(Cursor::new(&bytes)).expect("opens");
+    let mut samples = [1.; 12];
+    assert_eq!(reader.read(&mut samples), Ok(6));
+    assert_eq!(samples, [0.; 12]);
+    assert_eq!(reader.position(), 6);
+    reader.seek(28).expect("into missing audio");
+    assert_eq!(reader.position(), 28);
+    assert_eq!(reader.read(&mut samples), Ok(6));
+    assert_eq!(reader.position(), 34);
+}
+
+#[test]
+fn absent_granules_do_not_bypass_the_whole_decode_limit() {
+    let mut bytes = headers();
+    bytes.extend(page(4, u64::MAX, 42, 2, &[(&[0], true), (&[0], true)]));
+    let mut reader = VorbisReader::new(Cursor::new(&bytes)).expect("opens");
+    assert_eq!(reader.total_frames(), None);
+    assert_eq!(reader.position(), 0);
+    assert_eq!(reader.read(&mut [0.; 128]), Ok(32));
+    assert_eq!(reader.position(), 32);
+    assert_eq!(
+        renew_vorbis::decode_limited(&bytes, 63).unwrap_err(),
+        VorbisError::TooLong { limit: 63 }
+    );
+}
+
+#[test]
+fn missing_and_oversized_headers_are_distinct_even_with_another_packet_after() {
+    let id = page(2, 0, 42, 0, &[(&identification(), true)]);
+    let mut bytes = id.clone();
+    bytes.extend(page(0, 0, 42, 1, &[(&comment(), true)]));
+    let error = |bytes: &[u8]| VorbisReader::new(Cursor::new(bytes)).unwrap_err();
+    assert_eq!(
+        error(&bytes),
+        VorbisError::MissingHeader {
+            header: Header::Setup
+        }
+    );
+    let body = vec![0; 255 * 255];
+    let count = renew_vorbis::MAX_PACKET_BYTES / body.len() + 1;
+    let mut oversized = Vec::new();
+    for i in 0..count {
+        oversized.extend(page(
+            u8::from(i > 0),
+            u64::MAX,
+            42,
+            2 + i as u32,
+            &[(&body, false)],
+        ));
+    }
+    bytes.extend_from_slice(&oversized);
+    assert_eq!(error(&bytes), VorbisError::PacketTooLarge);
+    let tail = page(1, 0, 42, 2 + count as u32, &[(&[], true), (&setup(), true)]);
+    bytes.extend_from_slice(&tail);
+    assert_eq!(error(&bytes), VorbisError::PacketTooLarge);
+    let mut long_comment = id;
+    long_comment.extend_from_slice(&oversized);
+    long_comment.extend_from_slice(&tail);
+    assert_eq!(error(&long_comment), VorbisError::PacketTooLarge);
+}
+
+#[test]
+fn a_long_run_without_granules_is_decodable_and_seekable() {
+    let mut bytes = headers();
+    // More than the 1024-packet scan limit, with no known anchor.
+    // The total length is unknown, even when seeking through the tail.
+    let packets = vec![(&[0_u8][..], true); 205];
+    for i in 0..5 {
+        bytes.extend(page(0, u64::MAX, 42, i + 2, &packets));
+    }
+    bytes.resize(bytes.len() + 80_000, 0);
+    let mut reader = VorbisReader::new(Cursor::new(&bytes)).expect("opens");
+    assert_eq!(reader.total_frames(), None);
+    reader.seek(64).expect("from first page");
+    assert_eq!(reader.read(&mut [0.; 64]), Ok(32));
+    assert_eq!(reader.position(), 96);
+}
+
+#[test]
+fn damaged_seek_anchors_fall_back_to_the_first_good_page() {
+    // Packets with the header bit set cannot prime the audio decoder.
+    // A chain of them must not trap a seek walking backwards, even if
+    // all granule positions before the last page look usable.
+    for count in [1, 68] {
+        let mut bytes = headers();
+        bytes.extend(page(0, 0, 42, 2, &[(&[0], true)]));
+        for n in 0..count {
+            bytes.extend(page(0, u64::from(n), 42, 3 + n, &[(&[1], true)]));
+        }
+        bytes.extend(page(4, 128, 42, 3 + count, &[(&[0_u8][..], true); 4]));
+        let mut reader = VorbisReader::new(Cursor::new(&bytes)).expect("opens");
+        reader.seek(80).expect("fallback");
+        assert_eq!(reader.read(&mut [0.; 128]), Ok(48));
+        assert_eq!(reader.position(), 128);
+    }
+}
+
+#[test]
+fn recovery_without_a_decodable_anchor_does_not_invent_silence() {
+    for count in [1, 1025] {
+        let mut bytes = headers();
+        bytes.extend(page(0, u64::MAX, 42, 2, &[(&[0], true)]));
+        for n in 0..count {
+            bytes.extend(page(0, u64::MAX, 42, 4 + n, &[(&[1], true)]));
+        }
+        // Two short blocks after a gap contribute only their overlap.
+        bytes.extend(page(4, u64::MAX, 42, 4 + count, &[(&[0_u8][..], true); 2]));
+        let mut reader = VorbisReader::new(Cursor::new(&bytes)).expect("opens");
+        assert_eq!(reader.read(&mut [0.; 128]), Ok(32));
+        assert_eq!(reader.position(), 32);
+    }
+}
+
+#[test]
+fn tail_search_and_seeking_ignore_unanchored_pages_at_chunk_boundaries() {
+    // The last 64 KiB start at an unanchored page. Its predecessor,
+    // a known audio page, bounds the stream. Seeking before that page
+    // must not assign the anchor to a gap in the middle.
+    let mut bytes = headers();
+    let start = bytes.len();
+    bytes.extend(page(0, 0, 42, 2, &[(&[0], true)]));
+    bytes.resize(start + 85 * 1024, 0);
+    // A plausible seek point, but in another logical stream.
+    bytes.extend(page(2, 48, 77, 0, &[(&[0], true)]));
+    bytes.resize(start + 96 * 1024, 0);
+    bytes.extend(page(0, u64::MAX, 42, 3, &[(&[1], true)]));
+    bytes.extend(page(0, 128, 42, 4, &[(&[0_u8][..], true); 4]));
+    let last = bytes.len();
+    bytes.extend(page(4, u64::MAX, 42, 5, &[(&[1], true)]));
+    bytes.extend(page(4, 9999, 77, 1, &[(&[0], true)]));
+    bytes.resize(last + 65536, 0);
+    let mut reader = VorbisReader::new(Cursor::new(&bytes)).expect("opens");
+    assert_eq!(reader.total_frames(), Some(128));
+    reader.seek(64).expect("seek before anchor");
+    let mut out = [1.; 256];
+    assert_eq!(reader.read(&mut out), Ok(64));
+    assert_eq!(out[..128], [0.; 128]);
+    assert_eq!(out[128..], [1.; 128]);
 }

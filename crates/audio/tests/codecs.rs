@@ -290,3 +290,71 @@ fn the_corpus_loads_and_streams_like_the_reference() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn signed_files_have_the_same_lengths_and_samples_through_every_loader() {
+    let mut config = EngineConfig::new(2, 48_000);
+    config.convert_on_load = false;
+    let (mut audio, _renderer) = engine(config);
+    let mp3 = silent_mp3(3);
+    let stereo = support::ogg_vorbis(2, 6);
+    let direct = renew_audio::decode_mp3(&mp3).expect("three frames");
+    assert_eq!(direct.frames(), 3 * 1152);
+    assert_eq!(direct, decode_encoded(&mp3).expect("recognised"));
+    let ogg = OggVorbisDecoder::new(Arc::from(&stereo[..])).expect("ogg");
+    assert_eq!(ogg.sample_rate(), 48_000);
+    assert_eq!(ogg.loop_region(), None);
+    assert_eq!(ogg.comments(), &renew_vorbis::Comments::default());
+    assert!(format!("{ogg:?}").contains("loop_region: None"));
+    for bytes in [
+        mp3,
+        stereo,
+        support::ogg_vorbis(3, 5),
+        support::ogg_vorbis(5, 5),
+        support::ogg_vorbis(7, 5),
+        support::ogg_vorbis(8, 5),
+        support::ogg_vorbis(9, 5),
+    ] {
+        let handle = audio.load_encoded(&bytes).expect("loads");
+        let loaded = audio.sound(handle).expect("sound");
+        let mut stream = open_stream(Arc::from(bytes)).expect("opens");
+        assert_eq!(stream.channels(), 2);
+        assert_eq!(stream.total_frames(), Some(loaded.frames()));
+        assert_eq!(stream.sample_rate(), loaded.sample_rate);
+        let streamed = stream_all(&mut *stream);
+        assert_eq!(streamed.len(), loaded.samples.len());
+        assert!(max_error(&streamed, &loaded.samples) < 1e-6);
+    }
+}
+
+#[test]
+fn the_shared_loader_preserves_pcm_and_reports_format_specific_errors() {
+    let samples = [-0.5, 0.25, 0.0, 0.5];
+    let wav = renew_audio::wave::encode_f32(&samples, 1, 16_000);
+    assert_eq!(decode_encoded(&wav).expect("wav").samples, samples);
+    let mut stream = open_stream(Arc::from(wav)).expect("wav");
+    assert_eq!(stream_all(&mut *stream), samples);
+    for (data, message) in [
+        (b"OggS".as_slice(), "Ogg page"),
+        (b"ID3".as_slice(), "Layer III frame"),
+    ] {
+        let refusal = decode_encoded(data).expect_err("signature only");
+        assert!(refusal.to_string().contains(message), "{refusal}");
+    }
+}
+
+#[test]
+fn padded_mp3_reports_the_same_duration_limit_as_a_signed_stream() {
+    let mut config = EngineConfig::new(2, 44_100);
+    config.max_load_seconds = 0.1;
+    let (mut audio, _renderer) = engine(config);
+    let sound = silent_mp3(6);
+    let mut padded = vec![0; 128];
+    padded.extend_from_slice(&sound);
+    let error = audio.load_encoded(&padded).expect_err("over duration");
+    assert!(matches!(
+        error,
+        AudioError::Mp3(renew_mp3::Mp3Error::TooLong { .. })
+    ));
+    assert_eq!(error, audio.load_mp3(&sound).expect_err("over duration"));
+}

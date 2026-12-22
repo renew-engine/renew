@@ -450,3 +450,144 @@ fn noisy_frames_decode_to_the_recorded_output() {
         "energy {energy:e}, checksum {checksum:e}"
     );
 }
+
+#[test]
+fn short_headers_and_oversized_free_frames_fail_before_writing_samples() {
+    let mut decoder = FrameDecoder::default();
+    let mut out = [3.0; 2304];
+    assert_eq!(
+        decoder.decode(&[0xff, 0xfb], &mut out),
+        Err(Mp3Error::FrameTruncated { needed: 4, got: 2 })
+    );
+    let max = renew_mp3::MAX_FRAME_BYTES;
+    let mut free = vec![0; max + 1];
+    free[..4].copy_from_slice(&[0xff, 0xfb, 0, 0]);
+    assert_eq!(
+        decoder.decode(&free, &mut out),
+        Err(Mp3Error::FrameTooLarge {
+            bytes: max + 1,
+            max
+        })
+    );
+    assert!(out.iter().all(|x| x.to_bits() == 3.0_f32.to_bits()));
+    let single = decode(&free[..120]).expect("single free-format frame");
+    assert_eq!(single.info.total_frames, Some(1152));
+}
+
+#[test]
+fn only_crc_failures_count_when_checking_is_enabled() {
+    let mut frame = silent([0xff, 0xfa, 0x90, 0]);
+    frame[6] = 0xff; // Reservoir underflow, in addition to the bad CRC.
+    let mut decoder = FrameDecoder::default();
+    decoder.set_check_crc(true);
+    let mut samples = [0.; 2304];
+    decoder.decode(&frame, &mut samples).expect("concealed");
+    assert!(matches!(
+        decoder.damage(),
+        Some(Mp3Error::CrcMismatch { .. })
+    ));
+    frame[6] = 0;
+    let mut stream = frame.repeat(2);
+    // A correct CRC over the protected header and 32 zero bytes.
+    let mut crc = 0xffff_u16;
+    for &byte in stream[2..4].iter().chain(&stream[6..38]) {
+        crc ^= u16::from(byte) << 8;
+        for _ in 0..8 {
+            crc = if crc & 0x8000 == 0 {
+                crc << 1
+            } else {
+                (crc << 1) ^ 0x8005
+            };
+        }
+    }
+    stream[4..6].copy_from_slice(&crc.to_be_bytes());
+    let mut reader = Mp3Reader::new(Cursor::new(&stream)).expect("opens");
+    reader.set_check_crc(true);
+    assert_eq!(
+        reader.read(&mut [0.0]),
+        Err(Mp3Error::OutputTooSmall { needed: 2, got: 1 })
+    );
+    assert_eq!(reader.read(&mut samples), Ok(1152));
+    assert_eq!(reader.damaged_frames(), 0);
+    assert_eq!(reader.read(&mut samples), Ok(1152));
+    assert_eq!(reader.damaged_frames(), 1);
+    assert_eq!(reader.into_inner().into_inner(), &stream);
+}
+
+#[test]
+fn free_format_false_syncs_and_wrong_format_frames_do_not_mask_real_audio() {
+    let mut free = vec![0u8; renew_mp3::MAX_FRAME_BYTES + 6];
+    free[..4].copy_from_slice(&[0xff, 0xfb, 0, 0]);
+    let mut stream = free.repeat(66);
+    stream.extend(frames(STEREO_128, 3));
+    stream.extend(free);
+    stream.extend(frames(STEREO_128, 2));
+    assert_eq!(
+        decode(&stream).expect("fixed frames").info.total_frames,
+        Some(5 * 1152)
+    );
+}
+
+#[test]
+fn long_stream_seeks_cross_a_thinned_frame_index_in_both_directions() {
+    let n = 16_450;
+    let mut bytes = silent(MONO_128).repeat(n);
+    bytes.extend(id3v2(456, true));
+    let mut reader = Mp3Reader::new(Cursor::new(bytes)).expect("opens");
+    assert_eq!(reader.total_frames(), Some(n as u64 * 1152));
+    for frame in [16401, 500, 16449, 0] {
+        let target = frame * 1152 + 1151;
+        reader.seek(target).expect("seek");
+        let mut out = [1.0; 2];
+        let count = if frame == 16449 { 1 } else { 2 };
+        assert_eq!(reader.read(&mut out), Ok(count));
+        assert_eq!(reader.position(), target + count as u64);
+        assert!(out[..count].iter().all(|&s| s == 0.0));
+    }
+}
+
+#[test]
+fn a_vbri_length_hint_cannot_invent_missing_audio_on_seek() {
+    // The byte count is accurate, and the frame count is plausible at
+    // lower bitrates, but only 32 actual frames are present.
+    let mut bytes = silent(STEREO_128);
+    bytes[36..40].copy_from_slice(b"VBRI");
+    bytes[46..50].copy_from_slice(&(33_u32 * 417).to_be_bytes());
+    bytes[50..54].copy_from_slice(&64u32.to_be_bytes());
+    bytes.extend(frames(MONO_128, 16));
+    bytes.extend(frames(STEREO_128, 16));
+    let mut reader = Mp3Reader::new(Cursor::new(bytes)).expect("opens");
+    assert!(reader.info().vbr);
+    assert_eq!(reader.info().channels, 1);
+    assert_eq!(reader.total_frames(), Some(64 * 1152));
+    for (frame, count) in [(31, 1), (35, 0), (60, 0)] {
+        reader.seek(frame * 1152).expect("seek");
+        assert_eq!(reader.read(&mut [0.0; 1153]), Ok(count * 1152));
+    }
+}
+
+#[test]
+fn read_errors_propagate_but_interruptions_retry_and_early_eof_stops_the_scan() {
+    use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
+    struct Source(Option<ErrorKind>);
+    impl Read for Source {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            self.0.take().map_or(Ok(0), |kind| Err(kind.into()))
+        }
+    }
+    impl Seek for Source {
+        fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+            Ok(if let SeekFrom::Start(n) = pos { n } else { 500 })
+        }
+    }
+    assert!(matches!(
+        Mp3Reader::new(Source(Some(ErrorKind::BrokenPipe))),
+        Err(Mp3Error::Io {
+            kind: ErrorKind::BrokenPipe
+        })
+    ));
+    assert!(matches!(
+        Mp3Reader::new(Source(Some(ErrorKind::Interrupted))),
+        Err(Mp3Error::NoAudioFrames { searched: 500 })
+    ));
+}

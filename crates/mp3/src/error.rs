@@ -203,3 +203,103 @@ impl From<std::io::Error> for Mp3Error {
         Self::Io { kind: error.kind() }
     }
 }
+
+#[test]
+fn diagnostics_name_the_bad_value_and_the_limit_or_location() {
+    use Mp3Error::*;
+    let io = Mp3Error::from(std::io::Error::from(std::io::ErrorKind::BrokenPipe));
+    assert_eq!(
+        io,
+        Io {
+            kind: std::io::ErrorKind::BrokenPipe
+        }
+    );
+    for (error, detail) in [
+        (io, "reading the stream failed"),
+        (NoAudioFrames { searched: 9123 }, "9123 bytes"),
+        (UnsupportedLayer { layer: 2 }, "Layer 2"),
+        (
+            NotAFrameHeader {
+                bytes: [0xff, 0xf1, 0x04, 0],
+            },
+            "[ff, f1, 04, 00]",
+        ),
+        (
+            FrameTruncated {
+                needed: 37,
+                got: 13,
+            },
+            "37 bytes but only 13",
+        ),
+        (
+            FrameTooLarge {
+                bytes: 512,
+                max: 256,
+            },
+            "512 bytes exceeds the 256",
+        ),
+        (
+            OutputTooSmall {
+                needed: 1152,
+                got: 8,
+            },
+            "8 samples but one frame needs 1152",
+        ),
+        (TooLong { limit: 1500 }, "1500 samples"),
+        (
+            ReservoirUnderflow {
+                needed: 64,
+                available: 2,
+            },
+            "64 bytes back into the bit reservoir but only 2",
+        ),
+        (
+            CrcMismatch {
+                stored: 0x1234,
+                computed: 0xcafe,
+            },
+            "1234 does not match computed cafe",
+        ),
+        (
+            MainDataOverrun {
+                granule: 1,
+                channel: 0,
+                end_bit: 90,
+                available_bits: 32,
+            },
+            "granule 1 channel 0 ends at bit 90 of 32",
+        ),
+        (
+            ForbiddenBlockType {
+                granule: 0,
+                channel: 1,
+            },
+            "granule 0 channel 1 switches windows",
+        ),
+        (
+            ForbiddenHuffmanTable {
+                granule: 1,
+                channel: 0,
+                table: 14,
+            },
+            "granule 1 channel 0 selects Huffman table 14",
+        ),
+        (
+            HuffmanOverrun {
+                granule: 0,
+                channel: 1,
+            },
+            "granule 0 channel 1: Huffman codes",
+        ),
+        (
+            BigValuesTooLarge {
+                granule: 1,
+                channel: 1,
+                big_values: 405,
+            },
+            "granule 1 channel 1: big_values 405",
+        ),
+    ] {
+        assert!(error.to_string().contains(detail), "{error}");
+    }
+}

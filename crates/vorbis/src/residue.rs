@@ -428,4 +428,128 @@ mod tests {
             &mut target
         ));
     }
+
+    #[test]
+    fn the_high_digits_of_a_classification_word_describe_the_first_partitions() {
+        // 0212 in base 3. Only three of the four partitions fit this row.
+        let mut row = [9; 3];
+        expand_classword(23, 3, 4, &mut row);
+        assert_eq!(row, [0, 2, 1]);
+    }
+
+    fn configuration(
+        kind: u32,
+        class_count: u32,
+        books: &[Codebook],
+    ) -> Result<Residue, VorbisError> {
+        let mut w = BitWriter::new();
+        w.write(kind, 16);
+        w.write(0, 24);
+        w.write(8, 24);
+        w.write(7, 24);
+        w.write(class_count - 1, 6);
+        w.write(0, 8);
+        w.write(1, 4); // classifier 0 uses book 1 on pass 0
+        w.write(1, 8);
+        Residue::read(&mut BitReader::new(&w.bytes), 3, books)
+    }
+
+    #[test]
+    fn reserved_types_and_unsuitable_class_or_vector_books_are_refused() {
+        let mut w = BitWriter::new();
+        w.write(0x56_4342, 24);
+        w.write(1, 16);
+        w.write(1, 24);
+        w.write(0, 7);
+        w.write(0, 4);
+        let scalar = Codebook::read(
+            &mut BitReader::new(&w.bytes),
+            0,
+            &mut Budget {
+                entries: 1,
+                values: 0,
+                tables: 0,
+            },
+        )
+        .unwrap();
+        let mut books = [book(), scalar];
+        let invalid = |books: &[Codebook], kind, n, reason: &str| {
+            let error = configuration(kind, n, books).unwrap_err();
+            assert!(
+                matches!(error,VorbisError::InvalidResidue{residue:3,reason:msg} if msg.contains(reason)),
+                "{error}"
+            );
+        };
+        invalid(&books, 3, 1, "reserved");
+        invalid(&books, 0, 1, "no vector lookup");
+        invalid(&books, 1, 2, "cannot code every classification");
+        books[0].dimensions = 0;
+        invalid(&books, 2, 1, "no dimensions");
+    }
+
+    #[test]
+    fn incomplete_packets_contribute_only_the_complete_residue_vectors() {
+        let books = [book(), book()];
+        let config = configuration(0, 1, &books).unwrap();
+        let mut scratch = ResidueScratch::new();
+        scratch.reserve(&config, 1, 8);
+        let mut result = [9.0; 8];
+        let mut bits = BitReader::new(&[0x80]);
+        assert!(bits.consume(6));
+        config.decode(
+            &mut bits,
+            &books,
+            &mut result,
+            8,
+            &[0],
+            &[false],
+            8,
+            &mut scratch,
+        );
+        assert_eq!(result, [4., 0., 5., 0., 6., 0., 7., 0.]);
+    }
+
+    #[test]
+    fn missing_work_buffers_or_books_do_not_leak_a_previous_spectrum() {
+        let books = [book(), book()];
+        for kind in [0, 2] {
+            let config = configuration(kind, 1, &books).unwrap();
+            let mut scratch = ResidueScratch::new();
+            let mut data = [9.; 8];
+            config.decode(
+                &mut BitReader::new(&[0]),
+                &books,
+                &mut data,
+                8,
+                &[0],
+                &[false],
+                8,
+                &mut scratch,
+            );
+            assert_eq!(data, [0.; 8]);
+            scratch.reserve(&config, 2, 8);
+            scratch.reserve(&config, 1, 4); // A later short block must not shrink the workspace.
+            for n in 0..=2 {
+                data.fill(9.);
+                // Only the first channel has a destination. With all books,
+                // its first partition is still readable.
+                config.decode(
+                    &mut BitReader::new(&[0]),
+                    &books[..n],
+                    &mut data,
+                    8,
+                    &[0, 1],
+                    &[false, false],
+                    8,
+                    &mut scratch,
+                );
+                let want = match (kind, n) {
+                    (0, 2) => [0., 0., 1., 1., 2., 2., 3., 3.],
+                    (2, 2) => [0., 2., 0., 2., 0., 0., 0., 0.],
+                    _ => [0.; 8],
+                };
+                assert_eq!(data, want);
+            }
+        }
+    }
 }

@@ -135,10 +135,9 @@ impl<'a> Fields<'a> {
     }
 
     fn length(&mut self) -> Result<usize, VorbisError> {
-        match self.take(4)? {
-            &[a, b, c, d] => Ok(u32::from_le_bytes([a, b, c, d]) as usize),
-            _ => Err(Self::TRUNCATED),
-        }
+        let (bytes, tail) = self.rest.split_first_chunk::<4>().ok_or(Self::TRUNCATED)?;
+        self.rest = tail;
+        Ok(u32::from_le_bytes(*bytes) as usize)
     }
 
     fn string(&mut self) -> Result<String, VorbisError> {
@@ -363,6 +362,12 @@ mod tests {
         assert_eq!(info.bitrate_nominal, 128_000);
         assert_eq!((info.blocksize_short, info.blocksize_long), (256, 2048));
 
+        let mut mute = packet.clone();
+        mute[11] = 0;
+        assert_eq!(identification(&mute), Err(VorbisError::NoChannels));
+        mute[11] = 2;
+        mute[12..16].fill(0);
+        assert_eq!(identification(&mute), Err(VorbisError::ZeroSampleRate));
         let mut swapped = packet.clone();
         swapped[28] = 0x8b;
         assert_eq!(
@@ -400,8 +405,8 @@ mod tests {
         packet.extend_from_slice(b"vorbis");
         packet.extend_from_slice(&4_u32.to_le_bytes());
         packet.extend_from_slice(b"test");
-        packet.extend_from_slice(&2_u32.to_le_bytes());
-        for entry in ["TITLE=Song", "loopstart=4410"] {
+        packet.extend_from_slice(&4_u32.to_le_bytes());
+        for entry in ["TITLE=Song", "loopstart=4410", "invalid", "Title=Song=2"] {
             packet.extend_from_slice(&(entry.len() as u32).to_le_bytes());
             packet.extend_from_slice(entry.as_bytes());
         }
@@ -409,6 +414,10 @@ mod tests {
         let comments = comments(&packet).unwrap();
         assert_eq!(comments.vendor, "test");
         assert_eq!(comments.get("title"), Some("Song"));
+        assert_eq!(
+            comments.get_all("title").collect::<Vec<_>>(),
+            ["Song", "Song=2"]
+        );
         assert_eq!(comments.get("LOOPSTART"), Some("4410"));
         assert_eq!(comments.get("ARTIST"), None);
         // A count far beyond the bytes present is refused, not allocated.
