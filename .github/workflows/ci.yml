@@ -113,8 +113,11 @@ jobs:
       - name: Check workspace structure
         run: cargo run --package renew-cli --bin renew -- check
 
-  removability:
-    name: Removability (optional crates and headless configurations)
+  # These checks run in parallel. Each job builds and tests its own
+  # selections from a fresh checkout. The required check below waits
+  # for all five jobs and rejects failures, skips and cancellations.
+  remove_runtime:
+    name: Optional crates (Runtime and storage)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -143,36 +146,6 @@ jobs:
       # `renew check` is the durable fix and belongs with the structure
       # checker; until it exists, this guard is what keeps a
       # hand-written list from rotting in silence.
-      - name: Stage the build-graph guard
-        run: |
-          cat > "$RUNNER_TEMP/absent-from-graph.sh" <<'GUARD'
-          #!/usr/bin/env bash
-          # usage: absent-from-graph.sh <crate> <cargo package-selection flags...>
-          set -euo pipefail
-          crate="$1"
-          shift
-          # Build-only cells narrow this to normal,build: they never
-          # compile dev-dependencies, so counting those edges would
-          # redden a configuration that is in fact clean.
-          edges="${RENEW_GRAPH_EDGES:-normal,build,dev}"
-          # --target all rather than the runner's triple: an exclude
-          # list has to be upward-closed on every platform the engine
-          # targets, and a cfg-gated edge would otherwise stay hidden
-          # until someone ran this matrix somewhere other than Linux.
-          # Plain assignments, not a pipe, so a cargo failure aborts
-          # here instead of reading as "the crate is absent".
-          full=$(cargo tree --edges "$edges" --target all --prefix none --format '{p}' --workspace)
-          cell=$(cargo tree --edges "$edges" --target all --prefix none --format '{p}' "$@")
-          if ! grep -q "^${crate} " <<<"$full"; then
-            echo "::error::the guard was asked about '${crate}', which appears in no workspace graph at all — a stale or misspelled name proves nothing"
-            exit 1
-          fi
-          if grep -q "^${crate} " <<<"$cell"; then
-            echo "::error::'${crate}' is STILL in the build graph of [$*] — the exclude list is no longer upward-closed, so this cell would pass vacuously"
-            exit 1
-          fi
-          echo "absent from the graph, as claimed: ${crate}  <-  $*"
-          GUARD
       # Every cell holds its package selection in one unquoted variable
       # and feeds the same one to the guard and to both cargo runs:
       # that is what makes it impossible to change what a cell builds
@@ -187,7 +160,7 @@ jobs:
       - name: Build and test without the job system
         run: |
           sel="--workspace --exclude renew-jobs --exclude renew-bench --exclude renew-assets --exclude renew-app --exclude renew-sample-showcase --exclude renew-mcp"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-jobs $sel
+          bash .github/scripts/absent-from-graph.sh renew-jobs $sel
           cargo build $sel
           cargo test $sel
       # The frame loop's dependents on day one: both samples, the
@@ -196,7 +169,7 @@ jobs:
       - name: Build and test without the frame loop
         run: |
           sel="--workspace --exclude renew-frame --exclude renew-net --exclude renew-ui --exclude renew-ui-render --exclude renew-sample-chess --exclude renew-sample-chess-rules --exclude renew-sample-cube --exclude renew-sample-cube-world --exclude renew-sample-leap --exclude renew-sample-leap-world --exclude renew-sample-hello-triangle --exclude renew-sample-input-echo --exclude renew-sample-glide --exclude renew-sample-glide-world --exclude hello-engine --exclude renew-bench --exclude renew-cli --exclude renew-app --exclude renew-sample-showcase --exclude renew-mcp"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-frame $sel
+          bash .github/scripts/absent-from-graph.sh renew-frame $sel
           cargo build $sel
           cargo test $sel
       # The voxel volume removed entirely, and with it the sample whose
@@ -212,7 +185,7 @@ jobs:
       - name: Build and test without the voxel volume
         run: |
           sel="--workspace --exclude renew-volume --exclude renew-sample-cube-world --exclude renew-sample-cube"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-volume $sel
+          bash .github/scripts/absent-from-graph.sh renew-volume $sel
           cargo build $sel
           cargo test $sel
       # The generator removed entirely. Nothing in the engine depends on
@@ -222,7 +195,7 @@ jobs:
       - name: Build and test without the generator
         run: |
           sel="--workspace --exclude renew-rng --exclude renew-particles --exclude renew-sample-glide-world --exclude renew-sample-glide --exclude renew-bench --exclude renew-nav --exclude renew-world --exclude renew-app --exclude renew-sample-cube --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp --exclude renew-ai --exclude renew-sample-gameplay"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-rng $sel
+          bash .github/scripts/absent-from-graph.sh renew-rng $sel
           cargo build $sel
           cargo test $sel
       # The lockstep codec removed entirely. Nothing depends on it yet,
@@ -237,7 +210,7 @@ jobs:
       - name: Build and test without the lockstep codec
         run: |
           sel="--workspace --exclude renew-net"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-net $sel
+          bash .github/scripts/absent-from-graph.sh renew-net $sel
           cargo build $sel
           cargo test $sel
       # The trace codec removed entirely, and with it the sample that
@@ -250,7 +223,7 @@ jobs:
       - name: Build and test without the trace codec
         run: |
           sel="--workspace --exclude renew-trace --exclude renew-replay --exclude renew-sample-input-echo --exclude renew-sample-glide --exclude renew-app --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-trace $sel
+          bash .github/scripts/absent-from-graph.sh renew-trace $sel
           cargo build $sel
           cargo test $sel
       # The rendering crate removed entirely. input_echo deliberately
@@ -260,7 +233,7 @@ jobs:
       - name: Build and test without the rendering crate
         run: |
           sel="--workspace --exclude renew-rhi --exclude renew-render2d --exclude renew-render3d --exclude renew-ui-render --exclude renew-sample-cube --exclude renew-sample-hello-triangle --exclude renew-sample-glide --exclude renew-bench --exclude renew-canvas --exclude renew-particles --exclude renew-render --exclude renew-post --exclude renew-geom --exclude renew-app --exclude renew-model --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-rhi $sel
+          bash .github/scripts/absent-from-graph.sh renew-rhi $sel
           cargo build $sel
           cargo test $sel
           # The game's oracle brought GPU crates into its DEV graph, so
@@ -268,7 +241,7 @@ jobs:
           # this cell witnesses (the game itself needs no GPU) must not
           # lose its evidence. Build-only probe on normal edges: the
           # binary a player runs carries no rendering crate.
-          RENEW_GRAPH_EDGES="normal,build" bash "$RUNNER_TEMP/absent-from-graph.sh" renew-rhi -p renew-sample-glide
+          RENEW_GRAPH_EDGES="normal,build" bash .github/scripts/absent-from-graph.sh renew-rhi -p renew-sample-glide
           cargo build -p renew-sample-glide
       # The other half of the removability claim, and the half no cell
       # covered until now: the always-present crates on their own, with
@@ -281,7 +254,7 @@ jobs:
       - name: Build and test without the asset pack
         run: |
           sel="--workspace --exclude renew-asset --exclude renew-cli --exclude renew-assets --exclude renew-app --exclude renew-sample-showcase --exclude renew-mcp"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-asset $sel
+          bash .github/scripts/absent-from-graph.sh renew-asset $sel
           cargo build $sel
           cargo test $sel
       # Storage has no dependents yet, so the exclude list is one crate.
@@ -290,9 +263,16 @@ jobs:
       - name: Build and test without the entity storage
         run: |
           sel="--workspace --exclude renew-ecs --exclude renew-scene --exclude renew-physics2d --exclude renew-physics3d --exclude renew-sample-cube --exclude renew-sample-cube-world --exclude renew-sample-leap --exclude renew-sample-leap-world --exclude renew-sample-glide-world --exclude renew-sample-glide --exclude renew-bench --exclude renew-rigid --exclude renew-volume --exclude renew-world --exclude renew-app --exclude renew-sample-showcase --exclude renew-character --exclude renew-sample-gameplay --exclude renew-vehicle"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-ecs $sel
+          bash .github/scripts/absent-from-graph.sh renew-ecs $sel
           cargo build $sel
           cargo test $sel
+
+  remove_rendering:
+    name: Optional crates (Input and rendering)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       # The input layer, and the sample that consumes it. The exclude
       # list is upward-closed by necessity: removing a crate means
       # removing everything that calls it, or the configuration does not
@@ -300,14 +280,14 @@ jobs:
       - name: Build and test without the input mapping
         run: |
           sel="--workspace --exclude renew-input --exclude renew-sample-input-echo --exclude renew-sample-glide --exclude renew-app --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-input $sel
+          bash .github/scripts/absent-from-graph.sh renew-input $sel
           cargo build $sel
           cargo test $sel
       # The replay tooling, and the sample that consumes it.
       - name: Build and test without the replay tooling
         run: |
           sel="--workspace --exclude renew-replay --exclude renew-sample-input-echo --exclude renew-sample-glide --exclude renew-app --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-replay $sel
+          bash .github/scripts/absent-from-graph.sh renew-replay $sel
           cargo build $sel
           cargo test $sel
       # The particle pool: arithmetic over the seeded generator. Its
@@ -321,7 +301,7 @@ jobs:
       - name: Build and test without the particle pool
         run: |
           sel="--workspace --exclude renew-particles --exclude renew-sample-cube --exclude renew-sample-glide --exclude renew-bench --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-particles $sel
+          bash .github/scripts/absent-from-graph.sh renew-particles $sel
           cargo build $sel
           cargo test $sel
       # The camera crate: maths over the maths crate, its one consumer
@@ -330,7 +310,7 @@ jobs:
       - name: Build and test without the camera crate
         run: |
           sel="--workspace --exclude renew-camera --exclude renew-sample-cube --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-camera $sel
+          bash .github/scripts/absent-from-graph.sh renew-camera $sel
           cargo build $sel
           cargo test $sel
       # The snapshot pair: two captures of one slot space and the
@@ -342,7 +322,7 @@ jobs:
       - name: Build and test without the snapshot pair
         run: |
           sel="--workspace --exclude renew-snapshot --exclude renew-sample-glide"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-snapshot $sel
+          bash .github/scripts/absent-from-graph.sh renew-snapshot $sel
           cargo build $sel
           cargo test $sel
       # Parenting: local placements, and the pass composing them into world
@@ -354,7 +334,7 @@ jobs:
       - name: Build and test without the parenting pass
         run: |
           sel="--workspace --exclude renew-scene --exclude renew-sample-leap-world --exclude renew-sample-leap"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-scene $sel
+          bash .github/scripts/absent-from-graph.sh renew-scene $sel
           cargo build $sel
           cargo test $sel
       # The widget tree: structure, layout, and interaction over the
@@ -366,7 +346,7 @@ jobs:
       - name: Build and test without the widget tree
         run: |
           sel="--workspace --exclude renew-ui --exclude renew-ui-render --exclude renew-sample-glide --exclude renew-bench --exclude renew-cli --exclude renew-app --exclude renew-sample-showcase --exclude renew-mcp"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-ui $sel
+          bash .github/scripts/absent-from-graph.sh renew-ui $sel
           cargo build $sel
           cargo test $sel
       # The UI presenter: snapshots over the widget tree, emitted
@@ -376,22 +356,22 @@ jobs:
       - name: Build and test without the UI presenter
         run: |
           sel="--workspace --exclude renew-ui-render --exclude renew-sample-glide --exclude renew-bench --exclude renew-app --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-ui-render $sel
+          bash .github/scripts/absent-from-graph.sh renew-ui-render $sel
           cargo build $sel
           cargo test $sel
-          RENEW_GRAPH_EDGES="normal,build" bash "$RUNNER_TEMP/absent-from-graph.sh" renew-ui-render -p renew-sample-glide
+          RENEW_GRAPH_EDGES="normal,build" bash .github/scripts/absent-from-graph.sh renew-ui-render -p renew-sample-glide
           cargo build -p renew-sample-glide
       # The 2D renderer: policy over the rendering crate, no consumers
       # yet -- the windowed game grows this list when it draws sprites.
       - name: Build and test without the 2D renderer
         run: |
           sel="--workspace --exclude renew-render2d --exclude renew-ui-render --exclude renew-sample-glide --exclude renew-bench --exclude renew-app --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-render2d $sel
+          bash .github/scripts/absent-from-graph.sh renew-render2d $sel
           cargo build $sel
           cargo test $sel
           # Same witness as the without-rendering cell: the game's dev
           # graph gained the sprite renderer, its normal graph did not.
-          RENEW_GRAPH_EDGES="normal,build" bash "$RUNNER_TEMP/absent-from-graph.sh" renew-render2d -p renew-sample-glide
+          RENEW_GRAPH_EDGES="normal,build" bash .github/scripts/absent-from-graph.sh renew-render2d -p renew-sample-glide
           cargo build -p renew-sample-glide
       # The 3D renderer: policy over the rendering crate. The voxel
       # sample and the benchmark suite are its consumers, so both are
@@ -404,7 +384,7 @@ jobs:
       - name: Build and test without the 3D renderer
         run: |
           sel="--workspace --exclude renew-render3d --exclude renew-sample-cube --exclude renew-bench --exclude renew-app --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-render3d $sel
+          bash .github/scripts/absent-from-graph.sh renew-render3d $sel
           cargo build $sel
           cargo test $sel
           # The voxel sample takes the 3D renderer only behind its
@@ -413,7 +393,7 @@ jobs:
           # edge whether or not a feature enables it -- so the property
           # is asserted here rather than left implied by a cell that
           # happens to build.
-          RENEW_GRAPH_EDGES="normal,build" bash "$RUNNER_TEMP/absent-from-graph.sh" renew-render3d -p renew-sample-cube
+          RENEW_GRAPH_EDGES="normal,build" bash .github/scripts/absent-from-graph.sh renew-render3d -p renew-sample-cube
           cargo build -p renew-sample-cube
       # The image encoder. Its consumers are samples that draw a picture
       # for their README, and each takes it optionally -- but the
@@ -423,11 +403,18 @@ jobs:
       - name: Build and test without the image encoder
         run: |
           sel="--workspace --exclude renew-png --exclude renew-sample-cube --exclude renew-sample-hello-triangle --exclude renew-sample-glide --exclude renew-bench --exclude renew-canvas --exclude renew-font --exclude renew-image --exclude renew-ui-render --exclude renew-render --exclude renew-post --exclude renew-geom --exclude renew-app --exclude renew-model --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp --exclude renew-render2d --exclude renew-tilemap-import"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-png $sel
+          bash .github/scripts/absent-from-graph.sh renew-png $sel
           cargo build $sel
           cargo test $sel
-          RENEW_GRAPH_EDGES="normal,build" bash "$RUNNER_TEMP/absent-from-graph.sh" renew-png -p renew-sample-cube
+          RENEW_GRAPH_EDGES="normal,build" bash .github/scripts/absent-from-graph.sh renew-png -p renew-sample-cube
           cargo build -p renew-sample-cube
+
+  remove_simulation:
+    name: Optional crates (Formats and simulation)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       # The JSON reader. This cell was written while nothing in the tree
       # depended on it, on the argument that the first crate to depend
       # on it should discover the obligation from a red lane here rather
@@ -441,7 +428,7 @@ jobs:
       - name: Build and test without the JSON reader
         run: |
           sel="--workspace --exclude renew-json --exclude renew-mesh --exclude renew-cli --exclude renew-render --exclude renew-geom --exclude renew-save --exclude renew-l10n --exclude renew-app --exclude renew-model --exclude renew-sample-showcase --exclude renew-mcp --exclude renew-tilemap-import"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-json $sel
+          bash .github/scripts/absent-from-graph.sh renew-json $sel
           cargo build $sel
           cargo test $sel
       # The mesh readers. This cell was written while nothing in the tree
@@ -454,7 +441,7 @@ jobs:
       - name: Build and test without the mesh readers
         run: |
           sel="--workspace --exclude renew-mesh --exclude renew-cli --exclude renew-render --exclude renew-geom --exclude renew-app --exclude renew-model --exclude renew-sample-showcase --exclude renew-mcp"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-mesh $sel
+          bash .github/scripts/absent-from-graph.sh renew-mesh $sel
           cargo build $sel
           cargo test $sel
       # The fixed-point arithmetic, and the crates written in it. This
@@ -469,7 +456,7 @@ jobs:
       - name: Build and test without fixed-point arithmetic
         run: |
           sel="--workspace --exclude renew-fixed --exclude renew-volume --exclude renew-scene --exclude renew-physics2d --exclude renew-physics3d --exclude renew-ui --exclude renew-ui-render --exclude renew-sample-glide --exclude renew-sample-cube --exclude renew-sample-cube-world --exclude renew-sample-leap --exclude renew-sample-leap-world --exclude renew-bench --exclude renew-cli --exclude renew-anim --exclude renew-nav --exclude renew-rigid --exclude renew-world --exclude renew-app --exclude renew-model --exclude renew-sample-showcase --exclude renew-mcp --exclude renew-ai --exclude renew-character --exclude renew-net --exclude renew-rigid2d --exclude renew-sample-gameplay --exclude renew-tilemap --exclude renew-tilemap-import --exclude renew-vehicle"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-fixed $sel
+          bash .github/scripts/absent-from-graph.sh renew-fixed $sel
           cargo build $sel
           cargo test $sel
       # Collision detection. No consumers yet -- the platformer that will
@@ -478,7 +465,7 @@ jobs:
       - name: Build and test without collision detection
         run: |
           sel="--workspace --exclude renew-physics2d --exclude renew-sample-leap --exclude renew-sample-leap-world"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-physics2d $sel
+          bash .github/scripts/absent-from-graph.sh renew-physics2d $sel
           cargo build $sel
           cargo test $sel
       # Three-dimensional collision. The comment here used to say "no
@@ -491,7 +478,7 @@ jobs:
       - name: Build and test without three-dimensional collision
         run: |
           sel="--workspace --exclude renew-physics3d --exclude renew-volume --exclude renew-sample-cube --exclude renew-sample-cube-world --exclude renew-bench --exclude renew-rigid --exclude renew-sample-showcase --exclude renew-character --exclude renew-sample-gameplay --exclude renew-vehicle"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-physics3d $sel
+          bash .github/scripts/absent-from-graph.sh renew-physics3d $sel
           cargo build $sel
           cargo test $sel
       # The audio stack. The game is excluded alongside it because the
@@ -504,7 +491,7 @@ jobs:
       - name: Build and test without audio
         run: |
           sel="--workspace --exclude renew-audio --exclude renew-sample-glide --exclude renew-bench --exclude renew-app --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-audio $sel
+          bash .github/scripts/absent-from-graph.sh renew-audio $sel
           cargo build $sel
           cargo test $sel
           # The game without its `audio` feature is the default
@@ -513,7 +500,7 @@ jobs:
           # optional would show up here and nowhere else. Dev edges are
           # excluded deliberately: the test copy of the parse is
           # supposed to be there.
-          RENEW_GRAPH_EDGES="normal,build" bash "$RUNNER_TEMP/absent-from-graph.sh" renew-audio -p renew-sample-glide
+          RENEW_GRAPH_EDGES="normal,build" bash .github/scripts/absent-from-graph.sh renew-audio -p renew-sample-glide
           cargo build -p renew-sample-glide
       # The crates that arrived with 0.2.0, one cell each, written the
       # same way as the cells above: the crate and everything that
@@ -522,157 +509,171 @@ jobs:
       - name: Build and test without the gameplay world
         run: |
           sel="--workspace --exclude renew-world --exclude renew-app --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-world $sel
+          bash .github/scripts/absent-from-graph.sh renew-world $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without rigid-body dynamics
         run: |
           sel="--workspace --exclude renew-rigid --exclude renew-bench --exclude renew-sample-showcase --exclude renew-character --exclude renew-sample-gameplay --exclude renew-vehicle"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-rigid $sel
+          bash .github/scripts/absent-from-graph.sh renew-rigid $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without character movement
         run: |
           sel="--workspace --exclude renew-character --exclude renew-sample-gameplay --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-character $sel
+          bash .github/scripts/absent-from-graph.sh renew-character $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without vehicles
         run: |
           sel="--workspace --exclude renew-vehicle --exclude renew-sample-gameplay --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-vehicle $sel
+          bash .github/scripts/absent-from-graph.sh renew-vehicle $sel
           cargo build $sel
           cargo test $sel
+
+  remove_gameplay:
+    name: Optional crates (Gameplay and graphics)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - name: Build and test without 2D rigid-body dynamics
         run: |
           sel="--workspace --exclude renew-rigid2d --exclude renew-sample-gameplay --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-rigid2d $sel
+          bash .github/scripts/absent-from-graph.sh renew-rigid2d $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without decision making
         run: |
           sel="--workspace --exclude renew-ai --exclude renew-sample-gameplay --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-ai $sel
+          bash .github/scripts/absent-from-graph.sh renew-ai $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without tile maps
         run: |
           sel="--workspace --exclude renew-tilemap --exclude renew-sample-gameplay --exclude renew-sample-showcase --exclude renew-tilemap-import"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-tilemap $sel
+          bash .github/scripts/absent-from-graph.sh renew-tilemap $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without tile map import
         run: |
           sel="--workspace --exclude renew-tilemap-import"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-tilemap-import $sel
+          bash .github/scripts/absent-from-graph.sh renew-tilemap-import $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without Vorbis decoding
         run: |
           sel="--workspace --exclude renew-vorbis --exclude renew-app --exclude renew-audio --exclude renew-bench --exclude renew-cli --exclude renew-mcp --exclude renew-sample-glide --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-vorbis $sel
+          bash .github/scripts/absent-from-graph.sh renew-vorbis $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without MP3 decoding
         run: |
           sel="--workspace --exclude renew-mp3 --exclude renew-app --exclude renew-audio --exclude renew-bench --exclude renew-cli --exclude renew-mcp --exclude renew-sample-glide --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-mp3 $sel
+          bash .github/scripts/absent-from-graph.sh renew-mp3 $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without skeletal animation
         run: |
           sel="--workspace --exclude renew-anim --exclude renew-bench --exclude renew-model --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-anim $sel
+          bash .github/scripts/absent-from-graph.sh renew-anim $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without navigation
         run: |
           sel="--workspace --exclude renew-nav --exclude renew-bench --exclude renew-cli --exclude renew-mcp --exclude renew-ai --exclude renew-sample-gameplay --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-nav $sel
+          bash .github/scripts/absent-from-graph.sh renew-nav $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without the scene renderer
         run: |
           sel="--workspace --exclude renew-render --exclude renew-geom --exclude renew-app --exclude renew-model --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-render $sel
+          bash .github/scripts/absent-from-graph.sh renew-render $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without post-processing
         run: |
           sel="--workspace --exclude renew-post --exclude renew-render --exclude renew-geom --exclude renew-app --exclude renew-model --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-post $sel
+          bash .github/scripts/absent-from-graph.sh renew-post $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without fonts
         run: |
           sel="--workspace --exclude renew-font --exclude renew-bench --exclude renew-canvas --exclude renew-ui-render --exclude renew-app --exclude renew-sample-glide --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-font $sel
+          bash .github/scripts/absent-from-graph.sh renew-font $sel
           cargo build $sel
           cargo test $sel
+
+  remove_content:
+    name: Optional crates (Content and headless builds)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - name: Build and test without the vector canvas
         run: |
           sel="--workspace --exclude renew-canvas --exclude renew-bench --exclude renew-ui-render --exclude renew-app --exclude renew-sample-glide --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-canvas $sel
+          bash .github/scripts/absent-from-graph.sh renew-canvas $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without procedural geometry
         run: |
           sel="--workspace --exclude renew-geom --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-geom $sel
+          bash .github/scripts/absent-from-graph.sh renew-geom $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without curves and easing
         run: |
           sel="--workspace --exclude renew-curve --exclude renew-bench --exclude renew-particles --exclude renew-sample-cube --exclude renew-sample-glide --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-curve $sel
+          bash .github/scripts/absent-from-graph.sh renew-curve $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without the image pipeline
         run: |
           sel="--workspace --exclude renew-image --exclude renew-bench --exclude renew-model --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp --exclude renew-app --exclude renew-render2d --exclude renew-sample-glide --exclude renew-ui-render"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-image $sel
+          bash .github/scripts/absent-from-graph.sh renew-image $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without the JPEG decoder
         run: |
           sel="--workspace --exclude renew-jpeg --exclude renew-bench --exclude renew-image --exclude renew-model --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp --exclude renew-app --exclude renew-render2d --exclude renew-sample-glide --exclude renew-ui-render"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-jpeg $sel
+          bash .github/scripts/absent-from-graph.sh renew-jpeg $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without asset management
         run: |
           sel="--workspace --exclude renew-assets --exclude renew-app --exclude renew-sample-showcase --exclude renew-mcp"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-assets $sel
+          bash .github/scripts/absent-from-graph.sh renew-assets $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without save files
         run: |
           sel="--workspace --exclude renew-save --exclude renew-app --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-save $sel
+          bash .github/scripts/absent-from-graph.sh renew-save $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without the CSV reader
         run: |
           sel="--workspace --exclude renew-csv --exclude renew-l10n"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-csv $sel
+          bash .github/scripts/absent-from-graph.sh renew-csv $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without localisation
         run: |
           sel="--workspace --exclude renew-l10n"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-l10n $sel
+          bash .github/scripts/absent-from-graph.sh renew-l10n $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without the application framework
         run: |
           sel="--workspace --exclude renew-app --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-app $sel
+          bash .github/scripts/absent-from-graph.sh renew-app $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without the model bridge
         run: |
           sel="--workspace --exclude renew-model --exclude renew-sample-showcase"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-model $sel
+          bash .github/scripts/absent-from-graph.sh renew-model $sel
           cargo build $sel
           cargo test $sel
       # The other direction: the game's window feature builds, lints,
@@ -700,7 +701,7 @@ jobs:
         run: |
           sel="-p renew-platform -p renew-diag -p renew-event -p renew-memory -p renew-math"
           for optional in renew-character renew-vehicle renew-rigid2d renew-ai renew-tilemap renew-tilemap-import renew-vorbis renew-mp3 renew-world renew-rigid renew-anim renew-nav renew-render renew-post renew-font renew-canvas renew-geom renew-curve renew-image renew-jpeg renew-assets renew-save renew-csv renew-l10n renew-app renew-model renew-rhi renew-render2d renew-render3d renew-camera renew-particles renew-png renew-json renew-mesh renew-jobs renew-frame renew-rng renew-trace renew-asset renew-ecs renew-input renew-replay renew-audio renew-fixed renew-physics2d renew-physics3d renew-ui renew-ui-render renew-snapshot renew-scene renew-volume renew-net; do
-            bash "$RUNNER_TEMP/absent-from-graph.sh" "$optional" $sel
+            bash .github/scripts/absent-from-graph.sh "$optional" $sel
           done
           cargo build $sel
           cargo test $sel
@@ -710,7 +711,7 @@ jobs:
         run: |
           sel="-p renew-platform --no-default-features"
           for wsi in winit raw-window-handle; do
-            bash "$RUNNER_TEMP/absent-from-graph.sh" "$wsi" $sel
+            bash .github/scripts/absent-from-graph.sh "$wsi" $sel
           done
           cargo build $sel
           cargo test $sel
@@ -743,9 +744,9 @@ jobs:
       - name: Build and test the input layer with no windowing library
         run: |
           sel="-p renew-input"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-platform $sel
+          bash .github/scripts/absent-from-graph.sh renew-platform $sel
           for wsi in winit raw-window-handle; do
-            bash "$RUNNER_TEMP/absent-from-graph.sh" "$wsi" $sel
+            bash .github/scripts/absent-from-graph.sh "$wsi" $sel
           done
           cargo build $sel
           cargo test $sel
@@ -769,7 +770,7 @@ jobs:
       - name: Build and test the collision geometry without the collider world
         run: |
           sel="-p renew-physics3d --no-default-features"
-          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-ecs $sel
+          bash .github/scripts/absent-from-graph.sh renew-ecs $sel
           cargo build $sel
           cargo clippy $sel --all-targets -- -D warnings
           cargo test $sel
@@ -784,9 +785,22 @@ jobs:
         run: |
           sel="-p renew-sample-hello-triangle --no-default-features"
           for wsi in winit ash-window raw-window-handle; do
-            bash "$RUNNER_TEMP/absent-from-graph.sh" "$wsi" $sel
+            bash .github/scripts/absent-from-graph.sh "$wsi" $sel
           done
           cargo build $sel
+
+  removability:
+    name: Removability (optional crates and headless configurations)
+    needs: [remove_runtime, remove_rendering, remove_simulation, remove_gameplay, remove_content]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every configuration group to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ',') }}
+        run: |
+          echo "Configuration groups returned $RESULTS"
+          test "$RESULTS" = 'success,success,success,success,success'
 
   # The feature-gated audio halves. They need a job rather than a cell
   # because the sound library compiles a different backend per platform
