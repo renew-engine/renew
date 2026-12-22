@@ -95,13 +95,13 @@ impl Volume {
     ///
     /// # Refusals
     ///
-    /// Returns nothing when the request cannot be addressed: more than
-    /// [`MAX_CHUNKS`] chunks of storage, or an extent that would carry the
-    /// highest cell past [`i32::MAX`]. **A refusal rather than a clamp**,
-    /// because a volume quietly smaller than asked for is a world with an
-    /// invisible wall in it, and the caller would find out by walking into
-    /// one. Dimensions below one cell *are* clamped up, since a volume
-    /// with no cells has no behaviour to offer.
+    /// Returns `None` if the requested volume would require more than
+    /// 65,536 chunks of storage or if the extent would carry the
+    /// highest cell past [`i32::MAX`]. Rejecting these requests prevents
+    /// a caller from receiving a smaller volume with an unexpected boundary
+    /// that a player would only discover by walking into it. For dimensions
+    /// below one cell, the constructor rounds up to one cell so that the
+    /// volume always has at least one addressable cell.
     #[must_use]
     pub fn new(origin: Cell, size: (i32, i32, i32)) -> Option<Self> {
         let size = (size.0.max(1), size.1.max(1), size.2.max(1));

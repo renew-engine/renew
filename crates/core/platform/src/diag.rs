@@ -18,13 +18,13 @@
 //!
 //! # Why a whole file per record
 //!
-//! [`FileSink`] opens, appends and closes on every record rather than
-//! holding a handle. A held handle needs an owner, a close, and a story
-//! about what happens when the process dies badly — and the records this
-//! is built for are emitted when something has *already* gone wrong,
-//! where a syscall costs nothing anybody will measure. A run that logs
-//! nothing pays nothing, and a run that crashes has its last line on
-//! disk rather than in a buffer that died with it.
+//! [`FileSink`](crate::diag::FileSink) opens the file, appends the record
+//! and closes the file on every write. Constructing the sink only stores
+//! the path, so a run that logs nothing never opens the file. The cost
+//! of each open and close is a trade-off for crash diagnostics. If the
+//! process exits abruptly after a successful append, the operating system
+//! already has that record. There is no application buffer left to flush
+//! during shutdown.
 //!
 //! That last property is the whole reason this is not a buffered writer.
 

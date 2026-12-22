@@ -17,16 +17,16 @@
 
 ---
 
-**renew is a free, open-source game engine written in Rust.** It has a deterministic fixed-point
-simulation, a Vulkan renderer, and a command line with JSON output and an MCP server, so scripts
-and AI coding assistants can build, run and test a game headless. It is licensed under
-Apache-2.0.
+**renew is an open-source Rust game engine for 2D and 3D games.** It combines deterministic
+fixed-point simulation with Vulkan rendering. Run a game in a window, replay inputs without a
+GPU or capture a frame from the command line. The CLI returns JSON for scripts, and an MCP
+server connects game projects to coding assistants.
 
 **[Download 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0)** · [Release notes](RELEASES.md) · [Run a sample](samples) · [Developer tools](tools)
 
 The gameplay release adds 2D rigid bodies, tile maps, behaviour trees, character movement,
 vehicles and two audio decoders. Try the [platformer, driving and character scenes](samples/showcase)
-or run the [six gameplay histories](samples/gameplay) without a GPU.
+or compare [six gameplay histories](samples/gameplay) without a GPU.
 
 | Topic | Details |
 |---|---|
@@ -37,12 +37,7 @@ or run the [six gameplay histories](samples/gameplay) without a GPU.
 | Features | rendering, physics, animation, navigation, UI, audio, input, assets, saves, procedural geometry |
 | Tooling | the `renew` CLI (`--json` on every command), the `renew-mcp` MCP server, project templates with `AGENTS.md` |
 | Platforms | Windows, Linux and macOS; the simulation also runs on Android and iOS |
-| Status | early development, version 0.3.0, no editor |
-
-> [!IMPORTANT]
-> **Early development.** APIs can change and no crate has reached `stable` maturity.
-> Use the tagged source below for the complete 0.3.0 engine. The
-> [registry](https://crates.io/crates/renew-math) tracks individual packages separately.
+| Workflow | Write games in Rust and use the CLI to build, test and capture frames |
 
 <!-- showcase:start -->
 ## Showcase
@@ -107,6 +102,9 @@ scenes as video.
 
 ## Quick start
 
+These commands pin [0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) so you can
+repeat the examples. APIs can change between releases. Review the [changes](RELEASES.md) when upgrading.
+
 You need stable [Rust](https://rustup.rs) 1.97 or newer. The gameplay sample needs no GPU.
 Rendering needs a GPU with Vulkan 1.3 (MoltenVK on macOS). On Linux, opening a window or playing
 sound also needs the usual desktop development packages.
@@ -159,8 +157,9 @@ game in one file.
 ## Working with AI coding assistants
 
 An AI coding assistant can build a game with renew and check its own work without anyone watching
-the screen. This is what the project means by *AI-first*: every operation works headless, from the
-command line, with machine-readable output. For in-game decision making, see [renew-ai](crates/ai/README.md).
+the screen. The CLI can build a project, run a simulation and return machine-readable results.
+The *AI-first* label on the banner refers to these tools. For in-game decision making,
+see [renew-ai](crates/ai/README.md).
 
 | An assistant needs | renew gives it |
 |---|---|
@@ -362,7 +361,7 @@ Measured with the engine's own suite ([`bench/suite`](bench/suite)) on an Intel 
   <img src="bench/suite/results/medians-light.svg" alt="Bar chart of the median times in the table above, on a logarithmic scale" width="820">
 </picture>
 
-Physics, navigation and animation compute in fixed point under the simulation rules, so their results are the same on every machine and only the time varies. The canvas row times command recording on the CPU. Run the suite with `cargo bench -p renew-bench`; the font benchmarks read the font file named by `RENEW_BENCH_FONT`.
+Physics, navigation and animation compute in fixed point under the simulation rules, so the timings measure reproducible workloads. The canvas row times command recording on the CPU. Run the suite with `cargo bench -p renew-bench`; the font benchmarks read the font file named by `RENEW_BENCH_FONT`.
 
 ### Scene rendering
 
@@ -451,10 +450,11 @@ driven from a command line that answers in JSON or through its MCP server.
 Yes. The Apache-2.0 license allows commercial use, modification and distribution, with no
 royalties. It also carries an explicit patent grant.
 
-**Is renew ready for a production game?**
-No. It is in early development: APIs change between releases and no crate has reached `stable`
-maturity. Today it suits experiments, prototypes, tools and simulations, and people who want to
-follow or shape an engine early.
+**What should I check before shipping a game?**
+You can build playable 2D and 3D games with renew. Pin 0.3.0 and test your game on each target
+before shipping. APIs can change between releases. Check frame times, long replay sessions,
+save compatibility and packaging on real devices. Multiplayer games need their own transport
+security.
 
 **How do I use renew with an AI coding assistant?**
 Create the project with `renew new`, which writes an `AGENTS.md` for the assistant and a
@@ -476,7 +476,7 @@ Run `cargo run --bin renew -- new my-game --template 3d` from an engine checkout
 
 **What does "deterministic" mean in renew?**
 Given the same source revision, toolchain, build profile, seed and input trace, the simulation
-produces bit-identical state on every supported target. CI checks this on every commit by
+produces bit-identical state on every supported target. CI checks this on pull requests and pushes to `main` by
 comparing digests from five targets with each other. Rendering, audio and other presentation code
 use floating point and are outside that guarantee.
 
@@ -506,12 +506,13 @@ a character mover, a jointed bridge and behaviour trees. Maps can be built in Ru
 **Does renew support multiplayer?**
 Yes. [renew-net](crates/net/README.md) supports lockstep, state replication, client prediction,
 server reconciliation and rollback. Games supply their own transport integration and state formats.
+Use trusted peers or add authentication and encryption at the transport layer.
 
-**How does renew compare with other Rust engines?**
-renew is younger and smaller than established Rust engines. It differs in three choices: a
-fixed-point simulation whose digests CI compares across platforms, a command line with JSON output
-for every operation, and a crate graph where every optional crate can be removed. If you need a
-large ecosystem or a visual editor today, choose an established engine.
+**When is renew a good fit?**
+Use renew when you want to write games in Rust, replay inputs in CI or compare simulation
+results without a GPU. The 2D platformer uses tile maps, lighting and behaviour trees. The 3D
+driving sample combines suspension, tyre forces and steering. The workflow is code-first and
+has no visual editor.
 
 **Can I use one crate without the rest of the engine?**
 Yes. Pick a [library](crates) and copy its dependency entry into your `Cargo.toml`.

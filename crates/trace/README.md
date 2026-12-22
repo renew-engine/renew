@@ -260,7 +260,7 @@ and Miri (no `unsafe` anywhere in the crate).
 
 ## Status
 
-Early-stage. The `[package.metadata.renew]` table in
+The `[package.metadata.renew]` table in
 [Cargo.toml](https://github.com/renew-engine/renew/blob/main/crates/trace/Cargo.toml) is authoritative for maturity and all manifest
 metadata. `extension_points = []` is honest: no trait, no `dyn`, no
 runtime polymorphism.

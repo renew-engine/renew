@@ -47,10 +47,10 @@ pub fn player_eye_view(world: &Cube) -> View {
 /// shadow leans the same visible way.
 ///
 /// **A sun over a closed box works because the roof does not cast.**
-/// The world's shell has a ceiling, and every ray from outside would
-/// stop there — one uniform dimming, which is no picture at all. What
-/// makes the interior lit is [`crate::render::casting_scene`], which
-/// leaves the top layer out of the shadow map: the sun shines in as
+/// The world's shell has a ceiling that would block every ray from
+/// outside and leave the entire floor in shadow. To light the interior,
+/// the renderer builds a separate scene for the shadow pass. It
+/// leaves the top layer out of the shadow map so the sun shines in as
 /// though the roof were glass, and the walls, the mound and anything a
 /// player builds all cast onto the floor.
 ///

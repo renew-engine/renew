@@ -32,9 +32,9 @@
 //! extension, a queue that cannot present, an RGBA-only surface, an
 //! "application chooses" or zero surface extent, an image index past
 //! the end of its own swapchain) exercises engine paths that
-//! otherwise only run on other hardware. The names are listed in
-//! [`QUIRK_NAMES`]; unknown ones are ignored silently, and the variable
-//! is re-read at `vkCreateInstance` exactly like `RENEW_FAULT`.
+//! otherwise only run on other hardware. For example, set
+//! `RENEW_QUIRK=no-adapters` to simulate an empty adapter list. The layer
+//! ignores unknown names and rereads both variables at `vkCreateInstance`.
 //!
 //! Everything here is FFI: `unsafe` throughout, every site commented.
 

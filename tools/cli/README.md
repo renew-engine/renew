@@ -16,7 +16,7 @@ cd ../my-game
 cargo run -- --headless --ticks 192 --json
 ```
 
-The package includes the [getting-started guide](https://github.com/renew-engine/renew/blob/main/tools/cli/templates/GETTING-STARTED.md)
+The package includes the [getting-started guide](https://github.com/renew-engine/renew/blob/v0.3.0/templates/GETTING-STARTED.md)
 and all four project templates. The installed binary can create a project
 away from the source tree. Game dependencies still need an engine checkout
 or a Git revision. Use `--engine git --rev <tag-or-commit>` to pin a specific
@@ -25,7 +25,7 @@ revision. The `renew doc` command reads crate documentation from a checkout.
 To run the CLI directly from the workspace without installing it, use
 `cargo run --locked --bin renew -- templates`.
 
-Once renew-cli 0.3.0 is available on crates.io, install that version with
+For a registry install, check [available versions](https://crates.io/crates/renew-cli) and pin the release with
 `cargo install --locked --version 0.3.0 renew-cli`.
 
 ## Command reference
@@ -491,9 +491,7 @@ never-taken `else` arms that the report itself counts as covered.
 
 ## Status
 
-Early-stage (`bootstrap` maturity — see the `[package.metadata.renew]` table
-in [Cargo.toml](Cargo.toml), which is authoritative for maturity and
-manifest metadata): the flag surface and JSON schema may still change
+The CLI is at `bootstrap` maturity. Flags and the JSON schema may change
 without a deprecation cycle. The parsers here — the toolchain-pin and
 manifest-field readers, the JSON parser behind `check` and `coverage`, the
 manifest structural scanner that decides what tree a run is standing in

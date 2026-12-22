@@ -5,14 +5,14 @@ in this folder are the source of truth; this page explains how to use them.
 
 ## Positioning
 
-renew is a free, open-source game engine written in Rust. It has a deterministic fixed-point
-simulation, a Vulkan renderer, and a command line with JSON output and an MCP server, so scripts
-and AI coding assistants can build, run and test a game headless.
+renew is an open-source Rust game engine for 2D and 3D games. It combines deterministic
+fixed-point simulation with Vulkan rendering. Run a game in a window, replay inputs without a
+GPU or capture a frame from the command line. The CLI returns JSON for scripts, and an MCP
+server connects game projects to coding assistants.
 
-It is for game developers who want reproducible simulation (lockstep multiplayer, replays,
-digest-based tests) and for developers who work with AI coding assistants. Editor-first engines
-put a GUI first; renew puts the command line first, and its CI compares simulation digests across
-five platforms on every commit.
+Developers can record inputs, replay them in CI and compare simulation digests. On pull
+requests and pushes to `main`, CI compares 21 digests across Windows, Linux, macOS,
+an Android emulator and an iOS simulator.
 
 **Tagline:** *Deterministic game engine in Rust, driven from the command line.*
 
@@ -30,7 +30,7 @@ game engine in Rust*. The GitHub organisation is `renew-engine`, and crates are 
 |---|---|
 | Plain and exact | Use the words a developer would use. Give a number with its conditions instead of an adjective. |
 | Checkable | Every claim describes something in the repository. Performance numbers state the machine, toolchain, build profile and method. |
-| Open about status | renew is in early development. Name what is partial or missing next to what works. |
+| Open about status | Name what is partial or missing next to what works. |
 | No superlatives | Do not write "fastest" or "production-ready", and do not compare with other engines unless you measured both. |
 | Calm | No exclamation marks, hype words or emoji in product text. |
 | British spelling | As in the code and its documentation: colour, behaviour, rasterise, localisation. |
@@ -39,7 +39,7 @@ game engine in Rust*. The GitHub organisation is `renew-engine`, and crates are 
 |---|---|
 | "The simulation reproduces bit for bit on the five targets CI compares." | "Perfectly deterministic everywhere." |
 | "The physics showcase ends with the same digest on every run, headless or rendered." | "Rock-solid physics." |
-| "Early development: APIs change." | "Production-ready." |
+| "Pin the version you use. APIs may change between releases." | "Production-ready." |
 
 ## Colour
 

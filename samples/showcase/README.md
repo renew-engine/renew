@@ -138,9 +138,9 @@ crates do, so none is pinned here.
 The GIFs use ffmpeg (`palettegen` and `paletteuse`). Most are 800 pixels wide with an
 ordered dither. The table lists exceptions, including the undithered platformer.
 Where a loop needs a fade, it sits at the end under a still
-camera, never on the first frame. The website's MP4 (H.264) and WebM (VP9) loops come from the
-same scenes rendered without `--steady`, at 1280 x 720 and 50 frames a second (64 for
-`wrecking`), with the periods the site lists beside each video.
+camera, never on the first frame. The website's MP4 (H.264) and WebM (VP9) clips are encoded
+at 1280 x 720 and 50 frames a second (64 for `wrecking`). The
+[showcase page](https://renew-engine.github.io/renew/showcase.html) lists each capture command.
 
 The model scenes view the world through a mirrored view matrix. The engine's projection puts world
 +X on the left of the picture when looking down -Z; the extra mirror restores the usual layout, so

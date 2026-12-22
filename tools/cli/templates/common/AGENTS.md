@@ -44,7 +44,7 @@ picture.
   `Angle`), never `f32`/`f64` arithmetic; takes randomness only from a `renew_rng::Rng` seeded from
   `ctx.seed()`; never reads a clock; iterates in a defined order (`Vec`, `BTreeMap`, never
   `HashMap`/`HashSet`). `Game::digest` hashes every piece of state that can change a future tick.
-  Same seed + same input = same digest, on every machine.
+  Check that the same build, seed and inputs yield the same digest on your target devices.
 - **Input** reaches the simulation through `ctx.input` inside `fixed_update` (the per-tick view);
   bind keys to actions with `ctx.input.bind(Binding::key(..), action)` and read `held` /
   `just_pressed`.

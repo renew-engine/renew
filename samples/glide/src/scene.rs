@@ -82,12 +82,12 @@ const UNTINTED: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
 /// The most sprites a frame of this game can hold.
 ///
-/// Every pipe **slot** as two bars, the bird, and both spark pools full
-/// at once: `2 × 16 + 1 + 32 + 32 = 97`. Sized from [`PIPE_SLOTS`]
-/// rather than from the five pipes the rules actually keep on screen,
-/// because the slot count is what `Capture::put` refuses against — a
-/// budget derived from the smaller number would be a refusal waiting
-/// for the day the rules change.
+/// Each of the 16 pipe slots takes two bars. The bird takes one sprite,
+/// and the two spark pools take 32 each, for `2 × 16 + 1 + 32 + 32 = 97`.
+/// The rules currently keep five pipes on screen, but `Capture::put`
+/// enforces the full slot count. Reserving space for every slot keeps
+/// the renderer within budget even if the rules change to allow more
+/// pipes on screen.
 ///
 /// Named once so the windowed driver and the offscreen oracle size the
 /// same batch. Two hardcoded numbers used to say 32, which was headroom

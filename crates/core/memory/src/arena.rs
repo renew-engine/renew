@@ -55,7 +55,7 @@ pub struct LinearArena {
 
 impl LinearArena {
     /// A new arena backed by `capacity` bytes acquired up front from the
-    /// process's global allocator, aligned to [`BASE_ALIGN`] so offset
+    /// process's global allocator, aligned to 16 bytes so offset
     /// alignment is address alignment. The arena never grows.
     #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {

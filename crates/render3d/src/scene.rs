@@ -125,10 +125,10 @@ impl Frame {
     /// at all gets, and the tangent half of what a surface with no
     /// usable mapping gets.
     ///
-    /// Zero rather than an arbitrary axis, for the reason
-    /// [`face_normal`] returns zero: a value that is not a direction is
-    /// testable, and a plausible direction is a lighting term nobody can
-    /// trace back to the geometry that produced it.
+    /// A zero vector lets callers detect a missing normal or tangent.
+    /// Substituting a unit axis would make a degenerate face appear to
+    /// have a valid orientation and could introduce lighting unrelated
+    /// to the geometry.
     pub const NOWHERE: Self = Self {
         normal: [0.0, 0.0, 0.0],
         tangent: [0.0, 0.0, 0.0, 1.0],
