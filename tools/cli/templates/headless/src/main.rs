@@ -3,7 +3,7 @@
 //! Bodies fall under gravity inside a box and bounce off its walls and off
 //! each other. Every number is fixed-point, the generator is seeded, and
 //! iteration order is the bodies' index order, so the same seed and the
-//! same tick count give the same digest on every machine.
+//! same tick count give the same digest on repeat runs.
 //!
 //! ```text
 //! cargo run -- --headless --ticks 600              # prints `renew-app mode=headless ticks=600 ... digest=…`

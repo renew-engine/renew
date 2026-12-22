@@ -18,5 +18,5 @@ cargo run --no-default-features -- --headless --ticks 192 --json
 | [headless](headless/notes.md) | Simulate 48 bodies and compare the final digest |
 
 Each template contains a Cargo manifest pattern, an entry point and notes for the generated
-README. [Shared files](common) supply the rest of the project. See the [getting-started guide](GETTING-STARTED.md)
+`AGENTS.md` and `CLAUDE.md`. [Shared files](common) supply the rest of the project. See the [getting-started guide](GETTING-STARTED.md)
 for test, capture and asset commands.

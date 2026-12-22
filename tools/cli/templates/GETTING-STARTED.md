@@ -68,7 +68,7 @@ packs), `AudioPlugin` (mixer, effects, streaming), `WorldPlugin` (entities and a
 
 Simulation state changes only in `fixed_update`; it uses `renew_fixed` numbers, a seeded
 `renew_rng::Rng`, no clock, and ordered collections. `digest` covers all of it. Then the same seed
-and input give the same digest on every machine, a recorded session (`--record`) replays exactly
+and input give the same digest on repeat runs, a recorded session (`--record`) replays exactly
 (`--replay`), and `renew headless --repeat 2` reports `deterministic: true`.
 
 Conventions: right-handed, +Y up, metres / seconds / kilograms, linear colour.

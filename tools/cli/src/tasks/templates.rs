@@ -180,13 +180,13 @@ pub fn render(
             let root_text = root.display().to_string().replace('\\', "/");
             (
                 format!(
-                    "The engine checkout is at `{root_text}`. Each crate's `README.md` (purpose, \
-                     contract, what is not there) is at `{root_text}/crates/<crate>/README.md`. \
+                    "The engine checkout is at `{root_text}`. Look up each crate in `crates/<crate>/` or \
+                     `crates/core/<crate>/` for the five core libraries. \
                      `renew doc` lists the crates; `renew doc <crate>` prints one crate's README \
                      and API summary; `renew doc --search \"<terms>\"` searches them. \
                      `cargo doc --open` builds the API reference of every crate this project \
                      uses. The getting-started guide is \
-                     `{root_text}/tools/cli/templates/GETTING-STARTED.md`."
+                     `{root_text}/tools/cli/templates/GETTING-STARTED.md` (in the v0.3.0 release checkout, `{root_text}/templates/GETTING-STARTED.md`)."
                 ),
                 format!("path dependencies on the checkout at `{root_text}`"),
                 format!("cargo install --path {root_text}/tools/mcp"),

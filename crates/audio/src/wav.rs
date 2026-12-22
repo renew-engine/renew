@@ -82,8 +82,8 @@ const FULL_SCALE: f32 = 32_768.0;
 /// The fields are public because this is a description of somebody else's
 /// bytes and every consumer needs all three. What [`parse`] guarantees
 /// about a value it returned — and only about one it returned — is that
-/// `channels` is 1 or 2, `sample_rate` is within
-/// [`MIN_SAMPLE_RATE`]`..=`[`MAX_SAMPLE_RATE`], and `samples` is a whole
+/// `channels` is 1 or 2, `sample_rate` is in the inclusive range
+/// 8,000 to 192,000 Hz, and `samples` is a whole
 /// number of frames of 16-bit little-endian samples. A `Wav` assembled by
 /// hand carries no such promise, and [`Wav::samples_f32`] is written to
 /// answer rather than panic either way.
@@ -418,8 +418,8 @@ struct Format {
 /// repeated `fmt ` or `data`, a `data` chunk before the `fmt ` that
 /// describes it, either of them missing, a `fmt ` body of an unread size
 /// or declaring an extension, a format that is not PCM, a channel count
-/// that is not mono or stereo, a rate outside
-/// [`MIN_SAMPLE_RATE`]`..=`[`MAX_SAMPLE_RATE`], a bit depth that is not 16,
+/// that is not mono or stereo, a sample rate outside the inclusive
+/// range 8,000 to 192,000 Hz, a bit depth other than 16,
 /// a `block_align` or `byte_rate` field disagreeing with what the header's
 /// other fields derive, and a `data` body that is not a whole number of
 /// frames.

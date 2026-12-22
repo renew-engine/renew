@@ -99,9 +99,9 @@ const SIDES: [Face; 6] = [
 ///
 /// # Order
 ///
-/// Faces in the order of [`SIDES`] — east, west, top, bottom, north,
-/// south — and within one side, ascending along the face's own axis, then
-/// ascending along the remaining two with x fastest where it is in-plane.
+/// The order is east, west, top, bottom, north and south. Faces on
+/// each side are sorted in ascending order along the face's axis, then
+/// along the remaining two axes with x fastest where it is in-plane.
 /// Stated because a mesh that came out in a different order every run
 /// would make a rendered image a function of iteration order rather than
 /// of the world.

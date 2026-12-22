@@ -116,11 +116,11 @@ fn structural_text(text: &str) -> String {
 /// Whether root-manifest text carries the engine marker:
 /// a `[workspace.metadata.renew]` table with `engine = true`.
 ///
-/// Matched by line shape over [`structural_text`], which has already
-/// removed comments and string contents — so a `#` comment cannot open
-/// or close a phantom string, and a marker quoted inside a string never
-/// stands in for the marker. The key is required *after* the table
-/// header, a new header ends the table, whitespace and tabs are
+/// The check strips comments and string contents before matching each
+/// line. Quotes in a `#` comment cannot open or close a string, and a
+/// marker quoted inside a string cannot enable engine mode. The check
+/// requires the `engine` key to appear *after* the table
+/// header. The next header ends the table. Spaces and tabs are
 /// tolerated exactly where TOML tolerates them, and the lines of a
 /// multi-line array value are tracked by bracket depth so a
 /// continuation row — even one that closes the array — never reads as

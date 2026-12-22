@@ -147,7 +147,7 @@ impl Diagnostic {
 pub struct CargoRun {
     /// The process itself.
     pub captured: Captured,
-    /// The first [`MAX_DIAGNOSTICS`] errors and warnings, errors first.
+    /// Up to 50 diagnostics, with errors listed before warnings.
     pub diagnostics: Vec<Diagnostic>,
     /// All errors seen, kept or not.
     pub errors: usize,

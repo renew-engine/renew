@@ -143,7 +143,7 @@ them), and Miri (no `unsafe` anywhere in the crate).
 
 ## Status
 
-Early-stage. The `[package.metadata.renew]` table in
+The `[package.metadata.renew]` table in
 [Cargo.toml](https://github.com/renew-engine/renew/blob/main/crates/frame/Cargo.toml) is authoritative for maturity and all manifest
 metadata. The crate's contract lints live in [clippy.toml](https://github.com/renew-engine/renew/blob/main/crates/frame/clippy.toml):
 clock reads, thread spawning, filesystem access and randomly seeded hash

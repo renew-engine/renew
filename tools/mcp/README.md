@@ -17,7 +17,7 @@ cargo install --locked --path tools/mcp
 renew-mcp --help
 ```
 
-Once renew-mcp 0.3.0 is available on crates.io, install that version with
+For a registry install, check [available versions](https://crates.io/crates/renew-mcp) and pin the release with
 `cargo install --locked --version 0.3.0 renew-mcp`.
 
 The `renew-mcp` package builds a single executable. It calls the `renew-cli`

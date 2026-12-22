@@ -1,7 +1,7 @@
 # Contributing to renew
 
-renew is a free, open-source game engine in Rust, licensed under Apache-2.0. It is young and much
-of it is not settled yet. Before you build on a crate, check its maturity:
+renew is a free, open-source game engine in Rust, licensed under Apache-2.0. Before you build
+on a crate, check its maturity.
 
 ```sh
 cargo run --bin renew -- modules

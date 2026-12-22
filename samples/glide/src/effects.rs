@@ -5,8 +5,8 @@
 //! its digest — the pool is stepped from an observation of the world
 //! after the world has already moved, and a replay reproduces it only
 //! because the observation it is seeded from is itself reproducible.
-//! The digest is unchanged by this module existing, which
-//! [`the_effects_never_reach_the_digest`] asserts rather than assumes.
+//! Calling [`Effects::observe`] leaves the world digest unchanged, even
+//! on the tick that triggers a burst of sparks.
 //!
 //! The pool is read back through [`ParticleSystem::particles`] and
 //! turned into [`SceneSprite`]s in the caller's own draw order, which is

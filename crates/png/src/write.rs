@@ -197,9 +197,9 @@ fn hash(a: u8, b: u8, c: u8) -> usize {
     (key.wrapping_mul(0x9E37_79B1) >> (32 - HASH_BITS)) as usize
 }
 
-/// Compress `raw` into a zlib stream — the compressor [`write`] uses, for
-/// other formats that wrap their data the same way. [`crate::inflate`]
-/// reads it back once the two header bytes are skipped.
+/// Compress `raw` into a zlib stream with the same compressor as [`write()`].
+/// To read the raw deflate payload with [`crate::inflate::inflate`],
+/// skip the two-byte zlib header and exclude the four-byte checksum.
 #[must_use]
 pub fn zlib_compress(raw: &[u8]) -> Vec<u8> {
     zlib(raw)

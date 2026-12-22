@@ -35,11 +35,11 @@ fn box_reach(half: Vec2, axes: (Vec2, Vec2), direction: Vec2) -> Fixed {
 ///
 /// # Antisymmetry, and the one case that breaks it
 ///
-/// Swapping the arguments negates the normal and leaves the depth alone —
-/// **except when the two shapes' centres coincide exactly.** There the
-/// direction carries no information: both orders see the same distance in
-/// every direction, so both return [`COINCIDENT_FALLBACK`], and the two
-/// results agree rather than opposing.
+/// Swapping the arguments negates the normal and preserves the depth
+/// **except when the two shapes' centres coincide exactly.** For example,
+/// two concentric circles have no preferred separation direction.
+/// In this case both argument orders return the same normal `(1, 0)`,
+/// pointing along the positive x-axis.
 ///
 /// That is inherent rather than a defect. With identical inputs in both orders
 /// there is nothing antisymmetric left to derive a direction from, and any
