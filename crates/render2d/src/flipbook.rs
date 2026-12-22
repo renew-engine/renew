@@ -159,22 +159,25 @@ impl Flipbook {
         }
         let step_x = first.width.checked_add(spacing[0])?;
         let step_y = first.height.checked_add(spacing[1])?;
-        let cell = |index: u32| -> Option<Region> {
-            let (column, row) = (index % columns, index / columns);
-            Some(Region {
-                x: first.x.checked_add(column.checked_mul(step_x)?)?,
-                y: first.y.checked_add(row.checked_mul(step_y)?)?,
-                ..first
-            })
-        };
-        // The last row and the widest column bound every cell: check
-        // them before allocating anything.
-        cell(count - 1)?;
-        cell(count.min(columns) - 1)?;
+        // The last row and the widest column bound every cell. Check
+        // before allocating, including a partial final row.
+        first
+            .x
+            .checked_add((count.min(columns) - 1).checked_mul(step_x)?)?;
+        first
+            .y
+            .checked_add(((count - 1) / columns).checked_mul(step_y)?)?;
         let duration = 1.0 / fps;
-        let frames = (0..count)
-            .map(|index| cell(index).map(|region| FlipFrame::new(region, duration)))
-            .collect::<Option<Vec<_>>>()?;
+        let frames: Vec<_> = (0..count)
+            .map(|index| {
+                let region = Region {
+                    x: first.x + (index % columns) * step_x,
+                    y: first.y + (index / columns) * step_y,
+                    ..first
+                };
+                FlipFrame::new(region, duration)
+            })
+            .collect();
         Self::new(&frames, playback)
     }
 

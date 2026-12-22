@@ -10,7 +10,9 @@
 //! view. Sprites outside their view are dropped at push time.
 
 use renew_math::{Rect, Vec2};
-use renew_rhi::{BufferWrite, Device, Draw, DrawList, Extent, ScissorRect, Stream, Viewport};
+use renew_rhi::{
+    BindGroup, BufferWrite, Device, Draw, DrawList, Extent, ScissorRect, Stream, Viewport,
+};
 
 use crate::Render2dError;
 use crate::camera::Camera2d;
@@ -184,9 +186,9 @@ struct ViewState {
     visible: Rect,
 }
 
-#[derive(Clone, Copy)]
 struct Batch {
     texture: TextureId,
+    group: BindGroup,
     flags: u16,
     first: u32,
     count: u32,
@@ -434,17 +436,15 @@ impl SpriteScene {
         self.stream.clear();
         self.batches.clear();
         let mut drawn = 0u32;
-        let mut skipped = 0u32;
-        let mut cached: Option<(TextureId, [f32; 2])> = None;
+        let mut cached = None;
         for &item in &self.items {
             let i = item as usize;
             let texture = self.textures[i];
             let flags = self.flags[i];
-            let inverse = match cached {
-                Some((id, inverse)) if id == texture => inverse,
+            let (group, inverse) = match cached {
+                Some((id, group, inverse)) if id == texture => (group, inverse),
                 _ => {
                     let Some(entry) = renderer.texture(texture) else {
-                        skipped += 1;
                         continue;
                     };
                     #[allow(
@@ -455,8 +455,8 @@ impl SpriteScene {
                         1.0 / entry.extent.width as f32,
                         1.0 / entry.extent.height as f32,
                     ];
-                    cached = Some((texture, inverse));
-                    inverse
+                    cached = Some((texture, &entry.group, inverse));
+                    (&entry.group, inverse)
                 }
             };
             let mut record = self.records[i];
@@ -473,6 +473,7 @@ impl SpriteScene {
                 }
                 _ => self.batches.push(Batch {
                     texture,
+                    group: group.clone(),
                     flags,
                     first: drawn,
                     count: 1,
@@ -487,15 +488,12 @@ impl SpriteScene {
         let light_group = lighting.map_or(&renderer.unlit_group, Lighting2d::light_group);
         let mut normal_batches = 0;
         for batch in &self.batches {
-            let Some(entry) = renderer.texture(batch.texture) else {
-                continue;
-            };
             let blend = BlendMode::ALL[usize::from(batch.flags & 7).min(4)];
             let lit = batch.flags & 8 != 0;
             let view = self.views[usize::from(batch.flags >> 8)];
             let push = self.push_bytes(&view);
             let mut draw = Draw::new(&renderer.sprite_pipelines[blend.index()])
-                .bind(0, &entry.group)
+                .bind(0, &batch.group)
                 .bind(1, light_group)
                 .vertex_stream(0, self.stream.buffer(), 0)
                 .vertices(0, 6)
@@ -513,7 +511,7 @@ impl SpriteScene {
             self.draws.push_with(draw, &push);
             if lit {
                 let normal = Draw::new(&renderer.sprite_normal)
-                    .bind(0, &entry.group)
+                    .bind(0, &batch.group)
                     .vertex_stream(0, self.stream.buffer(), 0)
                     .vertices(0, 6)
                     .instances(batch.first, batch.count);
@@ -521,7 +519,9 @@ impl SpriteScene {
                 normal_batches += 1;
             }
         }
-        self.stats.skipped += skipped;
+        // Preparing again (for example after removing a texture) must
+        // not count the same stale sprite a second time.
+        self.stats.skipped = self.stats.pushed - self.stats.culled - drawn;
         self.stats.drawn = drawn;
         self.stats.batches = u32::try_from(self.batches.len()).unwrap_or(u32::MAX);
         self.stats.normal_batches = normal_batches;

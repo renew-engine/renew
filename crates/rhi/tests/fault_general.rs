@@ -811,6 +811,45 @@ fn every_general_path_failure_is_reported_and_recovered() {
         }));
     }
 
+    // A buffer can supply vertex or index data on its first use.
+    // Failure must stop that draw rather than expose uninitialised
+    // storage. No staging, recording or submission failure consumes
+    // the queued bytes. The retry commits them and frees the budget.
+    for (name, fault, call) in [
+        (
+            "F4",
+            "vkCreateBuffer=ERROR_OUT_OF_HOST_MEMORY@3",
+            "vkCreateBuffer(frame staging)",
+        ),
+        (
+            "F5",
+            "vkEndCommandBuffer=ERROR_OUT_OF_HOST_MEMORY",
+            "vkEndCommandBuffer",
+        ),
+        (
+            "F6",
+            "vkQueueSubmit2=ERROR_OUT_OF_HOST_MEMORY",
+            "vkQueueSubmit2",
+        ),
+    ] {
+        verdicts.push(case(name, fault, |device| {
+            let mut target = target(device)?;
+            let _buffer = device
+                .create_static_buffer_deferred(&[4; 16])
+                .map_err(|error| format!("queue buffer: {error}"))?;
+            check(Want::Creation(call), clear_frame(&mut target))?;
+            let budget = 32 * 1024 * 1024;
+            if device.can_defer_buffer_write(budget) {
+                return Err("unsubmitted frame consumed a pending buffer".to_string());
+            }
+            clear_frame(&mut target).map_err(|error| format!("retry: {error}"))?;
+            if !device.can_defer_buffer_write(budget) {
+                return Err("submitted frame kept a pending buffer".to_string());
+            }
+            Ok(())
+        }));
+    }
+
     let failures: Vec<String> = verdicts.into_iter().filter_map(Result::err).collect();
     assert!(
         failures.is_empty(),

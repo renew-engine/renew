@@ -902,7 +902,7 @@ enum Held {
 /// smaller one once a frame needs less than a quarter of it.
 const STAGING_SHRINK_ABOVE: usize = 8 * 1024 * 1024;
 
-/// A host-visible buffer the frame's queued image uploads are copied
+/// A host-visible buffer the frame's queued uploads are copied
 /// from. Owned by a frame slot's state and reused while it is large
 /// enough.
 struct FrameStaging {
@@ -914,6 +914,29 @@ struct FrameStaging {
 }
 
 impl FrameStaging {
+    fn fit(
+        slot: &mut Option<Self>,
+        shared: &Rc<DeviceShared>,
+        needed: usize,
+    ) -> Result<(), TargetError> {
+        // Replaced when too small, and when an outlier left it more than
+        // four times what a frame now needs. The old buffer may die: this
+        // slot's previous frame has ended.
+        let refit = slot.as_ref().is_none_or(|staging| {
+            staging.capacity < needed
+                || (staging.capacity > STAGING_SHRINK_ABOVE && staging.capacity / 4 > needed)
+        });
+        if refit {
+            *slot = None;
+            let capacity = needed
+                .max(64 * 1024)
+                .checked_next_power_of_two()
+                .unwrap_or(needed);
+            *slot = Some(Self::create(shared, capacity)?);
+        }
+        Ok(())
+    }
+
     fn create(shared: &Rc<DeviceShared>, capacity: usize) -> Result<Self, TargetError> {
         use crate::vk::offscreen::{creation, pick_memory_type};
         let device = &shared.device;
@@ -1013,6 +1036,9 @@ pub(crate) struct FrameState {
     journal: Vec<(Rc<ImageInner>, u32, vk::ImageLayout)>,
     /// Where this slot's frame copies its queued image uploads from.
     staging: Option<FrameStaging>,
+    /// Separate from images: static buffers need their initial contents
+    /// on the very first draw, so a failed allocation must fail the frame.
+    buffer_staging: Option<FrameStaging>,
     /// The queued uploads being recorded: the live images and their
     /// regions and copies.
     uploads: Vec<(Rc<ImageInner>, ImageRegion, vk::BufferImageCopy)>,
@@ -1032,6 +1058,9 @@ impl FrameState {
     /// and the uploads it carried leave the device's queue.
     pub(crate) fn commit(&mut self, shared: &DeviceShared) {
         self.journal.clear();
+        let mut pending = shared.pending_buffers.borrow_mut();
+        pending.bytes.clear();
+        pending.writes.clear();
         if std::mem::take(&mut self.carries_uploads) {
             shared.pending_uploads.borrow_mut().clear();
         }
@@ -1093,7 +1122,11 @@ pub(crate) fn write_buffers(
     frame: &Frame<'_>,
     at: FrameSlot<'_>,
     state: &mut FrameState,
-) {
+) -> Result<(), TargetError> {
+    let needed = shared.pending_buffers.borrow().bytes.len();
+    if needed > 0 {
+        FrameStaging::fit(&mut state.buffer_staging, shared, needed)?;
+    }
     let FrameSlot { slot, owner, stamp } = at;
     assert!(slot < MAX_FRAME_SLOTS, "frame slot out of range");
     for write in frame.writes {
@@ -1123,6 +1156,56 @@ pub(crate) fn write_buffers(
                 write.bytes.len(),
             );
         }
+    }
+    Ok(())
+}
+
+/// Record static buffer updates before any draws. The slot is free and
+/// [`write_buffers`] has reserved its staging space before image acquisition.
+///
+/// # Safety
+///
+/// As for [`record`]. The queue must be unchanged since [`write_buffers`].
+unsafe fn record_buffer_uploads(
+    shared: &DeviceShared,
+    cmd: vk::CommandBuffer,
+    stamp: u64,
+    state: &mut FrameState,
+) {
+    let Some(staging) = &state.buffer_staging else {
+        return;
+    };
+    let pending = shared.pending_buffers.borrow();
+    if pending.bytes.is_empty() {
+        return;
+    }
+    let device = &shared.device;
+    let needed = pending.bytes.len();
+    assert!(staging.capacity >= needed);
+    // SAFETY: the previous submit using this slot ended. The mapping is
+    // HOST_COHERENT, distinct from the host vector and large enough by
+    // the check above. The live slot keeps staging through submission.
+    unsafe {
+        core::ptr::copy_nonoverlapping(pending.bytes.as_ptr(), staging.mapped, needed);
+        for write in &pending.writes {
+            if let Some(buffer) = write.buffer.upgrade() {
+                hold!(state, stamp, Buffer, &buffer);
+                // SAFETY: the slot now holds both buffers. Each range was
+                // checked at enqueue. Order after earlier draws and copies,
+                // including a partial overlap with another queued write.
+                crate::vk::upload::cmd_order_buffer_write(device, cmd, true);
+                device.cmd_copy_buffer(
+                    cmd,
+                    staging.buffer,
+                    buffer.buffer,
+                    &[vk::BufferCopy::default()
+                        .src_offset(write.src as u64)
+                        .dst_offset(write.dst as u64)
+                        .size(write.len as u64)],
+                );
+            }
+        }
+        crate::vk::upload::cmd_order_buffer_write(device, cmd, false);
     }
 }
 
@@ -1308,10 +1391,6 @@ fn move_range(
 ///
 /// As [`record`]: `cmd` is recording, and `state` is the state of a slot
 /// whose previous frame has ended (its staging buffer is rewritten here).
-#[expect(
-    clippy::too_many_lines,
-    reason = "one recorded upload batch: stage, move to the transfer layout, copy, move back"
-)]
 unsafe fn record_pending_uploads(
     shared: &Rc<DeviceShared>,
     cmd: vk::CommandBuffer,
@@ -1323,31 +1402,12 @@ unsafe fn record_pending_uploads(
         return;
     }
     let needed = pending.bytes.len();
-    // Replaced when too small, and when an outlier left it more than
-    // four times what a frame now needs. The old buffer may die: this
-    // slot's previous frame has ended.
-    let refit = state.staging.as_ref().is_none_or(|staging| {
-        staging.capacity < needed
-            || (staging.capacity > STAGING_SHRINK_ABOVE && staging.capacity / 4 > needed)
-    });
-    if refit {
-        state.staging = None;
-        let capacity = needed
-            .max(64 * 1024)
-            .checked_next_power_of_two()
-            .unwrap_or(needed);
-        match FrameStaging::create(shared, capacity) {
-            Ok(staging) => state.staging = Some(staging),
-            Err(error) => {
-                // The queue is left as it is: a later frame, or any
-                // synchronous image operation, applies it.
-                renew_diag::error!(
-                    target: "renew-rhi",
-                    "queued image uploads deferred again: {error}"
-                );
-                return;
-            }
-        }
+    if let Err(error) = FrameStaging::fit(&mut state.staging, shared, needed) {
+        renew_diag::error!(
+            target: "renew-rhi",
+            "queued image uploads deferred again: {error}"
+        );
+        return;
     }
     let Some(staging) = state.staging.as_ref() else {
         return;
@@ -1997,7 +2057,10 @@ pub(crate) unsafe fn record(
         layout: vk::ImageLayout::UNDEFINED,
     };
     // SAFETY: this function's own contract is the callee's.
-    unsafe { record_pending_uploads(shared, cmd, stamp, state) };
+    unsafe {
+        record_buffer_uploads(shared, cmd, stamp, state);
+        record_pending_uploads(shared, cmd, stamp, state);
+    }
     for pass in frame.passes {
         let pass_stamp = shared.next_serial();
         state.barriers.clear();

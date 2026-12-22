@@ -760,6 +760,10 @@ fn pixel_perfect_upscale_with_letterbox_and_a_custom_pass() {
         .expect("source");
     // The hook: the built-in fragment stage again, as a custom pass
     // composited additively over the upscaled picture.
+    assert_eq!(upscaler.format(), Format::Rgba8Srgb);
+    assert_eq!(source.extent(), low.extent());
+    assert!(format!("{source:?}").contains("Nearest"));
+    assert!(format!("{upscaler:?}").contains("Rgba8Srgb"));
     let glow = ScreenPass::custom(
         &device,
         Format::Rgba8Srgb,
@@ -800,6 +804,18 @@ fn pixel_perfect_upscale_with_letterbox_and_a_custom_pass() {
         [0.0; 8],
         &mut effects,
     );
+    let mut sharp = DrawList::new();
+    let linear = upscaler
+        .source(&device, &low, renew_rhi::Filter::Linear)
+        .expect("linear source");
+    upscaler.upscale(
+        &linear,
+        &fit,
+        window,
+        fraction,
+        UpscaleFilter::SharpBilinear,
+        &mut sharp,
+    );
     let low_clear = [ColorTarget::clear(
         Target::image(&low),
         srgb_clear(60, 70, 90),
@@ -815,6 +831,18 @@ fn pixel_perfect_upscale_with_letterbox_and_a_custom_pass() {
         })
         .expect("frame");
     let pixels = read(&target);
+    target
+        .render_frame(&Frame {
+            writes: &[scene.write()],
+            passes: &[
+                FramePass::new(&low_clear).draws(scene.draws()),
+                FramePass::new(&bars).draws(&sharp),
+            ],
+        })
+        .expect("sharp frame");
+    let sharp_pixels = read(&target);
+    assert_eq!(pixel(&sharp_pixels, ww, 5, 150), [0, 0, 0, 255]);
+    assert_ne!(pixel(&sharp_pixels, ww, 250, 150), [0, 0, 0, 255]);
     save("world_upscaled.png", ww, wh, &pixels);
     assert_clean(&device);
     // Letterbox bars left and right of the 480 x 270 picture.

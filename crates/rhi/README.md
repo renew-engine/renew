@@ -209,10 +209,15 @@ first path changed to make room for the second.
 - `Stream` — a CPU byte arena flushed into a per-frame buffer once per
   frame: immediate geometry, instance records, per-draw blocks. It grows
   when a frame needs more and otherwise allocates nothing.
-- `StaticBuffer` — the buffer whose contents persist: device-local,
-  uploaded once, changed only by `update`. A vertex or index buffer of a
-  draw (any slot, so a static mesh may have several streams) and a
-  uniform block or storage buffer of a bind group.
+- `StaticBuffer` stores persistent vertex, index, uniform or storage data
+  in device-local memory. `create_static_buffer` and `update` wait for the
+  transfer. `create_static_buffer_deferred` and `write_deferred` copy the
+  caller's bytes and queue transfers before the next general frame's
+  draws. Overlaps follow call order, even across a synchronous update.
+  A refused or unsubmitted frame leaves writes queued. Use
+  `Device::can_defer_buffer_write` to check room before a large write.
+  A device can queue 32 MiB and 65,536 writes. Excess writes return
+  `TargetError::Unsupported` without waiting.
 - `FramePass` — colour targets (the surface or any mip and layer of an
   image, optionally resolving a multisampled one), an optional
   `DepthTarget` (clear, load, or read-only — a pass may test against a
@@ -349,9 +354,8 @@ belongs.
 What is not there, on either path: compute shaders, indirect and
 multi-draw, sampling a multisampled image, HDR or non-sRGB swapchain
 formats, and more than one swapchain per window. Readbacks, mip
-generation, `Image::write`, static buffer and device-local mesh creation
-are synchronous, one submission each (only `write_deferred` rides a
-frame). Every image, buffer and mesh has a device memory allocation of
+generation, `Image::write` and device-local mesh creation are
+synchronous, one submission each. Every image, buffer and mesh has a device memory allocation of
 its own; there is no sub-allocator. Each bind group
 owns a small descriptor pool of its own rather than sharing a
 device-wide one. A `Mesh` is device-local only when its description asks

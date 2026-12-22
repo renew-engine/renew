@@ -359,7 +359,7 @@ changed. All of it is re-exported at the crate root.
   Growing past the largest frame so far, adding textures, setting cells
   in a new chunk and a chunk's first build allocate.
 - **Nothing per frame waits for the device.** Tile chunks build on the
-  CPU and reach the device through the frame's own writes; only adding
+  CPU and reach the device with the next frame; only adding
   a texture, changing a tile atlas and updating a mipmapped texture
   upload synchronously.
 - **Removed textures are skipped, never misdrawn.** `TextureId` is
@@ -403,10 +403,15 @@ changed. All of it is re-exported at the crate root.
   chunk's instances are built once on the CPU and kept until the chunk
   is dirty; a `prepare` rebuilds at most its budget of dirty chunks
   (64 unless set), those in view first, and never waits for the device.
-  The chunks in view are gathered into one per-frame stream in the
-  order an editor draws an unchunked layer (row by row, left to right),
-  so tiles larger than their cells overlap identically at every chunk
-  size, and the layer is one draw. Animated tiles resolve through a
+  One device-local buffer holds the visible tiles in editor order
+  (row by row, left to right). Oversized tiles overlap identically at
+  every chunk size and the layer is one draw. A rebuild or a change
+  in the visible chunks gathers the stream again. The layer queues
+  only the span from the first changed byte to the last. Growth beyond
+  capacity replaces the buffer. When the upload queue lacks room, the
+  frame streams its instances instead. `instance_upload_bytes()` reports
+  the bytes sent by a prepare, zero for an unchanged visible set.
+  Animated tiles resolve through a
   per-frame table, so animation rebuilds nothing. Changing the atlas
   rebuilds the chunks it affects, and every tile index is bounded by
   the table on the device. Tiles taller than their cells stand on the
@@ -452,19 +457,18 @@ the whole view and cast no shadows.
 
 `tests/frame_cost.rs` (ignored by default; run it in release with
 `--ignored --nocapture`) draws 50,000 y-sorted sprites and a 512 x 512
-tile layer at 1920 x 1080. On the development machine (RTX 5070, shared
-with other work, so ranges over several runs of 60 frames each): from
-one two-layer texture array, the sprites push in 1.2 to 1.9 ms, sort,
-pack and batch into one draw in 1.1 to 2.3 ms, and the frame submits in
-0.9 to 1.7 ms, 3.6 to 5.9 ms a frame wall clock including the GPU. From
-two separate textures interleaved, the same sprites need 25,089 draws
-and 7.4 to 14.6 ms. The tile layer gathers its 16 chunks in view in
-0.05 to 0.1 ms a frame and rebuilds one dirty chunk in 0.02 to 0.04 ms;
-building all 256 chunks at once takes about 4 ms, and with the whole map
-dirty a frame under the default budget pays 0.2 to 0.3 ms. The whole map
-in view (262,144 tiles) gathers in about 0.7 ms and submits in about
-1.4 ms. Lighting 256 shadowed lights over 1,000 occluder edges prepares
-in 0.16 to 0.19 ms.
+tile layer at 1920 x 1080. Two release runs of 60 frames on an RTX
+5070 shared with other work gave these ranges. One two-layer texture
+array took one draw and 3.57 to 5.27 ms per frame including the GPU.
+Two interleaved textures took 25,089 draws and 8.92 to 10.85 ms.
+
+The tile layer prepared its 16 visible chunks in 0.012 to 0.025 ms.
+Building all 256 chunks took 3.6 to 3.9 ms. With every chunk dirty
+the first prepare under the default budget rebuilt 64 in 0.18 to
+0.35 ms. The full map in view (262,144 tiles) averaged 0.04 to
+0.06 ms to prepare and 0.63 to 0.79 ms to render. After the first
+frame, instance uploads were zero. Lighting 256 shadowed lights over
+1,000 occluder edges took 0.15 to 0.26 ms to prepare.
 
 ### What is not there
 
@@ -476,9 +480,6 @@ in 0.16 to 0.19 ms.
 - Batching across textures: a run breaks where the texture changes.
 - Tile layers that interleave with y-sorted sprites tile by tile; a
   layer draws as a unit, before or after the sprites around it.
-- Device-resident tile chunks: every frame copies the instances in view
-  (12 bytes a tile) into the frame, because the rendering crate's only
-  way to fill a device-local buffer waits for the device.
 - One `TileLayer` or `Lighting2d` serves one view a frame (their
   per-frame blocks are single); split screen uses one per view.
 

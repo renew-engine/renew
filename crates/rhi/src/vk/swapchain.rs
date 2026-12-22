@@ -1877,7 +1877,7 @@ impl WindowTarget {
             owner: &self.life,
             stamp: self.shared.next_serial(),
         };
-        crate::vk::frame::write_buffers(&self.shared, frame_desc, at, &mut self.general[frame]);
+        crate::vk::frame::write_buffers(&self.shared, frame_desc, at, &mut self.general[frame])?;
 
         // SAFETY: category 2 (ash dispatch) for every call below: all
         // handles live and owned by this target or its chain;

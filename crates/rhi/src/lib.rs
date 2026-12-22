@@ -122,7 +122,7 @@ pub use vk::texture::{Texture, TextureContent, TextureDesc};
 
 /// The embedded v0 shaders. Most of them draw from `gl_VertexIndex` and
 /// write their own vertex list, so each is bundled with the vertex count
-/// its stage generates; [`MESH`] is the exception, reading a per-vertex
+/// its stage generates; [`MESH`](crate::builtin::MESH) is the exception, reading a per-vertex
 /// stream and taking its count from the geometry instead. Compiled
 /// offline by the pinned toolchain (the record lives beside the sources);
 /// removed when the asset pipeline owns shader delivery.
@@ -220,7 +220,7 @@ pub mod builtin {
     /// sorting every draw back to front, a cost paid by every consumer
     /// for the sake of textures that are usually binary anyway. A discard
     /// needs no sorting and no ordering contract, which is what makes
-    /// this the pair to reach for first and [`Blend::PremultipliedAlpha`]
+    /// this the pair to reach for first and [`Blend::PremultipliedAlpha`](crate::Blend::PremultipliedAlpha)
     /// the one to reach for when a surface is genuinely half-there.
     ///
     /// The threshold is on the texel's alpha times the vertex colour's,

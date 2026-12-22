@@ -1,10 +1,8 @@
 //! Tile layers: large tile maps drawn from static per-chunk geometry.
 //!
-//! A [`TileLayer`] keeps its cells in square chunks. Each chunk's
-//! non-empty cells become one device-local buffer of 8-byte instances,
-//! rebuilt only when the chunk is marked dirty; a frame draws every chunk
-//! in view with one instanced draw and touches no tile on the CPU. Tile
-//! images come from a [`TileAtlas`] (tile index to atlas rectangle and
+//! A [`TileLayer`] keeps cells in square chunks and caches their visible
+//! instances in one device-local buffer, ordered across chunk boundaries.
+//! Tile images come from a [`TileAtlas`] (tile index to atlas rectangle and
 //! array layer) uploaded as a table the vertex stage reads, and animated
 //! tiles resolve through a small per-frame table of which tile each
 //! animation shows now, so animation rebuilds nothing either.
@@ -577,6 +575,85 @@ impl Chunk {
     }
 }
 
+/// The visible set and the exact instance bytes that the next submitted
+/// frame will see. A new prepare can replace an earlier, unsubmitted one.
+#[derive(Default)]
+struct VisibleTiles {
+    keys: Vec<(i32, i32)>,
+    cached_keys: Vec<(i32, i32)>,
+    resident: Option<StaticBuffer>,
+    bytes: Vec<u8>,
+    scratch: Vec<u8>,
+    upload_bytes: usize,
+}
+
+/// One copy covers every edit between the first and last difference.
+/// A shorter stream needs no tail update: the draw count hides the rest.
+fn changed_span(old: &[u8], new: &[u8]) -> std::ops::Range<usize> {
+    // Compare long unchanged runs a block at a time. A single edited
+    // cell can sit anywhere in a multi-megabyte visible layer.
+    const BLOCK: usize = 256;
+    let common = old.len().min(new.len());
+    let front = old
+        .as_chunks::<BLOCK>()
+        .0
+        .iter()
+        .zip(new.as_chunks::<BLOCK>().0)
+        .take_while(|(a, b)| a == b)
+        .count()
+        * BLOCK;
+    let prefix = front
+        + old[front..common]
+            .iter()
+            .zip(&new[front..common])
+            .take_while(|(a, b)| a == b)
+            .count();
+    let end = if new.len() > old.len() {
+        new.len()
+    } else {
+        let back = old[prefix..common]
+            .rchunks_exact(BLOCK)
+            .zip(new[prefix..].rchunks_exact(BLOCK))
+            .take_while(|(a, b)| a == b)
+            .count()
+            * BLOCK;
+        let edge = common - back;
+        edge - old[prefix..edge]
+            .iter()
+            .zip(&new[prefix..edge])
+            .rev()
+            .take_while(|(a, b)| a == b)
+            .count()
+    };
+    prefix..end
+}
+
+impl VisibleTiles {
+    /// Return true when the device-local copy will be ready on submit.
+    fn stage(&mut self, device: &Device) -> Result<bool, Render2dError> {
+        let next = &self.scratch;
+        if let Some(buffer) = self.resident.as_ref().filter(|b| b.len() >= next.len()) {
+            let span = changed_span(&self.bytes, next);
+            if !span.is_empty() {
+                if !device.can_defer_buffer_write(span.len()) {
+                    return Ok(false);
+                }
+                self.upload_bytes = span.len();
+                buffer.write_deferred(span.start, &next[span])?;
+            }
+        } else {
+            if !device.can_defer_buffer_write(next.len()) {
+                return Ok(false);
+            }
+            self.upload_bytes = next.len();
+            self.resident = Some(device.create_static_buffer_deferred(next)?);
+        }
+        std::mem::swap(&mut self.bytes, &mut self.scratch);
+        std::mem::swap(&mut self.cached_keys, &mut self.keys);
+        Ok(true)
+    }
+}
+
 /// A tile map layer: cells in chunks, each chunk's instances built once
 /// and kept until the chunk changes.
 ///
@@ -590,8 +667,9 @@ impl Chunk {
 /// most [`Self::set_rebuild_budget`] chunks a `prepare`, the ones in view
 /// first, so a streamed or generated region never hitches a frame and a
 /// cell painted every frame costs one small rebuild. What is in view and
-/// built is gathered into one per-frame instance stream and drawn in one
-/// draw.
+/// built is drawn in one draw. A change to this set or a rebuild
+/// gathers the instances again. Only the changed byte span is queued
+/// for upload. A full deferred queue falls back to a per-frame stream.
 ///
 /// **Order.** The gathered instances run in the order an editor draws an
 /// unchunked layer: row by row, top to bottom, left to right in each row
@@ -616,7 +694,7 @@ pub struct TileLayer {
     stream: Stream,
     uniform_bytes: [u8; UNIFORM_BYTES],
     frame_bytes: Vec<u8>,
-    band: Vec<(i32, i32)>,
+    instances: VisibleTiles,
     budget: Option<u32>,
     tint: [f32; 4],
     lit: bool,
@@ -662,7 +740,7 @@ impl TileLayer {
             stream: device.create_stream(64 * 1024)?,
             uniform_bytes: [0; UNIFORM_BYTES],
             frame_bytes: Vec::new(),
-            band: Vec::new(),
+            instances: VisibleTiles::default(),
             budget: Some(DEFAULT_REBUILD_BUDGET),
             tint: [1.0; 4],
             lit: false,
@@ -869,6 +947,7 @@ impl TileLayer {
         self.draws.clear();
         self.normal_draws.clear();
         self.stream.clear();
+        self.instances.upload_bytes = 0;
         let entry = renderer
             .texture(self.atlas.texture)
             .ok_or(Render2dError::StaleTexture)?;
@@ -889,19 +968,21 @@ impl TileLayer {
         self.write_block(camera, viewport, entry.extent);
 
         let count = if self.visible {
-            self.gather(view, reach, &mut stats)
+            self.gather(device, view, reach, &mut stats)?
         } else {
             0
         };
-        self.stream.prepare(device)?;
         stats.tiles = count;
         if count > 0 {
             let light_group = lighting.map_or(&renderer.unlit_group, Lighting2d::light_group);
-            let mut draw = Draw::new(&renderer.tile_pipelines[self.blend.index()])
+            let instances = |draw: Draw| match &self.instances.resident {
+                Some(buffer) if self.stream.is_empty() => draw.vertex_buffer(0, buffer, 0),
+                _ => draw.vertex_stream(0, self.stream.buffer(), 0),
+            };
+            let mut draw = instances(Draw::new(&renderer.tile_pipelines[self.blend.index()]))
                 .bind(0, &entry.group)
                 .bind(1, &self.group)
                 .bind(2, light_group)
-                .vertex_stream(0, self.stream.buffer(), 0)
                 .vertices(0, 6)
                 .instances(0, count);
             if let Some(rect) = self.view_rect {
@@ -917,10 +998,9 @@ impl TileLayer {
             self.draws.push(draw);
             if self.lit {
                 self.normal_draws.push(
-                    Draw::new(&renderer.tile_normal)
+                    instances(Draw::new(&renderer.tile_normal))
                         .bind(0, &entry.group)
                         .bind(1, &self.group)
-                        .vertex_stream(0, self.stream.buffer(), 0)
                         .vertices(0, 6)
                         .instances(0, count),
                 );
@@ -979,6 +1059,11 @@ impl TileLayer {
                     continue;
                 }
                 build_chunk(&desc, cx, cy, chunk, tile_count);
+                // Even when hidden, an edited chunk might belong to the
+                // last visible set the buffer still holds.
+                if self.instances.cached_keys.binary_search(&(cy, cx)).is_ok() {
+                    self.instances.cached_keys.clear();
+                }
                 chunk.dirty = false;
                 budget -= 1;
                 stats.rebuilt += 1;
@@ -992,60 +1077,62 @@ impl TileLayer {
         stats
     }
 
-    /// Copy every chunk in `view` into the stream in row-major order:
-    /// band by band (a band is one row of chunks), then row by row inside
-    /// the band, each row's unshifted cells across every chunk of the
-    /// band before its shifted ones. Returns the instance count.
-    fn gather(&mut self, view: Rect, reach: Vec2, stats: &mut TileStats) -> u32 {
+    /// One draw in global row order. A band is one row of chunks. In
+    /// each cell row, unshifted cells precede shifted ones across the band.
+    fn gather(
+        &mut self,
+        device: &Device,
+        view: Rect,
+        reach: Vec2,
+        stats: &mut TileStats,
+    ) -> Result<u32, Render2dError> {
         let n = self.desc.chunk_size as usize;
         let mut count = 0u32;
-        let mut current_band = None;
-        self.band.clear();
-        let mut keys = self.chunks.iter();
-        loop {
-            let next = keys.next();
-            let band_ends = match (next, current_band) {
-                (Some((&(cy, _), _)), Some(band)) => cy != band,
-                (None, _) => true,
-                (Some(_), None) => false,
-            };
-            if band_ends && !self.band.is_empty() {
-                if let [only] = self.band[..] {
-                    // One chunk in the band: its bytes are already in order.
-                    if let Some(chunk) = self.chunks.get(&only) {
-                        self.stream.push(&chunk.bytes);
-                        count += chunk.count();
-                    }
-                } else {
-                    for row in 0..n {
-                        for part in 0..2 {
-                            for key in &self.band {
-                                if let Some(chunk) = self.chunks.get(key) {
-                                    let bytes = chunk.part(row, part);
-                                    self.stream.push(bytes);
-                                    #[allow(
-                                        clippy::cast_possible_truncation,
-                                        reason = "a chunk row holds at most 256 instances"
-                                    )]
-                                    let instances = (bytes.len() / INSTANCE_BYTES) as u32;
-                                    count += instances;
-                                }
-                            }
+        let visible = &mut self.instances;
+        visible.keys.clear();
+        for (&(cy, cx), chunk) in &self.chunks {
+            if chunk.count() > 0 && chunk_bounds(&self.desc, cx, cy, reach).intersects(view) {
+                visible.keys.push((cy, cx));
+                stats.visible += 1;
+                count = count
+                    .checked_add(chunk.count())
+                    .ok_or(Render2dError::TooMany {
+                        what: "visible tiles",
+                    })?;
+            }
+        }
+        if count == 0 || visible.keys == visible.cached_keys {
+            return Ok(count);
+        }
+        visible.scratch.clear();
+        for band in visible.keys.chunk_by(|a, b| a.0 == b.0) {
+            if let [only] = band {
+                visible.scratch.extend_from_slice(&self.chunks[only].bytes);
+            } else {
+                for row in 0..n {
+                    for part in 0..2 {
+                        for key in band {
+                            visible
+                                .scratch
+                                .extend_from_slice(self.chunks[key].part(row, part));
                         }
                     }
                 }
-                self.band.clear();
-            }
-            let Some((&(cy, cx), chunk)) = next else {
-                break;
-            };
-            current_band = Some(cy);
-            if chunk.count() > 0 && chunk_bounds(&self.desc, cx, cy, reach).intersects(view) {
-                self.band.push((cy, cx));
-                stats.visible += 1;
             }
         }
-        count
+        if !visible.stage(device)? {
+            visible.upload_bytes = visible.scratch.len();
+            self.stream.push(&visible.scratch);
+            self.stream.prepare(device)?;
+        }
+        Ok(count)
+    }
+
+    /// Instance bytes queued or streamed by the last successful prepare.
+    /// Zero when the same visible geometry can be drawn again.
+    #[must_use]
+    pub fn instance_upload_bytes(&self) -> usize {
+        self.instances.upload_bytes
     }
 
     /// The layer's uniform block for this frame (see `tile.vert`).
@@ -1107,14 +1194,18 @@ impl TileLayer {
         &self.normal_draws
     }
 
-    /// The layer block, the animation table and the gathered instances,
+    /// The layer block, the animation table and an optional fallback stream,
     /// for `Frame::writes`.
     #[must_use]
     pub fn writes(&self) -> [BufferWrite<'_>; 3] {
         [
             BufferWrite::new(&self.uniform, 0, &self.uniform_bytes),
             BufferWrite::new(&self.frames, 0, &self.frame_bytes),
-            self.stream.write(),
+            if self.stream.is_empty() {
+                BufferWrite::EMPTY
+            } else {
+                self.stream.write()
+            },
         ]
     }
 
@@ -1255,6 +1346,35 @@ mod tests {
         assert_eq!((s.x, s.y, s.width, s.height), (10, 20, 30, 40));
         let s = scissor_of(Rect::from_xywh(-50.0, 0.0, 20.0, 5.0));
         assert_eq!((s.width, s.height), (0, 5));
+    }
+
+    #[test]
+    fn uploads_include_new_bytes_after_a_shorter_slice() {
+        let old = [0; 1025];
+        for i in [0, 1, 255, 256, 511, 512, 1024] {
+            let mut next = old;
+            next[i] = 9;
+            assert_eq!(changed_span(&old, &next), i..i + 1);
+        }
+        assert_eq!(changed_span(&old, &old), 1025..1025);
+        assert_eq!(changed_span(&[1, 2], &[1, 2, 3, 4]), 2..4);
+        assert_eq!(changed_span(&[1, 2, 3, 4], &[1, 2]), 2..2);
+        assert_eq!(changed_span(&[1, 2, 3, 4], &[1, 3, 2, 4]), 1..3);
+    }
+
+    #[test]
+    fn columns_stagger_even_cells_and_clamp_chunk_sizes() {
+        let desc = TileLayerDesc::new(Vec2::new(10.0, 20.0)).shape(GridShape::Staggered {
+            axis: StaggerAxis::X,
+            index: StaggerIndex::Even,
+            side: 2.0,
+        });
+        assert_eq!(desc.cell_position(0, 0), Vec2::new(0.0, 10.0));
+        assert_eq!(desc.cell_position(-1, 0), Vec2::new(-6.0, 0.0));
+        assert_eq!(desc.chunk_size(0).chunk_size, 1);
+        assert_eq!(desc.chunk_size(257).chunk_size, 256);
+        let empty = Chunk::new(Box::new([TileCell::EMPTY]));
+        assert_eq!(empty.part(0, 0), []);
     }
 
     #[test]

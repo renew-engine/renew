@@ -670,3 +670,248 @@ fn soft_shadows_are_the_same_across_the_row_seam() {
     );
     assert_clean(&device);
 }
+
+/// Changing a cell changes only its bytes on the device. Preparing
+/// several times, hiding, erasing and a busy queue all keep draw order.
+#[test]
+fn visible_tiles_stay_resident_until_their_bytes_change() {
+    use renew_render2d::BlendMode;
+    let Some(device) = device() else { return };
+    let mut renderer = Renderer2d::new(&device, Format::Rgba8Srgb).expect("renderer");
+    let sheet = two_tiles(&device, &mut renderer);
+    let mut target = device
+        .create_offscreen_target_with(extent(64, 64), Format::Rgba8Srgb)
+        .expect("target");
+    let atlas = TileAtlas::new(sheet);
+    assert!(atlas.is_empty());
+    let desc = TileLayerDesc::new(Vec2::splat(16.0))
+        .chunk_size(2)
+        .texel_scale(1.0)
+        .tile_offset(Vec2::ZERO);
+    let mut layer = TileLayer::new(&device, &renderer, atlas, desc).expect("layer");
+    assert_eq!(layer.atlas().texture(), sheet);
+    assert_eq!(layer.desc(), desc);
+    assert!(layer.atlas_mut().animate(0, &[(0, 1.0)]).is_err());
+    for _ in 0..5 {
+        layer.atlas_mut().push(BLUE, 0);
+    }
+    layer.atlas_mut().push(RED, 0);
+    for i in 0..5 {
+        layer.atlas_mut().animate(i, &[(i, 1.0)]).unwrap();
+    }
+    assert_eq!(layer.atlas().frame_at(100, 1.0), 100);
+    layer.set_rebuild_budget(None);
+    let blue = TileCell::new(0).unwrap();
+    let red = TileCell::new(5).unwrap();
+    assert!(layer.set_chunk([0, 0], &[blue; 3]).is_err());
+    layer.set_chunk([0, 0], &[red; 4]).unwrap();
+    layer.set_chunk([0, 0], &[blue; 4]).unwrap();
+    assert_eq!(layer.cell([1, 1]), blue);
+    assert_eq!(layer.cell([-1, 1]), TileCell::EMPTY);
+    layer.set_chunk([i32::MAX, 0], &[blue; 4]).unwrap();
+    layer.set_tint([1.0; 4]);
+    layer.set_blend(BlendMode::Alpha);
+    layer.set_pixel_snap(true);
+    layer.set_view_rect(Some(renew_math::Rect::from_min_max(
+        Vec2::ZERO,
+        Vec2::splat(64.0),
+    )));
+    let mut render = |layer: &mut TileLayer| render_layer(&device, &renderer, &mut target, layer);
+    let first = render(&mut layer);
+    assert_eq!(pixel(&first, 64, 8, 8), [0, 0, 255, 255]);
+    assert_eq!(layer.instance_upload_bytes(), 48);
+    assert_eq!(render(&mut layer), first);
+    assert_eq!(layer.instance_upload_bytes(), 0);
+    layer.set_cell([0, 0], blue);
+    layer.mark_dirty([17, 18]);
+    assert_eq!(render(&mut layer), first);
+    assert_eq!(layer.stats().rebuilt, 0);
+    layer.mark_dirty([0, 0]);
+    assert_eq!(render(&mut layer), first);
+    assert_eq!(layer.instance_upload_bytes(), 0);
+    layer.set_cell([1, 1], red);
+    assert_eq!(pixel(&render(&mut layer), 64, 24, 24), [255, 0, 0, 255]);
+    assert_eq!(layer.instance_upload_bytes(), 1);
+    layer.set_visible(false);
+    layer.set_cell([1, 1], blue);
+    assert_eq!(pixel(&render(&mut layer), 64, 24, 24), [0, 0, 0, 255]);
+    layer.set_visible(true);
+    assert_eq!(render(&mut layer), first);
+    assert_eq!(layer.instance_upload_bytes(), 1);
+    let busy = device
+        .create_static_buffer_deferred(&vec![0; 32 * 1024 * 1024])
+        .unwrap();
+    drop(busy);
+    // A brand new layer also streams when no initial upload will fit.
+    let mut second = TileLayer::new(&device, &renderer, layer.atlas().clone(), desc).unwrap();
+    second.set_cell([0, 0], blue);
+    second
+        .prepare(
+            &device,
+            &renderer,
+            &Camera2d::new(Vec2::ZERO),
+            Vec2::splat(64.0),
+            0.0,
+            None,
+        )
+        .unwrap();
+    assert_eq!(second.instance_upload_bytes(), 12);
+    layer.set_cell([1, 1], red);
+    assert_eq!(pixel(&render(&mut layer), 64, 24, 24), [255, 0, 0, 255]);
+    assert_eq!(layer.instance_upload_bytes(), 48);
+    assert_eq!(pixel(&render(&mut layer), 64, 24, 24), [255, 0, 0, 255]);
+    assert_eq!(layer.instance_upload_bytes(), 1);
+    layer.remove_chunk([0, 0]);
+    assert_eq!(pixel(&render(&mut layer), 64, 24, 24), [0, 0, 0, 255]);
+    assert!(format!("{layer:?}").contains("chunks: 1"));
+    assert_clean(&device);
+}
+
+#[test]
+fn replacing_a_texture_never_retargets_queued_sprites() {
+    use renew_render2d::{LayerSort, MAX_VIEWS, Render2dError};
+    let Some(device) = device() else { return };
+    let mut renderer = Renderer2d::new(&device, Format::Rgba8Srgb).unwrap();
+    assert_eq!(renderer.format(), Format::Rgba8Srgb);
+    let texels = [255; 16];
+    let normals = [128, 128, 255, 255].repeat(4);
+    let raw = TextureSource::new(extent(2, 2), &texels);
+    assert!(matches!(
+        renderer.add_texture(&device, &TextureSource::new(extent(2, 2), &[])),
+        Err(Render2dError::TextureBytes {
+            expected: 16,
+            actual: 0
+        })
+    ));
+    assert!(matches!(
+        renderer.add_texture(&device, &raw.normal_map(&[0])),
+        Err(Render2dError::TextureBytes {
+            expected: 16,
+            actual: 1
+        })
+    ));
+    let old = renderer
+        .add_texture(
+            &device,
+            &raw.normal_map(&normals).mipmaps(true).dilate(false),
+        )
+        .unwrap();
+    assert_eq!(renderer.has_normal_map(old), Some(true));
+    assert_eq!(renderer.texture_extent(old), Some(extent(2, 2)));
+    assert_eq!(renderer.texture_layers(old), Some(1));
+    let mut scene = SpriteScene::new(&device).unwrap();
+    let camera = Camera2d::new(Vec2::ZERO);
+    let view = Vec2::splat(32.0);
+    scene.begin(&camera, view);
+    let secondary = scene.add_view(&camera).unwrap();
+    for _ in 2..MAX_VIEWS {
+        assert!(scene.add_view(&camera).is_some());
+    }
+    assert!(scene.add_view(&camera).is_none());
+    scene.begin(&camera, view);
+    scene.set_layer_sort(0, LayerSort::default());
+    scene.set_layer_sort(0, LayerSort::Depth);
+    scene.set_pixel_snap(true);
+    let sprite = Sprite::new(
+        Region {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 2,
+        },
+        0.0,
+        0.0,
+    );
+    let draw = SpriteDraw::new(old).depth(0.5);
+    assert_eq!(draw.texture(), old);
+    scene.push(&draw.view(secondary), &sprite);
+    assert!(scene.is_empty());
+    scene.push(&draw, &sprite);
+    assert_eq!(scene.viewport(), view);
+    assert_eq!(scene.len(), 1);
+    renderer.remove_texture(old);
+    renderer.remove_texture(old);
+    let new = renderer.add_texture(&device, &raw).unwrap();
+    assert_ne!(new, old);
+    assert_eq!(renderer.texture_extent(old), None);
+    assert_eq!(renderer.has_normal_map(new), Some(false));
+    assert!(renderer.update_texture(new, 0, [0, 0, 1, 1], &[]).is_err());
+    assert!(
+        renderer
+            .update_texture(new, 0, [0, 0, u32::MAX, u32::MAX], &[])
+            .is_err()
+    );
+    renderer
+        .update_texture(new, 0, [0, 0, 1, 1], &[255; 4])
+        .unwrap();
+    scene.push(&SpriteDraw::new(new), &sprite);
+    for _ in 0..2 {
+        scene.prepare(&device, &renderer, None).unwrap();
+        assert_eq!((scene.stats().skipped, scene.stats().drawn), (2, 1));
+    }
+    assert!(format!("{renderer:?}").contains("textures: 1"));
+    assert!(format!("{scene:?}").contains("sprites: 2"));
+    assert_clean(&device);
+}
+
+#[test]
+fn resized_lighting_bins_nearby_edges_and_culls_distant_lights() {
+    let Some(device) = device() else { return };
+    let renderer = Renderer2d::new(&device, Format::Rgba8Srgb).unwrap();
+    let mut lighting = Lighting2d::new(
+        &device,
+        &renderer,
+        &LightingDesc::new(extent(16, 16)).max_shadow_lights(3),
+    )
+    .unwrap();
+    let shadow_extent = lighting.shadow_map().extent();
+    lighting.resize(&device, extent(0, 0)).unwrap();
+    assert_eq!(lighting.normal_image().extent(), extent(1, 1));
+    lighting.resize(&device, extent(128, 128)).unwrap();
+    assert_eq!(lighting.light_image().extent(), extent(128, 128));
+    assert_eq!(lighting.shadow_map().extent(), shadow_extent);
+    lighting.begin(Color::WHITE);
+    lighting.push_light(
+        &Light2d::spot(Vec2::ZERO, 10.0, Color::WHITE, Vec2::X, 1.0)
+            .inner_radius(1.0)
+            .cone(1.0, 0.5)
+            .shadows(0.0)
+            .shadow_strength(0.5),
+    );
+    lighting.push_light(&Light2d::point(Vec2::splat(200.0), 5.0, Color::WHITE));
+    lighting.push_occluder(&[Vec2::X], false, OccluderCasting::AllEdges);
+    for x in 1..=100 {
+        lighting.push_occluder(
+            &[Vec2::new(x as f32, -1.0), Vec2::new(x as f32, 1.0)],
+            false,
+            OccluderCasting::AllEdges,
+        );
+    }
+    assert_eq!(lighting.counts(), (2, 100));
+    lighting
+        .prepare(&device, &Camera2d::new(Vec2::ZERO), Vec2::splat(128.0))
+        .unwrap();
+    let stats = lighting.stats();
+    assert_eq!(
+        (
+            stats.lights,
+            stats.culled,
+            stats.shadowed,
+            stats.shadow_edges
+        ),
+        (1, 1, 1, 9)
+    );
+    assert!(format!("{lighting:?}").contains("edges: 100"));
+    lighting.begin(Color::WHITE);
+    lighting
+        .prepare(&device, &Camera2d::new(Vec2::ZERO), Vec2::splat(128.0))
+        .unwrap();
+    assert_eq!(lighting.stats().lights, 0);
+    lighting.push_light(&Light2d::point(Vec2::ZERO, 10.0, Color::WHITE).shadows(0.0));
+    lighting
+        .prepare(&device, &Camera2d::new(Vec2::ZERO), Vec2::splat(128.0))
+        .unwrap();
+    assert_eq!(lighting.stats().shadowed, 1);
+    assert_eq!(lighting.stats().shadow_edges, 0);
+    assert_clean(&device);
+}

@@ -825,9 +825,9 @@ impl Lighting2d {
             .sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         let rows = (self.desc.max_shadow_lights as usize).min(self.rank.len());
         for (row, &(_, index)) in (0u32..).zip(&self.rank[..rows]) {
-            if let Some(slot) = self.rows_of.get_mut(index as usize) {
-                *slot = row;
-            }
+            // The rank stores only indices into this frame's lights,
+            // for which rows_of was sized before the sort.
+            self.rows_of[index as usize] = row;
         }
         stats.shadowed = u32::try_from(rows).unwrap_or(u32::MAX);
         stats.shadow_overflow = u32::try_from(self.rank.len() - rows).unwrap_or(u32::MAX);
@@ -1073,9 +1073,8 @@ impl EdgeGrid {
                     let stamp = &mut self.stamps[item as usize];
                     if *stamp != self.query {
                         *stamp = self.query;
-                        if let Some(edge) = edges.get(item as usize) {
-                            report(edge);
-                        }
+                        // The grid and stamps are built from this edge slice.
+                        report(&edges[item as usize]);
                     }
                 }
             }
@@ -1146,6 +1145,8 @@ mod tests {
         let mut grid = EdgeGrid::default();
         grid.build(&edges);
         let area = Rect::from_center_size(Vec2::new(60.0, 40.0), Vec2::splat(30.0));
+        grid.stamps.fill(1);
+        grid.query = u32::MAX;
         for _ in 0..2 {
             let mut seen = Vec::new();
             grid.query(area, &edges, &mut |e: &Edge| seen.push(e.a));
@@ -1163,7 +1164,40 @@ mod tests {
     }
 
     #[test]
+    fn non_finite_edges_and_distant_queries_have_no_candidates() {
+        let edges = [
+            Edge {
+                a: Vec2::ZERO,
+                b: Vec2::ONE,
+                rule: 0.0,
+                outward: Vec2::X,
+            },
+            Edge {
+                a: Vec2::splat(f32::NAN),
+                b: Vec2::ONE,
+                rule: 0.0,
+                outward: Vec2::X,
+            },
+        ];
+        let mut grid = EdgeGrid::default();
+        grid.build(&edges);
+        let mut seen = Vec::new();
+        for start in [-2.0, 3.0, f32::INFINITY, 0.0] {
+            grid.query(
+                Rect::from_min_size(Vec2::splat(start), Vec2::ONE),
+                &edges,
+                &mut |edge| seen.push(edge.a),
+            );
+        }
+        assert_eq!(seen, [Vec2::ZERO]);
+    }
+
+    #[test]
     fn segment_distance_clamps_to_the_ends() {
+        assert_eq!(
+            segment_distance_squared(Vec2::ONE, Vec2::ZERO, Vec2::ZERO),
+            2.0
+        );
         let a = Vec2::new(0.0, 0.0);
         let b = Vec2::new(10.0, 0.0);
         assert_eq!(segment_distance_squared(Vec2::new(5.0, 3.0), a, b), 9.0);

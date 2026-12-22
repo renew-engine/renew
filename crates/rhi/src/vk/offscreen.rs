@@ -1141,7 +1141,7 @@ impl OffscreenTarget {
             owner: &self.life,
             stamp: self.shared.next_serial(),
         };
-        crate::vk::frame::write_buffers(&self.shared, frame, at, &mut self.general);
+        crate::vk::frame::write_buffers(&self.shared, frame, at, &mut self.general)?;
         let surface = crate::vk::frame::SurfaceInfo {
             image: self.image,
             view: self.view,

@@ -258,6 +258,13 @@ fn large_scene_frame_cost() {
             )
             .expect("tiles");
         gather_total += g.elapsed().as_secs_f64();
+        if frame > 0 {
+            assert_eq!(
+                layer.instance_upload_bytes(),
+                0,
+                "an unchanged map was copied"
+            );
+        }
         let [l1, l2, l3] = layer.writes();
         let t = Instant::now();
         target
