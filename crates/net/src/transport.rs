@@ -139,6 +139,14 @@ const INITIAL_RTO_US: u64 = 250_000;
 /// Buffers kept for reuse once returned.
 const POOL_LIMIT: usize = 256;
 
+/// Reuse bounded storage for both sent and reassembled payloads.
+fn recycle(pool: &mut Vec<Vec<u8>>, mut buf: Vec<u8>) {
+    if pool.len() < POOL_LIMIT {
+        buf.clear();
+        pool.push(buf);
+    }
+}
+
 /// A sentinel for "never sent, or due again now".
 const DUE_NOW: u64 = u64::MAX;
 
@@ -1200,11 +1208,8 @@ impl Transport {
         buf
     }
 
-    fn give_buffer(&mut self, mut buf: Vec<u8>) {
-        if self.pool.len() < POOL_LIMIT {
-            buf.clear();
-            self.pool.push(buf);
-        }
+    fn give_buffer(&mut self, buf: Vec<u8>) {
+        recycle(&mut self.pool, buf);
     }
 
     /// Queues `payload` on `channel`. `now_us` stamps it for the channel's
@@ -1247,9 +1252,10 @@ impl Transport {
         let mut buf = self.take_buffer(payload.len());
         buf.copy_from_slice(payload);
         let mut evicted = None;
-        let Some(ch) = self.send.get_mut(index) else {
-            return Err(SendError::NoSuchChannel { channel });
-        };
+        let ch = self
+            .send
+            .get_mut(index)
+            .ok_or(SendError::NoSuchChannel { channel })?;
         if !ch.has_pending()
             && let Some(floor) = floor
         {
@@ -1320,18 +1326,12 @@ impl Transport {
             if ch.config.kind.is_reliable() || ttl == 0 {
                 continue;
             }
-            while let Some(front) = ch.queue.front() {
-                if now_us.saturating_sub(front.queued_us) <= ttl {
-                    break;
-                }
-                if let Some(old) = ch.queue.pop_front() {
-                    dropped = dropped.saturating_add(1);
-                    if self.pool.len() < POOL_LIMIT {
-                        let mut buf = old.buf;
-                        buf.clear();
-                        self.pool.push(buf);
-                    }
-                }
+            while let Some(old) = ch
+                .queue
+                .pop_front_if(|front| now_us.saturating_sub(front.queued_us) > ttl)
+            {
+                dropped = dropped.saturating_add(1);
+                recycle(&mut self.pool, old.buf);
             }
         }
         self.stats.unreliable_dropped = self.stats.unreliable_dropped.saturating_add(dropped);
@@ -1865,7 +1865,7 @@ impl Transport {
         }
         let mut chunks = core::mem::take(&mut self.scratch_chunks);
         chunks.clear();
-        if let Err(error) = self.parse_chunks(&mut r, &mut chunks) {
+        if let Err(error) = self.parse_chunks(&mut r, &mut chunks, now_us) {
             self.scratch_chunks = chunks;
             return Err(error);
         }
@@ -1909,9 +1909,16 @@ impl Transport {
         }
         if eliciting {
             self.ack_pending = true;
-            if self.pending_acks.len() < usize::from(RECEIVED_WINDOW) {
-                self.pending_acks.push(sequence);
+            if self.pending_acks.len() == usize::from(RECEIVED_WINDOW) {
+                // A long run of packets that need no ack may even have
+                // wrapped the sequence space. Keep only distinct numbers
+                // still held by the ring, excluding the one we just added.
+                self.pending_acks
+                    .retain(|s| *s != sequence && self.received.contains(*s));
+                self.pending_acks.sort_unstable();
+                self.pending_acks.dedup();
             }
+            self.pending_acks.push(sequence);
         }
         self.stats.packets_received = self.stats.packets_received.saturating_add(1);
         self.stats.bytes_received = self
@@ -2002,11 +2009,7 @@ impl Transport {
                 {
                     p.message.active = false;
                     *held_bytes = held_bytes.saturating_sub(p.message.charge);
-                    let mut buf = core::mem::take(&mut p.message.buf);
-                    if pool.len() < POOL_LIMIT {
-                        buf.clear();
-                        pool.push(buf);
-                    }
+                    recycle(pool, core::mem::take(&mut p.message.buf));
                 }
             }
         }
@@ -2038,6 +2041,7 @@ impl Transport {
         &self,
         r: &mut ByteReader<'_>,
         chunks: &mut Vec<ChunkView>,
+        now_us: u64,
     ) -> Result<(), DecodeError> {
         let fragment_bytes = self.fragment_bytes;
         while !r.is_empty() {
@@ -2100,30 +2104,50 @@ impl Transport {
                 claim: 0,
                 base: false,
             };
-            view.claim = self.classify(&mut view, at)?;
+            view.claim = self.classify(&mut view, at, now_us)?;
             chunks.push(view);
+        }
+        // The channel tables still describe the world before this packet.
+        // Check for conflicting counts *within* it before applying anything.
+        // Sort the scratch space in place, then restore wire order. A scan
+        // of every earlier chunk per fragment would be quadratic.
+        if chunks.len() > 1 && chunks.iter().any(|c| c.fragments > 1) {
+            chunks.sort_unstable_by_key(|c| (c.channel, c.id, c.start));
+            for pair in chunks.array_windows::<2>() {
+                let [a, b] = pair;
+                if a.channel == b.channel && a.id == b.id && a.fragments != b.fragments {
+                    let header = if b.fragments > 1 {
+                        FRAGMENT_HEADER_BYTES
+                    } else {
+                        CHUNK_HEADER_BYTES
+                    };
+                    return Err(fragment_count_mismatch(b.start.saturating_sub(header)));
+                }
+            }
+            chunks.sort_unstable_by_key(|c| c.start);
         }
         Ok(())
     }
 
     /// Decides whether a validated chunk is wanted and how many bytes of
     /// receive buffer it would newly claim, against the channel's state.
-    fn classify(&self, view: &mut ChunkView, at: usize) -> Result<usize, DecodeError> {
+    fn classify(&self, view: &mut ChunkView, at: usize, now_us: u64) -> Result<usize, DecodeError> {
         let fragmented = view.fragments > 1;
         let claim = if fragmented {
             usize::from(view.fragments).saturating_mul(self.fragment_bytes)
         } else {
             view.len
         };
-        let ch = self.receive.get(usize::from(view.channel)).ok_or_else(|| {
-            DecodeError::new(
+        let ch = self
+            .receive
+            .get(usize::from(view.channel))
+            .ok_or(DecodeError::new(
                 at,
                 "channel",
                 DecodeErrorKind::UnknownTag {
                     value: view.channel.into(),
                 },
-            )
-        })?;
+            ))?;
         let id = view.id;
         if ch.kind.is_reliable() {
             let distance = id.wrapping_sub(ch.base);
@@ -2168,11 +2192,11 @@ impl Transport {
             view.ignore = true;
             return Ok(0);
         }
-        match ch
-            .partial
-            .iter()
-            .find(|p| p.message.active && p.message.id == id)
-        {
+        match ch.partial.iter().find(|p| {
+            p.message.active
+                && p.message.id == id
+                && now_us.saturating_sub(p.message.started_us) <= REASSEMBLY_TIMEOUT_US
+        }) {
             Some(p) => {
                 if p.message.fragments != view.fragments {
                     return Err(fragment_count_mismatch(at));
@@ -2258,11 +2282,8 @@ impl Sink<'_> {
         buf
     }
 
-    fn give(&mut self, mut buf: Vec<u8>) {
-        if self.pool.len() < POOL_LIMIT {
-            buf.clear();
-            self.pool.push(buf);
-        }
+    fn give(&mut self, buf: Vec<u8>) {
+        recycle(self.pool, buf);
     }
 
     /// Hands a complete message to the application, carrying its charge
@@ -2284,6 +2305,11 @@ fn apply_reliable(
     fragment_bytes: usize,
 ) {
     let unordered = ch.kind == ChannelKind::ReliableUnordered;
+    // Earlier chunks in this packet may just have completed and
+    // retired the same id after the initial classification pass.
+    if chunk.id.wrapping_sub(ch.base) >= 0x8000 {
+        return;
+    }
     let Some(m) = ch.window.get_mut(usize::from(chunk.id % RELIABLE_WINDOW)) else {
         return;
     };
@@ -2446,9 +2472,8 @@ fn write_fragment(m: &mut InMessage, chunk: ChunkView, payload: &[u8], fragment_
     }
     let start = usize::from(chunk.fragment).saturating_mul(fragment_bytes);
     let end = start.saturating_add(payload.len());
-    if m.buf.len() < end {
-        m.buf.resize(end, 0);
-    }
+    // The full claim was reserved on the first fragment. The parser
+    // checks both the fragment length and the common count before apply.
     if let Some(dst) = m.buf.get_mut(start..end) {
         dst.copy_from_slice(payload);
     }
@@ -2467,6 +2492,29 @@ mod tests {
     #![allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
     use super::*;
+
+    #[test]
+    fn pending_acks_stay_bounded_when_only_empty_packets_span_a_wrap() {
+        let config = TransportConfig::new(&[ChannelConfig::new(ChannelKind::Unreliable)]);
+        let mut t = Transport::new(config).unwrap();
+        let mut data = [0u8; PACKET_HEADER_BYTES + CHUNK_HEADER_BYTES + 1];
+        data[PACKET_HEADER_BYTES + 4] = 1;
+        // Keep 512 pending numbers from an old turn. Only empty packets
+        // bridge the gap to a fresh run of the same numbers.
+        for sequence in 0..512u16 {
+            data[..2].copy_from_slice(&sequence.to_le_bytes());
+            t.receive_packet(0, &data).unwrap();
+        }
+        for sequence in [24_000u16, 48_000] {
+            data[..2].copy_from_slice(&sequence.to_le_bytes());
+            t.receive_packet(1, &data[..PACKET_HEADER_BYTES]).unwrap();
+        }
+        for sequence in 0..=512u16 {
+            data[..2].copy_from_slice(&sequence.to_le_bytes());
+            t.receive_packet(2, &data).unwrap();
+        }
+        assert!(t.pending_acks.len() <= usize::from(RECEIVED_WINDOW));
+    }
 
     #[test]
     fn sequence_comparison_wraps() {

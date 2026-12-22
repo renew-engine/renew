@@ -634,3 +634,234 @@ fn approval_keeps_unapproved_addresses_out_of_the_slots() {
     }
     assert_eq!(world.server.clients().count(), 1);
 }
+
+#[test]
+fn handshake_refusals_do_not_advance_the_client() {
+    use renew_net::connection::{ClientConfigError, MAX_CONNECT_PAYLOAD};
+    use renew_net::transport::TransportConfigError;
+    let mut cfg = client_config();
+    cfg.connect_payload = vec![0; MAX_CONNECT_PAYLOAD + 1];
+    let e = Client::new(cfg, SERVER, 1, 0).unwrap_err();
+    assert!(matches!(e, ClientConfigError::PayloadTooLarge { .. }));
+    assert!(e.to_string().contains("connect payload"));
+    let invalid = TransportConfigError::FragmentBytes;
+    assert_eq!(
+        ClientConfigError::Transport(invalid).to_string(),
+        invalid.to_string()
+    );
+    let mut c = Client::new(client_config(), SERVER, 1, 0).unwrap();
+    assert!(format!("{c:?}").contains("Requesting"));
+    assert_eq!(
+        c.send(0, b"wait", 0).unwrap_err().to_string(),
+        "not connected"
+    );
+    assert_eq!(
+        c.receive(0, address(2), &[]),
+        Err(ConnectionError::NotFromServer)
+    );
+    let mut deny = [0; 14];
+    deny[0] = 0xc5;
+    deny[1] = 1;
+    deny[9] = 5;
+    deny[11] = 1;
+    let e = c.receive(1, SERVER, &deny).unwrap_err();
+    assert!(e.to_string().contains("deny detail"));
+    deny[9] = 99;
+    assert!(
+        c.receive(2, SERVER, &deny)
+            .unwrap_err()
+            .to_string()
+            .contains("deny reason")
+    );
+    assert_eq!(c.state(), ClientState::Connecting);
+    c.update(u64::MAX);
+    assert_eq!(
+        c.state(),
+        ClientState::Disconnected(DisconnectReason::HandshakeTimedOut)
+    );
+    let mut early = Client::new(client_config(), SERVER, 2, 0).unwrap();
+    early.disconnect(7);
+    early.disconnect(8);
+    assert_eq!(
+        early.state(),
+        ClientState::Disconnected(DisconnectReason::Local(7))
+    );
+}
+
+#[test]
+fn an_accept_retry_is_idempotent_and_stale_handles_cannot_disconnect() {
+    let mut server = Server::new(server_config()).unwrap();
+    assert!(format!("{server:?}").contains("protocol_id"));
+    let mut c = Client::new(client_config(), SERVER, 4, 0).unwrap();
+    let response = response_from(&mut server, address(1), 4, 0);
+    server.receive(1, address(1), &response).unwrap();
+    let id = server.clients().next().unwrap();
+    assert_eq!(id.index(), 0);
+    let mut packet = [0; 1500];
+    let accept = server.next_outgoing(2, &mut packet).unwrap().unwrap();
+    for _ in 0..2 {
+        c.receive(2, SERVER, &packet[..accept.len]).unwrap();
+    }
+    assert!(matches!(
+        c.poll_event(),
+        Some(ClientEvent::Connected { index: 0 })
+    ));
+    assert!(c.poll_event().is_none());
+    assert_eq!(server.client_stats(id).unwrap().packets_received, 0);
+    assert_eq!(c.stats().packets_received, 0);
+    packet[0] = 0xc6;
+    packet[1..9].copy_from_slice(&0u64.to_le_bytes());
+    assert_eq!(
+        c.receive(3, SERVER, &packet[..9]),
+        Err(ConnectionError::WrongSessionKey)
+    );
+    assert_eq!(
+        c.send(254, b"test", 3).unwrap_err().to_string(),
+        "no channel 254"
+    );
+    server.disconnect(id, 5);
+    server.disconnect_after_flush(id, 6, 0, 3);
+    server.disconnect(id, 7);
+    assert!(server.client_stats(id).is_none());
+    assert!(matches!(
+        server.poll_event(),
+        Some(ServerEvent::Connected { .. })
+    ));
+    assert!(matches!(
+        server.poll_event(),
+        Some(ServerEvent::Disconnected {
+            reason: DisconnectReason::Local(5),
+            ..
+        })
+    ));
+    assert!(server.poll_event().is_none());
+}
+
+#[test]
+fn connection_errors_explain_which_peer_or_message_was_refused() {
+    use ConnectionError as Error;
+    for (error, clue) in [
+        (Error::WrongProtocol { found: 123 }, "0x7b"),
+        (Error::InvalidToken, "address"),
+        (Error::ExpiredToken, "expired"),
+        (Error::UnknownSender, "no connection"),
+        (Error::WrongSessionKey, "session key"),
+        (Error::Unexpected { tag: 0xab }, "0xab"),
+        (Error::NotFromServer, "server"),
+        (Error::Replayed, "closed"),
+    ] {
+        assert!(error.to_string().contains(clue));
+    }
+}
+
+#[test]
+fn pending_approvals_expire_and_rejected_retries_get_the_same_answer() {
+    let mut cfg = server_config();
+    cfg.require_approval = true;
+    cfg.max_clients = 1;
+    let expires = cfg.challenge_lifetime_us + 1;
+    let mut server = Server::new(cfg).unwrap();
+    let response = response_from(&mut server, address(1), 1, 0);
+    for _ in 0..2 {
+        server.receive(1, address(1), &response).unwrap();
+    }
+    let Some(ServerEvent::ApprovalRequested { request, .. }) = server.poll_event() else {
+        panic!("missing request")
+    };
+    assert!(server.poll_event().is_none());
+    server.update(expires);
+    assert!(
+        server
+            .approve(request, expires)
+            .unwrap_err()
+            .to_string()
+            .contains("no such")
+    );
+    server.reject(request, 3);
+    let mut buf = [0; 1500];
+    assert!(server.next_outgoing(expires, &mut buf).unwrap().is_none());
+
+    // Overflow the bounded recent-history ring, retaining each latest denial.
+    for nonce in 2..20 {
+        let response = response_from(&mut server, address(1), nonce, expires);
+        server.receive(expires, address(1), &response).unwrap();
+        let Some(ServerEvent::ApprovalRequested { request, .. }) = server.poll_event() else {
+            panic!("missing request")
+        };
+        server.reject(request, 17);
+        server.receive(expires, address(1), &response).unwrap();
+        let len = server
+            .next_outgoing(expires, &mut buf)
+            .unwrap()
+            .unwrap()
+            .len;
+        let first = buf[..len].to_vec();
+        let len = server
+            .next_outgoing(expires, &mut buf)
+            .unwrap()
+            .unwrap()
+            .len;
+        assert_eq!(&buf[..len], first);
+        assert!(server.poll_event().is_none());
+    }
+    assert_eq!(server.clients().count(), 0);
+}
+
+#[test]
+fn approval_cannot_overcommit_the_last_slot() {
+    let mut cfg = server_config();
+    cfg.max_clients = 1;
+    cfg.require_approval = true;
+    let mut server = Server::new(cfg).unwrap();
+    let first = response_from(&mut server, address(1), 1, 0);
+    let second = response_from(&mut server, address(2), 2, 0);
+    server.receive(1, address(1), &first).unwrap();
+    let Some(ServerEvent::ApprovalRequested { request, .. }) = server.poll_event() else {
+        panic!("first")
+    };
+    let id = server.approve(request, 1).unwrap();
+    assert!(matches!(
+        server.poll_event(),
+        Some(ServerEvent::Connected { .. })
+    ));
+    server.receive(2, address(2), &second).unwrap();
+    let Some(ServerEvent::ApprovalRequested { request, .. }) = server.poll_event() else {
+        panic!("second")
+    };
+    assert!(
+        server
+            .approve(request, 2)
+            .unwrap_err()
+            .to_string()
+            .contains("slot")
+    );
+    assert_eq!(server.address(id), Some(address(1)));
+}
+
+#[test]
+fn handshake_reply_backpressure_is_bounded_and_counted() {
+    let mut server = Server::new(server_config()).unwrap();
+    let mut client = Client::new(client_config(), SERVER, 1, 0).unwrap();
+    let mut buf = [0; 1500];
+    let len = client.next_outgoing(0, &mut buf).unwrap().unwrap();
+    for _ in 0..300 {
+        server.receive(0, address(1), &buf[..len]).unwrap();
+    }
+    let mut emitted = 0u64;
+    while server.next_outgoing(1, &mut buf).unwrap().is_some() {
+        emitted += 1;
+    }
+    assert!(emitted > 0 && emitted < 300);
+    assert_eq!(server.stats().replies_dropped, 300 - emitted);
+}
+
+#[test]
+fn a_short_hello_buffer_does_not_consume_a_retry() {
+    let mut client = Client::new(client_config(), SERVER, 1, 0).unwrap();
+    let error = client.next_outgoing(0, &mut []).unwrap_err();
+    assert_eq!(error.available, 0);
+    assert_eq!(
+        client.next_outgoing(0, &mut [0; HANDSHAKE_BYTES]).unwrap(),
+        Some(HANDSHAKE_BYTES)
+    );
+}

@@ -1466,14 +1466,13 @@ impl<S> RollbackSession<S> {
             let Some(index) = self.remote_digest_index(peer, entry.frame) else {
                 continue;
             };
-            let Some(Some(held)) = self.remote_digests.get(index).copied() else {
+            let Some(Some(held)) = self.remote_digests.get_mut(index) else {
                 continue;
             };
             if held.entry.frame == entry.frame && !held.compared {
-                if let Some(Some(stored)) = self.remote_digests.get_mut(index) {
-                    stored.compared = true;
-                }
-                self.compare_digests(peer, entry.frame, entry.digest, held.entry.digest);
+                held.compared = true;
+                let remote = held.entry.digest;
+                self.compare_digests(peer, entry.frame, entry.digest, remote);
             }
         }
     }

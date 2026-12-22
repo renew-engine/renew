@@ -417,3 +417,204 @@ fn declared_loss_tracks_real_loss_on_a_reordering_path() {
     );
     assert!((f64::from(stats.loss_ppm) / 1e6 - dropped).abs() < 0.06);
 }
+
+#[test]
+fn the_fragment_count_must_agree_even_within_one_packet() {
+    for kind in [ChannelKind::ReliableOrdered, ChannelKind::Unreliable] {
+        let mut cfg = TransportConfig::new(&[ChannelConfig::new(kind)]);
+        cfg.fragment_bytes = 4;
+        cfg.max_message_bytes = 12;
+        let mut receiver = Transport::new(cfg).unwrap();
+        let bad = packet(1, &[(0, 0, 2, b"abcd"), (0, 2, 3, b"x")]);
+        assert_eq!(
+            receiver.receive_packet(0, &bad).unwrap_err().field,
+            "fragment count"
+        );
+        assert_eq!(receiver.stats().receive_buffer_bytes, 0);
+        let first = packet(1, &[(0, 0, 2, b"abcd")]);
+        receiver.receive_packet(1, &first).unwrap();
+        let wrong = packet(2, &[(0, 2, 3, b"x")]);
+        assert_eq!(
+            receiver.receive_packet(2, &wrong).unwrap_err().field,
+            "fragment count"
+        );
+        let tail = packet(2, &[(0, 1, 2, b"e")]);
+        receiver.receive_packet(3, &tail).unwrap();
+        assert_eq!(receiver.next_message().unwrap().payload, b"abcde");
+    }
+}
+
+#[test]
+fn an_expired_partial_does_not_constrain_a_new_message_with_the_same_id() {
+    let mut cfg = TransportConfig::new(&[ChannelConfig::new(ChannelKind::Unreliable)]);
+    cfg.fragment_bytes = 4;
+    cfg.max_message_bytes = 12;
+    let mut receiver = Transport::new(cfg).unwrap();
+    receiver
+        .receive_packet(0, &packet(0, &[(0, 0, 2, b"old!")]))
+        .unwrap();
+    receiver
+        .receive_packet(
+            6_000_000,
+            &packet(1, &[(0, 0, 3, b"new!"), (0, 1, 3, b"data")]),
+        )
+        .unwrap();
+    assert_eq!(receiver.stats().receive_buffer_bytes, 12);
+    receiver
+        .receive_packet(6_000_001, &packet(2, &[(0, 2, 3, b".")]))
+        .unwrap();
+    assert_eq!(receiver.next_message().unwrap().payload, b"new!data.");
+}
+
+#[test]
+fn a_repeated_fragment_is_counted_once_even_in_one_datagram() {
+    let mut cfg = TransportConfig::new(&[ChannelConfig::new(ChannelKind::ReliableOrdered)]);
+    cfg.fragment_bytes = 4;
+    cfg.max_message_bytes = 12;
+    let mut receiver = Transport::new(cfg).unwrap();
+    receiver
+        .receive_packet(0, &packet(0, &[(0, 0, 2, b"abcd"), (0, 0, 2, b"abcd")]))
+        .unwrap();
+    assert!(receiver.next_message().is_none());
+    receiver
+        .receive_packet(1, &packet(1, &[(0, 1, 2, b"!")]))
+        .unwrap();
+    assert_eq!(receiver.next_message().unwrap().payload, b"abcd!");
+}
+
+#[test]
+fn a_deferred_packet_still_completes_the_reliable_base() {
+    use renew_net::transport::PacketOutcome;
+    let mut cfg = TransportConfig::new(&[ChannelConfig::new(ChannelKind::ReliableOrdered)]);
+    cfg.fragment_bytes = 4;
+    cfg.max_message_bytes = 8;
+    cfg.max_receive_buffer_bytes = 16;
+    let mut receiver = Transport::new(cfg).unwrap();
+    receiver
+        .receive_packet(0, &packet(0, &[(0, 0, 2, b"abcd")]))
+        .unwrap();
+    let burst = packet(
+        1,
+        &[(0, 1, 2, b"!"), (2, 0, 2, b"late"), (3, 0, 2, b"full")],
+    );
+    assert_eq!(
+        receiver.receive_packet(1, &burst),
+        Ok(PacketOutcome::Deferred)
+    );
+    assert_eq!(receiver.next_message().unwrap().payload, b"abcd!");
+    assert!(receiver.next_message().is_none());
+    // Retry carries a different group, with two base fragments.
+    let retry = packet(
+        2,
+        &[(1, 0, 2, b"next"), (1, 1, 2, b"!"), (4, 0, 2, b"more")],
+    );
+    assert_eq!(
+        receiver.receive_packet(2, &retry),
+        Ok(PacketOutcome::Deferred)
+    );
+    assert_eq!(receiver.next_message().unwrap().payload, b"next!");
+    assert!(receiver.next_message().is_none());
+}
+
+#[test]
+fn removing_a_ring_entry_does_not_forget_a_newer_occupant() {
+    let mut ring = SequenceBuffer::<u16>::new(2);
+    *ring.insert(1).unwrap() = 21;
+    ring.remove(1);
+    assert_eq!(ring.get(1), None);
+    assert_eq!(ring.get_mut(1), None);
+    *ring.insert(3).unwrap() = 23;
+    ring.remove(1);
+    assert_eq!(ring.get(3), Some(&23));
+    assert_eq!(ring.newest(), Some(3));
+}
+
+#[test]
+fn an_unfragmented_chunk_cannot_finish_a_fragmented_message_in_the_same_packet() {
+    let mut cfg = TransportConfig::new(&[ChannelConfig::new(ChannelKind::ReliableOrdered)]);
+    cfg.fragment_bytes = 4;
+    cfg.max_message_bytes = 12;
+    let mut rx = Transport::new(cfg).unwrap();
+    let mut bad = packet(0, &[(0, 0, 2, b"abcd")]);
+    let offset = bad.len();
+    bad.extend_from_slice(&[0, 0, 0, 0, 1, 0, 9]);
+    let err = rx.receive_packet(0, &bad).unwrap_err();
+    assert_eq!(err.field, "fragment count");
+    assert_eq!(err.offset, offset);
+    assert_eq!(rx.stats().receive_buffer_bytes, 0);
+}
+
+#[test]
+fn duplicate_reliable_chunks_do_not_resurrect_a_delivered_message() {
+    let cfg = TransportConfig::new(&[ChannelConfig::new(ChannelKind::ReliableOrdered)]);
+    let mut rx = Transport::new(cfg).unwrap();
+    let mut duplicate = packet(0, &[]);
+    for _ in 0..2 {
+        duplicate.extend_from_slice(&[0, 0, 0, 0, 1, 0, 9]);
+    }
+    rx.receive_packet(0, &duplicate).unwrap();
+    assert_eq!(rx.next_message().unwrap().payload, &[9]);
+    assert!(rx.next_message().is_none());
+    assert_eq!(rx.stats().receive_buffer_bytes, 0);
+}
+
+#[test]
+fn selective_acks_alone_do_not_trigger_premature_loss() {
+    let cfg = TransportConfig::new(&[ChannelConfig::new(ChannelKind::Unreliable)]);
+    let mut tx = Transport::new(cfg).unwrap();
+    for at in 0..2 {
+        tx.send(0, b"one", at).unwrap();
+        assert!(tx.next_packet(at, &mut [0; 1500]).unwrap().is_some());
+    }
+    // Ack 1 in the bitmap under an unknown ack number, then as a
+    // duplicate in the main field. Neither supplies a fresh RTT sample.
+    tx.receive_packet(100, &[0, 0, 1, 2, 0, 1, 0, 0, 0, 0, 0])
+        .unwrap();
+    tx.receive_packet(10_000, &[1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0])
+        .unwrap();
+    assert_eq!(tx.stats().packets_acked, 1);
+    assert_eq!(tx.stats().packets_lost, 0);
+    tx.receive_packet(3_000_000, &[2, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0])
+        .unwrap();
+    assert_eq!(tx.stats().packets_lost, 1);
+}
+
+#[test]
+fn expiry_can_discard_more_messages_than_the_reuse_pool_can_hold() {
+    let cfg = TransportConfig::new(&[ChannelConfig::new(ChannelKind::Unreliable)
+        .with_time_to_live_us(1)
+        .with_max_queued(300)]);
+    let mut tx = Transport::new(cfg).unwrap();
+    for _ in 0..300 {
+        tx.send(0, b"expired", 0).unwrap();
+    }
+    assert_eq!(tx.queued_unreliable(), 300);
+    tx.next_packet(10, &mut [0; 1500]).unwrap();
+    assert_eq!(tx.queued_unreliable(), 0);
+    assert_eq!(tx.stats().unreliable_dropped, 300);
+}
+
+#[test]
+fn a_full_ack_queue_still_advances_to_the_newest_packet() {
+    let cfg = TransportConfig::new(&[ChannelConfig::new(ChannelKind::Unreliable)]);
+    let mut rx = Transport::new(cfg).unwrap();
+    for seq in 0..1100 {
+        let mut p = packet(seq, &[]);
+        p.extend_from_slice(&[0, 0, 0, 0, 1, 0, 42]);
+        rx.receive_packet(1, &p).unwrap();
+        assert_eq!(rx.next_message().unwrap().payload, &[42]);
+    }
+    assert_eq!(rx.stats().packets_received, 1100);
+    let mut b = [0; 1500];
+    let mut next = 76u16; // oldest sequence still in the 1024-entry window
+    while rx.next_packet(2, &mut b).unwrap().is_some() {
+        let ack = u16::from_le_bytes([b[3], b[4]]);
+        assert!(ack >= next && ack - next <= 32, "gap from {next} to {ack}");
+        let bitmap = u32::from_le_bytes(b[5..9].try_into().unwrap());
+        for i in 0..(ack - next) {
+            assert_ne!(bitmap & (1 << i), 0);
+        }
+        next = ack + 1;
+    }
+    assert_eq!(next, 1100);
+}

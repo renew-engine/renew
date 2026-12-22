@@ -447,3 +447,135 @@ fn hostile_packets_are_refused_without_effect() {
     assert_eq!(fresh.next_message().unwrap().payload, b"hello");
     assert_eq!(fresh.next_message().unwrap().payload, &[9u8; 3000][..]);
 }
+
+#[test]
+fn transport_refuses_unsound_limits_and_names_the_setting() {
+    let base = TransportConfig::new(&[ChannelConfig::new(ChannelKind::ReliableOrdered)]);
+    for (cfg, clue) in [
+        (TransportConfig::new(&[]), "channels"),
+        (
+            TransportConfig {
+                fragment_bytes: 0,
+                ..base.clone()
+            },
+            "fragment size",
+        ),
+        (
+            TransportConfig {
+                max_packet_bytes: 1,
+                ..base.clone()
+            },
+            "cannot carry",
+        ),
+        (
+            TransportConfig {
+                max_message_bytes: usize::MAX,
+                ..base.clone()
+            },
+            "fragment ceiling",
+        ),
+        (
+            TransportConfig {
+                max_receive_buffer_bytes: 0,
+                ..base.clone()
+            },
+            "receive buffer",
+        ),
+        (
+            TransportConfig {
+                min_rto_us: 0,
+                ..base.clone()
+            },
+            "timeout bounds",
+        ),
+        (
+            TransportConfig::new(&[ChannelConfig::new(ChannelKind::Unreliable).with_weight(0)]),
+            "channel 0",
+        ),
+    ] {
+        assert!(cfg.validate().unwrap_err().to_string().contains(clue));
+    }
+    let mut cfg =
+        TransportConfig::new(
+            &[ChannelConfig::new(ChannelKind::ReliableOrdered).with_max_queued(1)],
+        );
+    cfg.max_message_bytes = 2;
+    assert_eq!(cfg.max_claim(), 2);
+    let mut t = Transport::new(cfg).unwrap();
+    assert!(
+        t.send(0, b"bad", 0)
+            .unwrap_err()
+            .to_string()
+            .contains("2-byte ceiling")
+    );
+    t.send(0, b"ok", 0).unwrap();
+    assert_eq!(
+        t.send(0, b"no", 0).unwrap_err().to_string(),
+        "channel 0 is full"
+    );
+}
+
+#[test]
+fn expiry_is_strict_and_a_short_output_buffer_consumes_nothing() {
+    let cfg = TransportConfig::new(&[
+        ChannelConfig::new(ChannelKind::UnreliableSequenced).with_time_to_live_us(10)
+    ]);
+    assert_ne!(
+        cfg.layout_digest(),
+        TransportConfig::new(&[ChannelConfig::new(ChannelKind::Unreliable)]).layout_digest()
+    );
+    let mut tx = Transport::new(cfg.clone()).unwrap();
+    let mut rx = Transport::new(cfg).unwrap();
+    assert!(format!("{tx:?}").contains("channels: 1"));
+    tx.set_send_rate(0);
+    assert_eq!(tx.config().send_rate_bytes_per_sec, 0);
+    tx.send(0, b"old", 1).unwrap();
+    tx.send(0, b"current", 2).unwrap();
+    assert_eq!(tx.next_packet(12, &mut [0; 2]).unwrap_err().available, 2);
+    assert_eq!(tx.last_send_us(), None);
+    assert_eq!(tx.queued_unreliable(), 2);
+    let mut buf = [0; 1500];
+    let len = tx.next_packet(12, &mut buf).unwrap().unwrap();
+    assert_eq!(tx.last_send_us(), Some(12));
+    assert_eq!(tx.queued_unreliable(), 0);
+    assert_eq!(tx.stats().unreliable_dropped, 1);
+    rx.receive_packet(30, &buf[..len]).unwrap();
+    assert_eq!(rx.last_receive_us(), Some(30));
+    assert_eq!(rx.next_message().unwrap().payload, b"current");
+    assert!(rx.next_message().is_none());
+}
+
+#[test]
+fn a_packet_older_than_the_receive_window_is_stale() {
+    let cfg = TransportConfig::new(&[ChannelConfig::new(ChannelKind::Unreliable)]);
+    let mut t = Transport::new(cfg).unwrap();
+    let mut bytes = [0; 11];
+    bytes[..2].copy_from_slice(&2000u16.to_le_bytes());
+    assert_eq!(t.receive_packet(1, &bytes), Ok(PacketOutcome::Accepted));
+    assert_eq!(t.receive_packet(2, &[0; 11]), Ok(PacketOutcome::Stale));
+    assert_eq!(t.stats().packets_stale, 1);
+    assert_eq!(t.last_receive_us(), Some(1));
+}
+
+#[test]
+fn a_packet_splits_a_burst_that_exceeds_its_reliable_ack_capacity() {
+    let cfg = TransportConfig::new(&[
+        ChannelConfig::new(ChannelKind::ReliableOrdered).with_max_queued(256)
+    ]);
+    let mut tx = Transport::new(cfg.clone()).unwrap();
+    let mut rx = Transport::new(cfg).unwrap();
+    for i in 0u8..150 {
+        tx.send(0, &[i], 1).unwrap();
+    }
+    let mut bytes = [0; 1500];
+    let mut count = 0;
+    while let Some(len) = tx.next_packet(2, &mut bytes).unwrap() {
+        rx.receive_packet(3, &bytes[..len]).unwrap();
+        count += 1;
+    }
+    assert_eq!(count, 2);
+    for i in 0u8..150 {
+        assert_eq!(rx.next_message().unwrap().payload, &[i]);
+    }
+    assert!(rx.next_message().is_none());
+}

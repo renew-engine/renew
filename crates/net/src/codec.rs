@@ -318,18 +318,21 @@ impl<'a> ByteReader<'a> {
     /// # Errors
     /// [`DecodeErrorKind::Truncated`] when fewer remain.
     pub fn array<const N: usize>(&mut self, field: &'static str) -> Result<[u8; N], DecodeError> {
-        let start = self.pos;
-        let slice = self.bytes(N, field)?;
-        <[u8; N]>::try_from(slice).map_err(|_| {
-            DecodeError::new(
-                start,
+        let Some(array) = self
+            .bytes
+            .get(self.pos..)
+            .and_then(<[u8]>::first_chunk::<N>)
+        else {
+            return Err(self.error(
                 field,
                 DecodeErrorKind::Truncated {
                     needed: N,
-                    available: slice.len(),
+                    available: self.remaining(),
                 },
-            )
-        })
+            ));
+        };
+        self.pos = self.pos.saturating_add(N);
+        Ok(*array)
     }
 
     /// Reads one byte.
@@ -525,11 +528,12 @@ impl<'a> BitWriter<'a> {
     pub fn put_bits(&mut self, value: u64, bits: u32) -> Result<(), EncodeError> {
         let bits = bits.min(64);
         let wanted = bits as usize;
+        let too_short = EncodeError {
+            needed: wanted.div_ceil(8),
+            available: self.bits_remaining() / 8,
+        };
         if wanted > self.bits_remaining() {
-            return Err(EncodeError {
-                needed: wanted.div_ceil(8),
-                available: self.bits_remaining() / 8,
-            });
+            return Err(too_short);
         }
         let mut value = value & low_mask(bits);
         let mut left = bits;
@@ -538,12 +542,7 @@ impl<'a> BitWriter<'a> {
             let offset = bit_in_byte(self.bit);
             let room = 8u32.saturating_sub(offset);
             let take = room.min(left);
-            let Some(byte) = self.out.get_mut(byte_index) else {
-                return Err(EncodeError {
-                    needed: 1,
-                    available: 0,
-                });
-            };
+            let byte = self.out.get_mut(byte_index).ok_or(too_short)?;
             if offset == 0 {
                 *byte = 0;
             }
@@ -653,29 +652,22 @@ impl<'a> BitReader<'a> {
         let bits = bits.min(64);
         let wanted = bits as usize;
         let available = self.bits_remaining();
+        let truncated = self.error(
+            field,
+            DecodeErrorKind::Truncated {
+                needed: wanted,
+                available,
+            },
+        );
         if wanted > available {
-            return Err(self.error(
-                field,
-                DecodeErrorKind::Truncated {
-                    needed: wanted,
-                    available,
-                },
-            ));
+            return Err(truncated);
         }
         let mut value = 0u64;
         let mut got = 0u32;
         while got < bits {
             let offset = bit_in_byte(self.bit);
             let take = 8u32.saturating_sub(offset).min(bits.saturating_sub(got));
-            let byte = self.bytes.get(self.bit / 8).copied().ok_or_else(|| {
-                self.error(
-                    field,
-                    DecodeErrorKind::Truncated {
-                        needed: wanted,
-                        available,
-                    },
-                )
-            })?;
+            let byte = self.bytes.get(self.bit / 8).copied().ok_or(truncated)?;
             let chunk = u64::from(byte.checked_shr(offset).unwrap_or(0)) & low_mask(take);
             value |= chunk.checked_shl(got).unwrap_or(0);
             got = got.saturating_add(take);
@@ -847,6 +839,92 @@ mod tests {
     #![allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
     use super::*;
+
+    #[test]
+    fn refusals_identify_the_field_offset_and_fault() {
+        use DecodeErrorKind::{
+            Malformed, Mismatch, NonZeroPadding, OutOfRange, TrailingBytes, Truncated, UnknownTag,
+        };
+        for (kind, reason) in [
+            (
+                Truncated {
+                    needed: 3,
+                    available: 2,
+                },
+                "truncated, needed 3 and 2 remained",
+            ),
+            (
+                OutOfRange {
+                    value: 4,
+                    min: 0,
+                    max: 2,
+                },
+                "4 is outside 0..=2",
+            ),
+            (UnknownTag { value: 7 }, "unknown tag 7"),
+            (
+                Mismatch {
+                    expected: 32,
+                    found: 64,
+                },
+                "expected 0x20, found 0x40",
+            ),
+            (NonZeroPadding, "reserved bits are not zero"),
+            (TrailingBytes { count: 2 }, "2 bytes follow the last field"),
+            (
+                Malformed {
+                    reason: "duplicate id",
+                },
+                "duplicate id",
+            ),
+        ] {
+            assert_eq!(
+                DecodeError::new(8, "payload", kind).to_string(),
+                format!("payload at byte 8: {reason}")
+            );
+        }
+    }
+
+    #[test]
+    fn byte_flags_are_canonical_and_a_partial_patch_preserves_the_body() {
+        let mut r = ByteReader::new(&[1, 0, 2]);
+        assert!(r.bool("active").unwrap());
+        assert!(!r.bool("idle").unwrap());
+        assert_eq!(r.u16("missing").unwrap_err().offset, 2);
+        assert_eq!(r.bool("bad").unwrap_err().offset, 2);
+        let mut out = [0; 8];
+        let mut w = ByteWriter::new(&mut out);
+        w.put_u16(42).unwrap();
+        let err = w.patch_u16(1, 1000).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "output buffer too small: needed 2 bytes, 1 left"
+        );
+        assert!(w.patch_u16(usize::MAX, 1).is_err());
+        assert_eq!(w.written(), &[42, 0]);
+    }
+
+    #[test]
+    fn a_failed_bit_write_leaves_the_tail_usable() {
+        let mut out = [0xff];
+        let mut w = BitWriter::new(&mut out);
+        w.put_bool(true).unwrap();
+        assert_eq!(
+            w.put_bits(255, 8),
+            Err(EncodeError {
+                needed: 1,
+                available: 0
+            })
+        );
+        w.put_bits(3, 7).unwrap();
+        assert_eq!(out, [7]);
+        let mut r = BitReader::new(&out, 0);
+        assert_eq!(r.signed(0, "empty"), Ok(0));
+        assert_eq!(r.bits_read(), 0);
+        assert_eq!(r.bits(8, "payload"), Ok(7));
+        assert_eq!(r.bits_read(), 8);
+        assert!(signed_fits(i64::MIN, 64));
+    }
 
     #[test]
     fn siphash_matches_the_published_vectors() {

@@ -557,3 +557,45 @@ fn a_divergence_ends_the_session_before_the_confirmed_ticks_it_still_holds() {
     assert_eq!(report.tick, 3);
     assert_eq!(report.local_state_digest, 13);
 }
+
+#[test]
+fn a_disagreement_found_while_draining_a_departure_stops_the_drain() {
+    for local_departure in [false, true] {
+        let mut session = Session::new(params(0));
+        assert_eq!(hello(&mut session, 1), Delivery::Accepted);
+        play_tick(&mut session, &[1], 0, 10);
+        assert_eq!(digest(&mut session, 1, 0, 10), Delivery::Accepted);
+        for tick in 1..=2 {
+            assert_eq!(session.submit(&[5]), Ok(tick));
+            assert_eq!(input(&mut session, 1, tick, 5), Delivery::Accepted);
+        }
+        // The remote digest arrived before the goodbye. Its disagreement
+        // becomes visible only when this machine commits the same tick.
+        assert_eq!(digest(&mut session, 1, 1, 999), Delivery::Accepted);
+        if local_departure {
+            assert_eq!(session.leave(), Outcome::LeftLocally { tick: 0 });
+        } else {
+            let mut out = [0u8; MAX_DATAGRAM_BYTES];
+            let len = wire::write_bye(&mut out, from(1), &wire::ByeBody { tick: 2 });
+            assert_eq!(
+                session.deliver(seat(1), out.get(..len).expect("bye fits")),
+                Delivery::Ends(Outcome::PeerLeft {
+                    peer: seat(1),
+                    tick: 2
+                })
+            );
+        }
+        let Advance::Step(step) = session.advance() else {
+            panic!("a goodbye still permits draining confirmed ticks")
+        };
+        assert_eq!(step.tick(), 1);
+        session.commit(1, Some(11)).expect("the confirmed tick");
+        let divergence = Outcome::Desynced { tick: 1 };
+        assert_eq!(session.advance(), Advance::Ended(divergence));
+        assert_eq!(session.outcome(), Some(divergence));
+        let report = session.desync().expect("the detected disagreement");
+        assert_eq!(report.last_agreed_tick, Some(0));
+        assert_eq!(report.local_state_digest, 11);
+        assert_eq!(report.peer_state_digests[1], Some(999));
+    }
+}

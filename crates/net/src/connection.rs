@@ -831,12 +831,14 @@ impl Server {
             TAG_DATA => {
                 let key = r.u64("session key")?;
                 let index = self.live_slot_for(from, key)?;
-                let Some(slot) = self.slots.get_mut(index) else {
-                    return Err(ConnectionError::UnknownSender);
-                };
-                let Some(transport) = slot.transport.as_mut() else {
-                    return Err(ConnectionError::UnknownSender);
-                };
+                let slot = self
+                    .slots
+                    .get_mut(index)
+                    .ok_or(ConnectionError::UnknownSender)?;
+                let transport = slot
+                    .transport
+                    .as_mut()
+                    .ok_or(ConnectionError::UnknownSender)?;
                 let packet = bytes.get(DATA_PREFIX_BYTES..).unwrap_or(&[]);
                 transport.receive_packet(now_us, packet)?;
                 slot.last_receive_us = now_us;
@@ -1041,9 +1043,10 @@ impl Server {
         let index = self
             .pending_index(request)
             .ok_or(ApprovalError::UnknownRequest)?;
-        let Some(entry) = self.pending.get_mut(index) else {
-            return Err(ApprovalError::UnknownRequest);
-        };
+        let entry = self
+            .pending
+            .get_mut(index)
+            .ok_or(ApprovalError::UnknownRequest)?;
         entry.active = false;
         let (address, nonce, issued, key) = (entry.address, entry.nonce, entry.issued, entry.key);
         self.admit(now_us, address, nonce, issued, key)
@@ -1055,10 +1058,10 @@ impl Server {
     /// Refuses a waiting request: the client is told, with `code`, and a
     /// repeat of its response is refused the same way.
     pub fn reject(&mut self, request: RequestId, code: u8) {
-        let Some(index) = self.pending_index(request) else {
-            return;
-        };
-        let Some(entry) = self.pending.get_mut(index) else {
+        let Some(entry) = self
+            .pending_index(request)
+            .and_then(|index| self.pending.get_mut(index))
+        else {
             return;
         };
         entry.active = false;
@@ -1084,15 +1087,17 @@ impl Server {
         {
             self.close(index, DisconnectReason::Replaced);
         }
-        let Some(index) = self.slots.iter().position(|s| s.state == SlotState::Free) else {
+        let Some((index, slot)) = self
+            .slots
+            .iter_mut()
+            .enumerate()
+            .find(|(_, s)| s.state == SlotState::Free)
+        else {
             self.deny(from, nonce, DENY_FULL, 0);
             return Ok(None);
         };
         let transport = Transport::new(self.config.transport.clone())
             .map_err(|_| ConnectionError::Unexpected { tag: TAG_RESPONSE })?;
-        let Some(slot) = self.slots.get_mut(index) else {
-            return Err(ConnectionError::Unexpected { tag: TAG_RESPONSE });
-        };
         slot.generation = slot.generation.wrapping_add(1);
         slot.state = SlotState::Connected;
         slot.address = from;
@@ -1132,23 +1137,19 @@ impl Server {
         let Some(slot) = self.slots.get_mut(index) else {
             return;
         };
-        let live = slot.live();
+        // All callers found this slot by its live address or a live timeout.
         let (address, nonce, issued) = (slot.address, slot.nonce, slot.issued);
-        if live {
-            self.events.push_back(ServerEvent::Disconnected {
-                client: ClientId {
-                    index: u16::try_from(index).unwrap_or(u16::MAX),
-                    generation: slot.generation,
-                },
-                address,
-                reason,
-            });
-        }
+        self.events.push_back(ServerEvent::Disconnected {
+            client: ClientId {
+                index: u16::try_from(index).unwrap_or(u16::MAX),
+                generation: slot.generation,
+            },
+            address,
+            reason,
+        });
         slot.state = SlotState::Free;
         slot.transport = None;
-        if live {
-            self.remember(address, nonce, issued, None);
-        }
+        self.remember(address, nonce, issued, None);
     }
 
     /// Advances timers: drops silent clients and finishes draining ones.
