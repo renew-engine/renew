@@ -1288,3 +1288,262 @@ fn a_mixed_weld_loop_balances_both_paths_through_a_break() {
     assert_eq!(world.joint_break_events(), &[via_a]);
     assert!((world.joint(via_a).unwrap().applied_force() - f(30.)).abs() < f(0.1));
 }
+
+fn bead(world: &mut World, at: Vec3, mass: Fixed) -> BodyHandle {
+    let b = world.create_body(
+        &BodyDesc::dynamic()
+            .at(at)
+            .with_damping(Fixed::ZERO, Fixed::ZERO),
+    );
+    world
+        .create_collider(b, &ColliderDesc::sphere(f(0.1)).with_mass(mass))
+        .unwrap();
+    b
+}
+
+#[test]
+fn tension_in_a_spinning_pair_cannot_twist_the_weld_apart() {
+    for rate in [1, 10, 20, 50] {
+        let mut world = World::new(awake());
+        world.set_gravity(Vec3::ZERO);
+        let a = bead(&mut world, -Vec3::X, Fixed::ONE);
+        let b = bead(&mut world, Vec3::X, Fixed::ONE);
+        let weld = world
+            .create_joint(
+                &JointDesc::new(a, b, JointKind::Fixed)
+                    .at_world(&world, Transform3::IDENTITY)
+                    .with_break(Fixed::ZERO, Fixed::ONE),
+            )
+            .unwrap();
+        let speed = Fixed::from_int(rate);
+        for (part, at) in [(a, -Vec3::X), (b, Vec3::X)] {
+            let spin = Vec3::Z * speed;
+            world.set_angular_velocity(part, spin);
+            world.set_linear_velocity(part, spin.cross(at));
+        }
+        world.step(dt());
+        let joint = world.joint(weld).unwrap();
+        assert!(!joint.is_broken());
+        assert!(joint.applied_torque() < f(0.1), "rate {rate}");
+        // The chord over one step gives the mean centripetal force.
+        let angle = (speed * dt()).to_f64();
+        // sin(x)/x through the quadratic term is accurate to 0.03% here.
+        let expected = speed.to_f64() * speed.to_f64() * (1. - angle * angle / 24.);
+        assert!((joint.applied_force().to_f64() - expected).abs() < expected * 0.01);
+    }
+}
+
+#[test]
+fn identical_free_motion_and_drag_place_no_load_on_a_weld() {
+    for damping in [0, 5, 20, 50] {
+        let mut world = World::new(awake());
+        let a = bead(&mut world, -Vec3::X, f(100.));
+        let b = bead(&mut world, Vec3::X, f(100.));
+        let weld = world
+            .create_joint(
+                &JointDesc::new(a, b, JointKind::Fixed)
+                    .at_world(&world, Transform3::IDENTITY)
+                    .with_break(Fixed::ONE, Fixed::ONE),
+            )
+            .unwrap();
+        for part in [a, b] {
+            world.set_damping(part, Fixed::from_int(damping), Fixed::ZERO);
+            world.set_linear_velocity(part, Vec3::Y * f(10.));
+        }
+        for hz in [30, 60, 90, 120, 240] {
+            world.step(Fixed::from_ratio(1, hz));
+            let joint = world.joint(weld).unwrap();
+            assert!(!joint.is_broken());
+            assert_eq!(joint.applied_force(), Fixed::ZERO);
+            assert_eq!(joint.applied_torque(), Fixed::ZERO);
+        }
+    }
+}
+
+#[test]
+fn a_broken_weld_cannot_leave_its_weight_asleep_in_the_air() {
+    for time_to_sleep in [dt(), Fixed::ZERO] {
+        let mut world = World::new(WorldConfig {
+            time_to_sleep,
+            ..WorldConfig::default()
+        });
+        let hook = world.create_body(&BodyDesc::fixed());
+        let a = bead(&mut world, Vec3::ZERO, Fixed::ONE);
+        let b = bead(&mut world, -Vec3::Y, Fixed::ONE);
+        world
+            .create_joint(
+                &JointDesc::new(hook, a, JointKind::Fixed).at_world(&world, Transform3::IDENTITY),
+            )
+            .unwrap();
+        let weld = world
+            .create_joint(
+                &JointDesc::new(a, b, JointKind::Fixed)
+                    .at_world(&world, Transform3::IDENTITY)
+                    .with_break(f(2.), Fixed::ZERO),
+            )
+            .unwrap();
+        world.step(dt());
+        assert_eq!(world.joint_break_events(), &[weld]);
+        assert!(!world.body(b).unwrap().is_sleeping());
+        for _ in 0..60 {
+            world.step(dt());
+        }
+        assert!(world.body(b).unwrap().position().y < f(-5.));
+    }
+}
+
+#[test]
+fn changing_an_unrelated_ropes_mass_cannot_change_contact_sweeps() {
+    let pile = |mass| {
+        let mut world = World::default();
+        let ground = world.create_body(&BodyDesc::fixed());
+        world
+            .create_collider(ground, &ColliderDesc::plane())
+            .unwrap();
+        let a = bead(&mut world, v3(0., 0.1, 0.), Fixed::ONE);
+        let b = bead(&mut world, v3(0., 0.299, 0.), Fixed::ONE);
+        if mass > 0 {
+            let mut last = bead(&mut world, v3(100., 100., 0.), Fixed::ONE);
+            for x in [101., 102.] {
+                let p = v3(x, 100., 0.);
+                let next = bead(&mut world, p, Fixed::from_int(mass));
+                let kind = JointKind::Spherical {
+                    cone: None,
+                    twist: None,
+                };
+                world
+                    .create_joint(
+                        &JointDesc::new(last, next, kind)
+                            .at_world(&world, Transform3::from_translation(p)),
+                    )
+                    .unwrap();
+                last = next;
+            }
+        }
+        for _ in 0..5 {
+            world.step(dt());
+        }
+        [a, b].map(|h| {
+            (
+                world.body(h).unwrap().transform(),
+                world.body(h).unwrap().linear_velocity(),
+            )
+        })
+    };
+    assert_eq!(pile(0), pile(1));
+    assert_eq!(pile(0), pile(100));
+}
+
+#[test]
+fn a_continuous_sweep_moves_a_welded_cluster_together() {
+    let mut world = World::new(awake());
+    world.set_gravity(Vec3::ZERO);
+    let a = world.create_body(
+        &BodyDesc::dynamic()
+            .at(Vec3::Z)
+            .with_ccd(true)
+            .with_damping(Fixed::ZERO, Fixed::ZERO),
+    );
+    world
+        .create_collider(a, &ColliderDesc::sphere(f(0.1)).with_mass(Fixed::ONE))
+        .unwrap();
+    let b = bead(&mut world, -Vec3::Z, Fixed::ONE);
+    let wall = world.create_body(&BodyDesc::fixed().at(v3(2., 0., 1.)));
+    world
+        .create_collider(wall, &ColliderDesc::cuboid(Vec3::splat(f(0.1))))
+        .unwrap();
+    let weld = world
+        .create_joint(
+            &JointDesc::new(a, b, JointKind::Fixed)
+                .at_world(&world, Transform3::IDENTITY)
+                .with_break(f(10000.), Fixed::ZERO),
+        )
+        .unwrap();
+    for body in [a, b] {
+        world.set_linear_velocity(body, Vec3::X * f(180.));
+    }
+    world.step(dt());
+    let x = world.body(a).unwrap().position().x;
+    assert!(x > f(1.7) && x < f(1.81));
+    assert_eq!(world.body(b).unwrap().position().x, x);
+    for _ in 0..3 {
+        let joint = world.joint(weld).unwrap();
+        let anchor_a = world
+            .body(a)
+            .unwrap()
+            .transform()
+            .apply(joint.frame_a.translation);
+        let anchor_b = world
+            .body(b)
+            .unwrap()
+            .transform()
+            .apply(joint.frame_b.translation);
+        assert!((anchor_a - anchor_b).length() < f(0.001));
+        assert!(!joint.is_broken());
+        world.step(dt());
+    }
+}
+
+#[test]
+fn a_slow_free_spin_above_the_floor_is_not_damped_by_sleep() {
+    use renew_rigid::{AxisMotion, SixDof};
+
+    for (hz, substeps) in [(100, 4), (240, 32)] {
+        let mut world = World::new(WorldConfig {
+            gravity: Vec3::ZERO,
+            substeps,
+            ..WorldConfig::default()
+        });
+        let floor = world.create_body(&BodyDesc::fixed());
+        world
+            .create_collider(floor, &ColliderDesc::plane())
+            .unwrap();
+        // Within the speculative margin but still clear of the floor.
+        let a = bead(&mut world, v3(0., 0.11, 0.), Fixed::ONE);
+        let b = bead(&mut world, Vec3::Y, Fixed::ONE);
+        let joint = SixDof {
+            swing_y: AxisMotion::Free,
+            twist: AxisMotion::Limited,
+            twist_limit: Limit::symmetric(Fixed::HALF),
+            ..SixDof::default()
+        };
+        world
+            .create_joint(
+                &JointDesc::new(a, b, JointKind::Generic(joint))
+                    .at_world(&world, Transform3::IDENTITY),
+            )
+            .unwrap();
+        let spin = Vec3::Y * f(0.055);
+        for body in [a, b] {
+            world.set_angular_velocity(body, spin);
+        }
+        for _ in 0..hz {
+            world.step(Fixed::from_ratio(1, hz));
+        }
+        assert!(!world.body(a).unwrap().is_sleeping());
+        assert_eq!(world.body(a).unwrap().angular_velocity(), spin);
+    }
+}
+
+#[test]
+fn a_compound_body_keeps_the_earliest_sweep_hit_in_either_order() {
+    for sign in [Fixed::ONE, -Fixed::ONE] {
+        let mut world = World::new(awake());
+        world.set_gravity(Vec3::ZERO);
+        let mover = world.create_body(&BodyDesc::dynamic().with_ccd(true));
+        for offset in [sign, -sign] {
+            let at = Transform3::from_translation(Vec3::X * (offset * f(0.2)));
+            world
+                .create_collider(mover, &ColliderDesc::sphere(f(0.1)).at(at))
+                .unwrap();
+        }
+        let wall = world.create_body(&BodyDesc::fixed().at(Vec3::X * f(2.)));
+        world
+            .create_collider(wall, &ColliderDesc::cuboid(Vec3::splat(f(0.1))))
+            .unwrap();
+        world.set_linear_velocity(mover, Vec3::X * f(180.));
+        world.step(dt());
+        let reached = world.body(mover).unwrap().position().x;
+        assert!((reached - f(1.6)).abs() < f(0.01), "{reached:?}");
+    }
+}

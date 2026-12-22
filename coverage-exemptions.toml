@@ -1621,8 +1621,8 @@ reason = "The capture from an RGBA surface, which needs no channel swap. The lan
 
 [[exempt]]
 file = "crates/rigid/src/ccd.rs"
-lines = [119]
-reason = "a sweep whose time of impact rounds to exactly fraction 1; a seeded sweep of near-contact cases did not produce it, and the arm only clamps the step to the full motion"
+lines = [68, 81, 101, 142]
+reason = "Sweep start poses and cluster members refer to live bodies. Their collider lists contain only live colliders. No body or collider can be removed between solving and the continuous collision sweep."
 
 [[exempt]]
 file = "crates/rigid/src/direct.rs"
@@ -1636,7 +1636,7 @@ reason = "the 32-iteration cap without a settled simplex; seeded sweeps against 
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [240, 657, 773, 1177, 1239, 1246, 1266, 1321]
+lines = [244, 663, 784, 1208, 1270, 1277, 1297, 1353]
 reason = "The schedule and solver gather pairs and joints from live bodies. Removing a body first removes its pairs and joints. Each motion, contact, manifold and joint range refers to the same entry throughout solving and write-back because slots cannot be removed during a step."
 
 [[exempt]]
@@ -1661,13 +1661,8 @@ reason = "Body and collider lookups in the step that cannot fail: the far list, 
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [540, 566, 1389, 1392, 1401]
+lines = [546, 572, 1421, 1424, 1433]
 reason = "Each cluster contains at least its root and one other live dynamic body. World::recompute_mass assigns positive mass to every dynamic body. The solver gathers one aggregate body per range, and each motion references that range and its live members until write-back."
-
-[[exempt]]
-file = "crates/rigid/src/ccd.rs"
-lines = [67, 80, 100, 127]
-reason = "Body and collider lookups in sweep_fast_bodies that cannot fail: the start poses are taken from live bodies at the start of the same step, and the collider list of a body names only live colliders."
 
 [[exempt]]
 file = "crates/rigid/src/figure.rs"
@@ -1731,12 +1726,12 @@ reason = "Guards in the exact group solve that the code before them rules out: t
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [683]
+lines = [693]
 reason = "A contact manifold cannot reach gather_contacts empty. Each narrow-phase producer emits only nonempty manifolds and triangle merging drops any it empties."
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [1981, 1982]
+lines = [2013, 2014]
 reason = "Every remeasured spring row is grouped by its body root. One direct factor is allocated for each such group before the substeps, so the group and its factor must both be present during remeasurement."
 
 [[exempt]]
@@ -2261,7 +2256,7 @@ reason = "The wheels have just queried the same world for these contact bodies. 
 
 [[exempt]]
 file = "crates/rigid/src/weld.rs"
-lines = [119, 194, 200]
+lines = [137, 219, 225]
 reason = "The cluster traversal records only live bodies and live fixed joints. Neither a body nor a joint can be removed between building that graph and computing its loads. Breaking a joint sets a flag and leaves its slot live."
 
 [[exempt]]

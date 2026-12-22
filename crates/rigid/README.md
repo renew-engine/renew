@@ -61,13 +61,16 @@ Units are metres, seconds, kilograms and radians; +Y is up; rotations are `renew
   bodies held together by closed welds (`JointKind::Fixed`) are
   gathered each step into a cluster solved as one rigid body (combined mass, inertia,
   momentum and loads; the parts keep their poses relative to each other as the welds'
-  frames say), so a welded wall or frame costs one body and its parts never collide with
-  each other. Parts with axis locks, individual speed caps or scaled masses, and welds
+  frames say). Internal contacts never apply impulses. Overlapping parts can still
+  report contacts when collision filters permit them. A joint suppresses reports between
+  its own endpoints unless `collide_connected` is set. A continuous collision sweep that
+  stops one part translates the whole cluster by the same correction. Parts with axis locks, individual speed caps or scaled masses, and welds
   open by more than 1 mm or 0.01 rad, use joint rows instead. A removed or broken weld
   stops holding the cluster together on the next step. Breakable welds in a cluster report
   the mean force and torque over the step. The solver balances the change in each part's
   momentum against external forces, joint impulses and contact impulses. A tree has a unique
-  load distribution. In a loop, 16 passes redistribute loads along cycles to reduce the
+  load distribution. Moments use the midpoint of the weld's starting and ending arms
+  to account for rotation during the step. In a loop, 16 passes redistribute loads along cycles to reduce the
   sum of squared forces and moments about the cluster centre. The load split in a redundant
   frame is approximate. An unbreakable weld inside a cluster reports zero.
   Coulomb friction on a friction circle with
@@ -165,15 +168,15 @@ Units are metres, seconds, kilograms and radians; +Y is up; rotations are `renew
 - Parts of one jointed assembly that overlap or press on parts they are not jointed to must
   share a no-collision group when they are joined by anything but closed welds: stiff
   joints fighting their contacts can diverge. Parts welded into one cluster need nothing.
-- Cost, measured on a busy desktop CPU in a release build with sleeping off, per step at the
-  default: ten driven 15-bone figures plus 50 boxes (200 dynamic bodies, 140 joints) about 4.5
-  ms driven and 3 ms limp, most of it factoring and solving the figures' joint systems,
-  which are refactored after every substep once a bone has turned (the
-  relax pass stops refining a drive row once its residual is within two steps of its impulse
-  unit, which saved about a sixth of the driven cost; the row-by-row joint solver this
-  replaced took 0.8 ms in the same scene, and diverged on chains); 200 boxes in
-  two layers about 0.7 ms; 200 bodies awake on a bumpy 50,000-triangle mesh about 2.5 to 3 ms (a
-  mesh that size builds in about 70 ms; a ray against it costs about 2 µs).
+- In a release build with sleep disabled, ten 15-bone figures plus 50 boxes (200 dynamic
+  bodies, 140 joints) took about 5 ms of CPU time per step when driven and 3 ms when limp.
+  These are medians of six runs of 300 steps on one performance core of an i7-14700K.
+  The same test with the earlier solver took 5.9 ms driven and 2.5 ms limp. The cost
+  of keeping a limp figure awake increased because moving joints are remeasured and
+  refactored more often to preserve spin. With sleep enabled, resting figures stop solving.
+  Other desktop measurements gave about 0.7 ms for 200 boxes in two layers and 2.5 to 3 ms
+  for 200 bodies awake on a bumpy 50,000-triangle mesh. A mesh that size builds in about
+  70 ms and a ray against it costs about 2 µs.
 - Joints are soft constraints of `joint_hertz` (default 1000 Hz) on each row's own effective
   mass: a tonne hanging from a 1 kg link stretches its joints by about half a millimetre, a 16-link
   welded cantilever of 2 kg links sags 5 cm at the tip. Joint limits use the same frequency capped
@@ -208,7 +211,7 @@ Units are metres, seconds, kilograms and radians; +Y is up; rotations are `renew
   relaxation sweeps per substep to resolve the stops and the floor together. With sleep
   enabled, a slow spin opposed by those constraints is reduced to the component of the
   step's mean turn along the spin axis. This can only reduce the residual speed. A
-  15-bone figure dropped from six heights up to 2 m slept between steps 180 and 628.
+  15-bone figure dropped from six heights up to 2 m slept between steps 230 and 781.
 - Stacks taller than about a dozen boxes stand only because their islands sleep; with sleeping
   off, 15 unit boxes topple after about ten seconds.
 - Inverse masses and inertias are kept with 32 fractional bits, so bodies from a few grams to
