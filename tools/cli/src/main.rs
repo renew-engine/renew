@@ -2510,7 +2510,7 @@ fn run_determinism_emit(output_path: &str, target: Option<&str>, json_mode: bool
     // which is wrong for more than half the targets rustc ships —
     // and a leg wearing the wrong platform is compared against rows it
     // does not belong to. Asked here, the refusal names the flag that
-    // caused it; asked after the runs, it arrives eleven cargo
+    // caused it; asked after the runs, it arrives twelve cargo
     // invocations later wearing the last one's error message.
     let platform = match target {
         Some(triple) => match determinism::platform_of_triple(triple) {

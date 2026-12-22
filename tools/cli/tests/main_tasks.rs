@@ -526,6 +526,9 @@ fn main() {
         }
         "nojson" => println!("no report here"),
         "badhash" => println!("{{\"digest\":\"12\",\"schedule_hash\":\"0x1\",\"state_hash\":\"0x2\"}}"),
+        _ if std::env::args().any(|arg| arg == "renew-sample-gameplay") => {
+            println!(r#"{{"rigid":"0x3","character":"0x4","vehicle":"0x5","ai":"0x6","tilemap":"0x7","rigid2d":"0x8"}}"#);
+        }
         _ => println!("{{\"digest\":\"0xabc\",\"schedule_hash\":\"0x1\",\"state_hash\":\"0x2\"}}"),
     }
 }
@@ -643,6 +646,21 @@ fn an_emitted_leg_records_every_pinned_digest_and_where_it_ran() {
         digests.len(),
         renew_cli::determinism::expected_digest_names().len()
     );
+    for (field, expected) in [
+        ("rigid", "0x3"),
+        ("character", "0x4"),
+        ("vehicle", "0x5"),
+        ("ai", "0x6"),
+        ("tilemap", "0x7"),
+        ("rigid2d", "0x8"),
+    ] {
+        let key = format!("gameplay/192/{field}");
+        let value = digests
+            .iter()
+            .find(|(name, _)| name == &key)
+            .and_then(|(_, value)| value.as_str());
+        assert_eq!(value, Some(expected), "{key}");
+    }
     assert!(
         digests
             .iter()

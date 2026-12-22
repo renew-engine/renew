@@ -1541,7 +1541,7 @@ jobs:
           path: leg.json
           if-no-files-found: error
 
-  # The same eleven pinned simulations the desktop legs run, executed on
+  # The same twelve pinned simulations the desktop legs run, executed on
   # an Android emulator. **This lane gates.** It spent its first days
   # advisory, on the principle that a lane which could redden `main`
   # before this platform's place in the determinism claim was settled
@@ -1681,7 +1681,7 @@ jobs:
           path: android-lifecycle.log
           if-no-files-found: ignore
 
-  # The same eleven pinned simulations, executed on an iOS simulator.
+  # The same twelve pinned simulations, executed on an iOS simulator.
   # Advisory for the same reason the Android lane is: whether this
   # platform belongs in the determinism claim is a decision with a
   # signature attached, and a lane that could redden `main` before that
