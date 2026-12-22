@@ -24,6 +24,11 @@ A world too large to replicate as state is nearly free to replicate as
 and this crate is the half of it that turns button presses into bytes and
 back without ever learning what a button means.
 
+A departure leaves already confirmed ticks available to `Session::advance`.
+If committing one of them reveals a disagreement with a digest received
+before the departure, the first disagreement takes precedence. The next
+`advance` reports `Desynced` and `Session::desync` identifies the tick.
+
 ```rust
 use core::num::NonZeroU64;
 use renew_net::{MAX_DATAGRAM_BYTES, PeerId, wire};
@@ -122,8 +127,8 @@ leave an ordered channel full of messages it cannot deliver. A packet
 that does not fit is deferred: its reliable chunks that fit are kept, its
 unreliable chunks are dropped, and it is left unacknowledged for the
 sender to resend. An unreliable message whose fragments stop arriving is
-abandoned after 5 seconds or 1024 newer messages, long before its id
-could be reused.
+abandoned after 5 seconds or 1024 newer messages. A packet with
+conflicting fragment counts for one message is refused before delivery.
 
 ### `replicate`: state replication
 

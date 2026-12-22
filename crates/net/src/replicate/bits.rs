@@ -94,6 +94,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_valid_length_can_still_overflow_the_value() {
+        // n = 2^64 + 1 and k = 0 would decode to 2^64.
+        let mut bytes = [0; 17];
+        bytes[8] = 3;
+        let mut reader = BitReader::new(&bytes, 9);
+        let err = read_exp_golomb(&mut reader, 0, u64::MAX, "tick").unwrap_err();
+        assert_eq!(err.offset, 9);
+        assert!(matches!(err.kind, DecodeErrorKind::OutOfRange { .. }));
+    }
+
+    #[test]
     fn codes_round_trip_and_cost_what_they_say() {
         let values = [0u64, 1, 2, 3, 6, 7, 100, 1 << 31, u64::MAX >> 3, u64::MAX];
         for k in [0u32, 1, 2, 5] {

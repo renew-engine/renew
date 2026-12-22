@@ -184,6 +184,8 @@ impl SnapshotReceiver {
         }
         self.newest = None;
         self.epoch = None;
+        self.created_ids.clear();
+        self.removed_ids.clear();
     }
 
     /// The ids the last applied snapshot added to the client's view,
@@ -716,4 +718,32 @@ fn read_change(r: &mut BitReader<'_>, spec: &FieldSpec, old: u64) -> Result<u64,
         ));
     }
     Ok(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_delta_cannot_exceed_a_fields_declared_maximum() {
+        let field = FieldSpec::new(4)
+            .unwrap()
+            .with_delta(2)
+            .unwrap()
+            .with_max(9)
+            .unwrap();
+        // Delta coding, then +1 as a two-bit signed value.
+        let mut r = BitReader::new(&[3], 8);
+        let err = read_change(&mut r, &field, 9).unwrap_err();
+        assert_eq!(err.field, "field.delta");
+        assert_eq!(err.offset, 8);
+        assert!(matches!(
+            err.kind,
+            DecodeErrorKind::OutOfRange {
+                value: 10,
+                max: 9,
+                ..
+            }
+        ));
+    }
 }

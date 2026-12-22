@@ -36,7 +36,7 @@ use core::fmt;
 
 use renew_fixed::{Fixed, Vec2, Vec3};
 
-use crate::codec::{ByteReader, ByteWriter, DecodeError, DecodeErrorKind, EncodeError};
+use crate::codec::{ByteReader, ByteWriter, DecodeError, EncodeError};
 
 /// Whether 32-bit sequence `a` is newer than `b`, allowing for wrap-around.
 #[must_use]
@@ -104,6 +104,8 @@ struct Prediction<I, S> {
 #[derive(Clone, Debug)]
 pub struct Predictor<I, S> {
     ring: Vec<Option<Prediction<I, S>>>,
+    /// Physical slot for `next`, independent of the wire sequence wrap.
+    cursor: usize,
     /// The sequence the next input receives.
     next: u32,
     /// The oldest sequence still held.
@@ -123,6 +125,7 @@ impl<I: Clone, S: Clone> Predictor<I, S> {
         ring.resize_with(capacity.max(1), || None);
         Self {
             ring,
+            cursor: 0,
             next: first_sequence,
             oldest: first_sequence,
             acked: None,
@@ -132,9 +135,14 @@ impl<I: Clone, S: Clone> Predictor<I, S> {
     }
 
     fn index(&self, sequence: u32) -> usize {
-        usize::try_from(sequence)
-            .unwrap_or(0)
-            .checked_rem(self.ring.len())
+        // A direct sequence % len would collide across the u32 wrap
+        // whenever the capacity does not divide 2^32.
+        let len = self.ring.len();
+        let back = usize::try_from(self.next.wrapping_sub(sequence)).unwrap_or(0);
+        self.cursor
+            .wrapping_add(len)
+            .wrapping_sub(back)
+            .checked_rem(len)
             .unwrap_or(0)
     }
 
@@ -185,8 +193,7 @@ impl<I: Clone, S: Clone> Predictor<I, S> {
         }
         step(&mut self.current, &input);
         let sequence = self.next;
-        let index = self.index(sequence);
-        if let Some(slot) = self.ring.get_mut(index) {
+        if let Some(slot) = self.ring.get_mut(self.cursor) {
             match slot {
                 Some(entry) => {
                     entry.sequence = sequence;
@@ -202,6 +209,11 @@ impl<I: Clone, S: Clone> Predictor<I, S> {
                 }
             }
         }
+        self.cursor = self
+            .cursor
+            .wrapping_add(1)
+            .checked_rem(self.ring.len())
+            .unwrap_or(0);
         self.next = sequence.wrapping_add(1);
         self.stats.predicted = self.stats.predicted.saturating_add(1);
         Ok(sequence)
@@ -373,6 +385,8 @@ pub struct InputQueueStats {
 pub struct InputQueue<I> {
     config: InputQueueConfig,
     ring: Vec<Option<(u32, I)>>,
+    /// Physical slot for the expected input, even over a sequence wrap.
+    cursor: usize,
     /// The sequence the next fresh input must have, once known.
     expected: Option<u32>,
     last: I,
@@ -394,6 +408,7 @@ impl<I: Clone> InputQueue<I> {
         Self {
             config,
             ring,
+            cursor: 0,
             expected: None,
             last: neutral.clone(),
             neutral,
@@ -404,8 +419,9 @@ impl<I: Clone> InputQueue<I> {
     }
 
     fn index(&self, sequence: u32) -> usize {
-        usize::try_from(sequence)
-            .unwrap_or(0)
+        let distance = sequence.wrapping_sub(self.expected.unwrap_or(sequence));
+        self.cursor
+            .wrapping_add(usize::try_from(distance).unwrap_or(0))
             .checked_rem(self.ring.len())
             .unwrap_or(0)
     }
@@ -517,12 +533,17 @@ impl<I: Clone> InputQueue<I> {
             }
         });
         if let Some((sequence, input)) = fresh {
+            self.cursor = index
+                .wrapping_add(1)
+                .checked_rem(self.ring.len())
+                .unwrap_or(0);
             self.expected = Some(expected.wrapping_add(1));
             self.last.clone_from(&input);
             self.missed = 0;
             self.stats.fresh = self.stats.fresh.saturating_add(1);
             return (input, InputSource::Fresh(sequence));
         }
+        self.cursor = index;
         self.expected = Some(expected);
         self.missed = self.missed.saturating_add(1);
         if self.missed <= self.config.repeat_limit {
@@ -834,19 +855,8 @@ pub fn read_input_batch(bytes: &[u8]) -> Result<InputBatch<'_>, DecodeError> {
     let width = r.u8_in("input width", 1, MAX_BATCH_INPUT_BYTES)?;
     r.zeros(2, "reserved")?;
     let len = usize::from(count).saturating_mul(usize::from(width));
-    let at = r.position();
     let inputs = r.bytes(len, "inputs")?;
     r.finish("input batch")?;
-    if inputs.len() != len {
-        return Err(DecodeError::new(
-            at,
-            "inputs",
-            DecodeErrorKind::Truncated {
-                needed: len,
-                available: inputs.len(),
-            },
-        ));
-    }
     Ok(InputBatch {
         first,
         width: usize::from(width),
@@ -902,6 +912,55 @@ mod tests {
         assert_eq!(*p.state(), -15);
         let pending: Vec<u32> = p.unacknowledged().map(|(s, _)| s).collect();
         assert_eq!(pending, vec![103, 104]);
+    }
+
+    #[test]
+    fn odd_prediction_capacity_keeps_every_input_across_wrap() {
+        let mut p: Predictor<i8, i64> = Predictor::new(0, 3, u32::MAX - 1);
+        for value in 1..=3 {
+            p.predict(value, step).unwrap();
+        }
+        assert_eq!(p.next_sequence(), 1);
+        assert_eq!(p.acknowledged(), None);
+        assert_eq!(
+            p.unacknowledged().map(|(_, v)| *v).collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
+        let err = p.predict(4, step).unwrap_err();
+        assert!(err.to_string().contains("waiting for the server"));
+        assert_eq!(
+            p.reconcile(u32::MAX - 1, &10, i64::eq, step),
+            Reconciliation::Corrected { replayed: 2 }
+        );
+        assert_eq!(*p.state(), 15);
+        assert_eq!(p.acknowledged(), Some(u32::MAX - 1));
+        assert_eq!(p.predict(4, step), Ok(1));
+        // A repeated ack for the slot now holding input 4 must not erase it.
+        assert_eq!(
+            p.reconcile(u32::MAX - 1, &11, i64::eq, step),
+            Reconciliation::Corrected { replayed: 3 }
+        );
+        assert_eq!(*p.state(), 20);
+    }
+
+    #[test]
+    fn odd_queue_capacity_keeps_every_input_across_wrap() {
+        let mut q = InputQueue::new(
+            InputQueueConfig {
+                capacity: 3,
+                ..Default::default()
+            },
+            0,
+        );
+        for (sequence, value) in [(u32::MAX - 1, 1), (0, 3), (u32::MAX, 2)] {
+            assert_eq!(q.push(sequence, value), PushOutcome::Stored);
+        }
+        assert_eq!(q.depth(), 3);
+        assert_eq!(q.pop(), (1, InputSource::Fresh(u32::MAX - 1)));
+        assert_eq!(q.push(1, 4), PushOutcome::Stored);
+        assert_eq!(q.pop(), (2, InputSource::Fresh(u32::MAX)));
+        assert_eq!(q.pop(), (3, InputSource::Fresh(0)));
+        assert_eq!(q.pop(), (4, InputSource::Fresh(1)));
     }
 
     #[test]
@@ -968,6 +1027,35 @@ mod tests {
     }
 
     #[test]
+    fn corrections_blend_each_axis_until_subpixel_error_is_gone() {
+        let half = Fixed::from_ratio(1, 2);
+        let limit = Fixed::from_int(2);
+        let mut flat = CorrectionSmoother::new(half, limit);
+        let pos = Vec2::new(limit, Fixed::ZERO);
+        let end = Vec2::new(Fixed::ZERO, limit);
+        flat.corrected(pos, end);
+        assert_eq!(flat.display(end), pos);
+        flat.advance_frame();
+        assert_eq!(flat.display(end), Vec2::new(Fixed::ONE, Fixed::ONE));
+        let mut spatial = CorrectionSmoother::new(half, limit);
+        let a = Vec3::new(limit, Fixed::ZERO, limit);
+        let b = Vec3::new(Fixed::ZERO, limit, Fixed::ZERO);
+        spatial.corrected(a, b);
+        assert_eq!(spatial.display(b), a);
+        spatial.advance_frame();
+        assert_eq!(
+            spatial.display(b),
+            Vec3::new(Fixed::ONE, Fixed::ONE, Fixed::ONE)
+        );
+        for _ in 0..20 {
+            spatial.advance_frame();
+            flat.advance_frame();
+        }
+        assert_eq!(spatial.display(b), b);
+        assert_eq!(flat.display(end), end);
+    }
+
+    #[test]
     fn the_smoother_glides_and_snaps() {
         let mut s: CorrectionSmoother<Fixed> =
             CorrectionSmoother::new(Fixed::from_ratio(1, 2), Fixed::from_int(3));
@@ -984,6 +1072,9 @@ mod tests {
         let mut out = [0u8; 64];
         let len = write_input_batch(&mut out, 7, 2, &[1, 2, 3, 4, 5, 6]).unwrap();
         let batch = read_input_batch(&out[..len]).unwrap();
+        assert_eq!(batch.first_sequence(), 7);
+        assert!(!batch.is_empty());
+        assert_eq!(batch.len(), 3);
         let items: Vec<(u32, Vec<u8>)> = batch.iter().map(|(s, b)| (s, b.to_vec())).collect();
         assert_eq!(
             items,

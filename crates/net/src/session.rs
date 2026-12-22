@@ -143,7 +143,7 @@ pub enum Refusal {
     NotSessionTraffic { kind: wire::Kind },
 }
 
-/// Why a session ended. Every arm is terminal.
+/// Why a session ended. A desync while draining supersedes a departure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Outcome {
@@ -866,7 +866,7 @@ impl Session {
     }
 
     fn end(&mut self, outcome: Outcome) {
-        if self.outcome.is_none() {
+        if !matches!(self.outcome, Some(Outcome::Desynced { .. })) {
             self.outcome = Some(outcome);
             self.phase = Phase::Over;
         }

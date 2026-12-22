@@ -238,14 +238,12 @@ pub fn read_packet(bytes: &[u8]) -> Result<Packet<'_>, DecodeError> {
     }
     let mask = reader.u8_in("seats", 1, u8::MAX)?;
     let seats = seats_of(mask);
-    let sender = seats.iter().next().ok_or_else(|| {
-        reader.error(
-            "seats",
-            DecodeErrorKind::Malformed {
-                reason: "a datagram names at least one sending seat",
-            },
-        )
-    })?;
+    let sender = seats.iter().next().ok_or(reader.error(
+        "seats",
+        DecodeErrorKind::Malformed {
+            reason: "a datagram names at least one sending seat",
+        },
+    ))?;
     let input_bytes = reader.u8_in("input_bytes", 1, MAX_INPUT_BYTES)?;
     let session = reader.u64("session")?;
     let frame = reader.u64("frame")?;

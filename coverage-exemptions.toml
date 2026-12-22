@@ -2108,3 +2108,113 @@ reason = "The amplitude width is a six-bit header field, at most 63. The saturat
 file = "crates/vorbis/src/residue.rs"
 lines = [335, 353]
 reason = "Both residue callbacks limit the vector to the target. For type 0 the largest index is step times dimensions minus one, with step the integer quotient of length and dimensions. For types 1 and 2 only length minus the starting index values are requested. Neither lookup can miss."
+
+[[exempt]]
+file = "crates/net/src/connection.rs"
+lines = [759, 1010]
+reason = "Reply and approval payload copies fit both slices by construction. The length is the smaller of the source length and the capacity of the fixed destination."
+
+[[exempt]]
+file = "crates/net/src/connection.rs"
+lines = [1100]
+reason = "Server construction validates the transport configuration. Admission passes an unchanged clone to the same validator. Rotating a secret never changes transport settings."
+
+[[exempt]]
+file = "crates/net/src/connection.rs"
+lines = [1138, 1161, 1241, 1247]
+reason = "Close uses an index obtained from the live slot table. The timer walks that table in bounds, and the outgoing cursor reduces its index modulo its positive length. Live slots hold a transport from admission until they are freed."
+
+[[exempt]]
+file = "crates/net/src/predict.rs"
+lines = [211, 286, 289]
+reason = "Prediction writes at a cursor reduced modulo the positive capacity. It refuses to overwrite a pending input. Reconciliation only replays the contiguous interval from the first unacknowledged input through the last predicted one, so each entry exists with that sequence even across wrap."
+
+[[exempt]]
+file = "crates/net/src/predict.rs"
+lines = [498, 522]
+reason = "A stored input lies inside the nonempty queue ring. A skip removes at most the contiguous depth counted from the expected sequence immediately before the loop, so each skipped slot is occupied."
+
+[[exempt]]
+file = "crates/net/src/replicate/send.rs"
+lines = [549]
+reason = "The sent slot index is the sequence modulo the history length, validated to be at least two."
+
+[[exempt]]
+file = "crates/net/src/replicate/send.rs"
+lines = [829, 888, 923]
+reason = "The selection heap holds indices from enumerating the candidate slice. Its insertion costs and the final marking pass use those same indices before the slice is changed."
+
+[[exempt]]
+file = "crates/net/src/replicate/send.rs"
+lines = [977]
+reason = "The merge emits a creation or recreation only with a current entry and an update only with both a current and a baseline entry. Both worlds are borrowed unchanged through encoding."
+
+[[exempt]]
+file = "crates/net/src/replicate/receive.rs"
+lines = [288]
+reason = "The received slot is the sequence modulo the history length. Construction creates the full ring after checking that length is at least two."
+
+[[exempt]]
+file = "crates/net/src/rollback.rs"
+lines = [319, 754, 1139, 1142, 1161, 1361, 1368]
+reason = "Every seat is a PeerId below MAX_PEERS. The byte, known, owner and link tables each have that many seats. Per-seat input storage adds a frame index masked below INPUT_HISTORY to the start of the corresponding ring."
+
+[[exempt]]
+file = "crates/net/src/rollback.rs"
+lines = [1185, 1195, 1212, 1453]
+reason = "Save and metadata slots use frame modulo max_prediction + 2. A session stalls before its unconfirmed tail can exceed max_prediction frames, and resolves a pending correction before advancing again. The saved frame for rollback or a newly confirmed digest is still present. Every scheduled digest is recorded when that frame is stepped."
+
+[[exempt]]
+file = "crates/net/src/rollback.rs"
+lines = [1382]
+reason = "The packet reader requires a nonzero seat mask and an input width from one to sixteen before a run can be applied. Their product cannot be zero."
+
+[[exempt]]
+file = "crates/net/src/rollback.rs"
+lines = [1463, 1467, 1482, 1495]
+reason = "The configuration requires a positive digest interval, so digest index division always succeeds. The frame index is masked below DIGESTS_KEPT and every peer has a full ring of that length."
+
+[[exempt]]
+file = "crates/net/src/rollback.rs"
+lines = [1521]
+reason = "The desync queue tail is reduced modulo DESYNC_QUEUE, the positive length of the event array, after the full queue case returns."
+
+[[exempt]]
+file = "crates/net/src/rollback/sync.rs"
+lines = [83]
+reason = "The rolling sample cursor starts at zero and wraps at TIME_SYNC_WINDOW, the length of the fixed sample array."
+
+[[exempt]]
+file = "crates/net/src/transport.rs"
+lines = [249, 259, 295]
+reason = "SequenceBuffer allocates the same positive capacity for entries and sequence numbers. Each sequence slot is computed modulo that capacity."
+
+[[exempt]]
+file = "crates/net/src/transport.rs"
+lines = [793, 1279, 2314, 2342]
+reason = "The fragment index is below 256 on both send and receive, so its bit belongs to one of four 64-bit words. Each reliable channel allocates RELIABLE_WINDOW message slots, addressed modulo that length."
+
+[[exempt]]
+file = "crates/net/src/transport.rs"
+lines = [1519, 1909]
+reason = "The next outgoing sequence advances by one. Incoming stale packets are rejected before insertion. Neither insertion can take the stale path and both rings have storage for every index."
+
+[[exempt]]
+file = "crates/net/src/transport.rs"
+lines = [1622, 1638, 1657, 1658, 1675, 1797]
+reason = "The scheduler chooses a channel from the send table and a fragment from its active reliable slot or unreliable queue front. These remain unchanged until the chunk is written. Reliable timestamp storage has one element per fragment. Acknowledgements use the recorded channel index in the same fixed table."
+
+[[exempt]]
+file = "crates/net/src/transport.rs"
+lines = [1687, 1713, 1761]
+reason = "Loss is declared only for an occupied sequence or a packet just found pending. Loss and acknowledgement update message buffers without replacing entries in the sent packet ring, so returning the packet scratch vector always finds that entry."
+
+[[exempt]]
+file = "crates/net/src/transport.rs"
+lines = [2221, 2417, 2436]
+reason = "Channel numbers are checked against the receive table before any chunk is applied. Partial reassembly indices come from searching or enumerating the same fixed slot array that is then accessed."
+
+[[exempt]]
+file = "crates/net/src/transport.rs"
+lines = [2479]
+reason = "The receiver reserves the full size on the first fragment, checks all fragment indices and lengths and requires the count to agree within and across packets. Every payload range lies inside that reservation."

@@ -304,6 +304,9 @@ impl PlaybackClock {
     /// Forgets the clock; the next arrival starts it afresh.
     pub fn clear(&mut self) {
         self.started = false;
+        self.now_us = 0;
+        self.newest_tick = 0;
+        self.last_arrival = (0, 0);
         self.render_us = 0;
         self.render_rem = 0;
         self.rate_ppm = REAL_TIME_PPM;

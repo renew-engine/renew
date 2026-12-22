@@ -941,3 +941,205 @@ fn configurations_out_of_range_are_refused() {
     }
     assert_eq!(good.validate(), Ok(()));
 }
+
+#[test]
+fn invalid_frame_inputs_leave_the_confirmed_roster_unchanged() {
+    let mut inputs = FrameInputs::new(2, 2).unwrap();
+    assert_eq!(inputs.players(), 2);
+    assert!(!inputs.set_input(seat(2), &[1, 2]));
+    assert!(!inputs.set_input(seat(1), &[1]));
+    assert_eq!(inputs.confirmed(), seats(&[0, 1]));
+    assert_eq!(inputs.input(seat(1)), Some(&[0, 0][..]));
+    assert_eq!(inputs.input(seat(2)), None);
+    assert_eq!(inputs.status(seat(2)), None);
+    assert!(inputs.set_input(seat(1), &[1, 2]));
+    assert_eq!(inputs.input(seat(1)), Some(&[1, 2][..]));
+    let session = fresh(2, &[1]);
+    assert_eq!(session.frame_advantage(seat(1)), None);
+    assert_eq!(session.last_confirmed_digest(), None);
+}
+
+#[test]
+fn a_long_divergence_keeps_the_first_reports_and_counts_the_rest() {
+    use renew_net::rollback::DESYNC_QUEUE;
+    let mut a = Peer::new(config(2, &[0], 2, 8), 1);
+    let mut b = Peer::new(config(2, &[1], 2, 8), 0);
+    b.game.perturb_at = Some(25);
+    let mut path = Path::symmetric(LinkConfig::PERFECT, 6);
+    for tick in 0..250 {
+        exchange(&mut a, &mut b, &mut path, tick);
+    }
+    let stats = a.session.stats();
+    let last = a.session.last_confirmed_digest().unwrap();
+    assert_eq!(a.session.confirmed_digest(last.frame), Some(last.digest));
+    assert!(stats.desyncs_dropped > 0);
+    let mut frames = Vec::new();
+    while let Some(event) = a.session.poll_desync() {
+        frames.push(event.frame);
+    }
+    assert_eq!(frames.len(), DESYNC_QUEUE);
+    assert_eq!(frames[0], 30);
+    assert!(frames.windows(2).all(|pair| pair[0] < pair[1]));
+    assert_eq!(stats.desyncs_dropped + frames.len() as u64, stats.desyncs);
+}
+
+#[test]
+fn an_input_beyond_the_window_does_not_replace_the_oldest() {
+    use renew_net::rollback::INPUT_HISTORY;
+    let mut s = RollbackSession::new(config(2, &[1], 0, 8), State::default).unwrap();
+    for frame in 0..=INPUT_HISTORY {
+        let input = Raw::from_seat_zero().with_run(frame, &[[7, 9]]);
+        s.receive_packet(&input.bytes()).unwrap();
+    }
+    assert_eq!(s.stats().frames_beyond_window, 1);
+    let bad = Raw::from_seat_zero().with_run(0, &[[9, 7]]);
+    assert_eq!(
+        s.receive_packet(&bad.bytes()),
+        Err(PacketError::Contradiction {
+            seat: seat(0),
+            frame: 0
+        })
+    );
+}
+
+#[test]
+fn errors_distinguish_rollback_settings_local_misuse_and_invalid_input() {
+    use PacketError as Packet;
+    use RollbackConfigError as Config;
+    use RollbackError as Local;
+    use renew_net::codec::{DecodeError, EncodeError};
+    for (error, part) in [
+        (Config::Players { players: 9 }, "9 players"),
+        (Config::NoLocalSeat, "no local seat"),
+        (Config::LocalSeatOutsideRoster { seat: seat(2) }, "seat 2"),
+        (Config::InputBytes { input_bytes: 17 }, "width 17"),
+        (Config::InputDelay { input_delay: 33 }, "delay 33"),
+        (Config::MaxPrediction { max_prediction: 65 }, "window 65"),
+        (Config::DigestInterval, "digest interval"),
+        (Config::Session, "session id"),
+    ] {
+        assert!(error.to_string().contains(part));
+    }
+    let id = seat(2);
+    for (error, part) in [
+        (Local::NotLocal { seat: id }, "seat 2 is not local"),
+        (Local::NotRemote { seat: id }, "seat 2 is not remote"),
+        (
+            Local::WrongWidth {
+                found: 5,
+                expected: 2,
+            },
+            "5 bytes",
+        ),
+        (
+            Local::AlreadySubmitted { seat: id, frame: 7 },
+            "already has an input for frame 7",
+        ),
+        (
+            Local::MissingLocalInput { seat: id, frame: 7 },
+            "no input for frame 7",
+        ),
+        (
+            Local::StateUnavailable { frame: 7 },
+            "no saved state for frame 7",
+        ),
+        (
+            Local::Encode(EncodeError {
+                needed: 10,
+                available: 4,
+            }),
+            "needed 10",
+        ),
+    ] {
+        assert!(error.to_string().contains(part));
+    }
+    for (error, part) in [
+        (
+            Packet::Decode(DecodeError::new(3, "run", DecodeErrorKind::NonZeroPadding)),
+            "run at byte 3",
+        ),
+        (
+            Packet::WrongSession {
+                found: 1,
+                expected: 2,
+            },
+            "0x1, expected 0x2",
+        ),
+        (
+            Packet::WrongWidth {
+                found: 1,
+                expected: 2,
+            },
+            "width 1, expected 2",
+        ),
+        (
+            Packet::UnknownSeat { seat: id },
+            "seat 2 is not in the roster",
+        ),
+        (Packet::NotRemote { seat: id }, "seat 2 is played here"),
+        (Packet::SeatsChanged { seat: id }, "seat 2 conflicts"),
+        (
+            Packet::AckBeyondSent { ack: 8, sent: 7 },
+            "ack 8 is past the 7",
+        ),
+        (
+            Packet::Gap {
+                seat: id,
+                start: 8,
+                expected: 7,
+            },
+            "at 8, first missing frame is 7",
+        ),
+        (
+            Packet::Contradiction { seat: id, frame: 7 },
+            "frame 7 contradicts",
+        ),
+        (Packet::DigestOffGrid { frame: 7 }, "frame 7 is off"),
+        (
+            Packet::DigestContradiction { frame: 7 },
+            "frame 7 contradicts",
+        ),
+    ] {
+        assert!(error.to_string().contains(part));
+    }
+}
+
+#[test]
+fn a_local_match_has_no_remote_acknowledgements_to_wait_for() {
+    let mut session = fresh(1, &[0]);
+    let mut game = Game::default();
+    for frame in 0..300 {
+        session
+            .add_local_input(seat(0), &script(seat(0), frame))
+            .unwrap();
+        assert!(session.advance(&mut game).unwrap().stepped());
+    }
+    assert_eq!(session.frame(), 300);
+    assert_eq!(session.confirmed_frame(), 302, "two local inputs buffered");
+    let last = session.last_confirmed_digest().unwrap();
+    assert_eq!(last.frame, 300);
+    assert_eq!(last.digest, game.digest());
+}
+
+#[test]
+fn a_history_slot_does_not_compare_an_old_digest_to_an_unreported_frame() {
+    use renew_net::rollback::DIGESTS_KEPT;
+    let mut cfg = config(2, &[1], 0, 8);
+    cfg.digest_interval = 1;
+    let mut session = RollbackSession::new(cfg, State::default).unwrap();
+    let mut game = Game::default();
+    for frame in 0..=DIGESTS_KEPT {
+        let mut raw = Raw::from_seat_zero().with_run(frame, &[[0, 0]]);
+        if frame == 0 {
+            raw.digest = Some((1, 0));
+        }
+        session.receive_packet(&raw.bytes()).unwrap();
+        session.add_local_input(seat(1), &[0, 0]).unwrap();
+        assert!(session.advance(&mut game).unwrap().stepped());
+    }
+    assert_eq!(
+        session.last_confirmed_digest().unwrap().frame,
+        DIGESTS_KEPT + 1
+    );
+    assert_eq!(session.stats().digests_compared, 1);
+}

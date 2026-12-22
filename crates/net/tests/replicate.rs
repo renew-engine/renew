@@ -1437,3 +1437,443 @@ fn encode_cost(moving_ppm: u32) -> f64 {
     );
     measured.as_secs_f64() / ticks as f64
 }
+
+#[test]
+fn the_clock_snaps_to_the_target_after_a_large_gap_and_forgets_the_session() {
+    use renew_net::replicate::Pushed;
+    let config = InterpolationConfig {
+        jitter_factor: Fixed::ZERO,
+        capacity: 2,
+        ..InterpolationConfig::new(1_000)
+    };
+    let mut buffer = InterpolationBuffer::new(config).unwrap();
+    let empty = buffer.clock().digest();
+    assert_eq!(buffer.config().tick_us, 1_000);
+    assert!(buffer.is_empty());
+    assert_eq!(buffer.push(10, Fixed::ONE, 20), Pushed::Newest);
+    assert_eq!(buffer.push(10, Fixed::ZERO, 21), Pushed::Duplicate);
+    assert_eq!(buffer.push(401, Fixed::ONE, 22), Pushed::Newest);
+    assert_eq!(buffer.len(), 2);
+    assert_eq!(buffer.track().newest_tick(), Some(401));
+    assert_eq!(buffer.clock().newest_tick(), 401);
+    assert_eq!(buffer.render_time_us(), 399_000);
+    assert_eq!(buffer.rate_ppm(), 1_000_000);
+    assert_ne!(buffer.clock().digest(), empty);
+    buffer.clear();
+    assert!(buffer.is_empty());
+    assert_eq!(buffer.track().newest_tick(), None);
+    assert!(buffer.sample().is_none());
+    assert_eq!(buffer.clock().digest(), empty);
+    assert_eq!(buffer.clock().newest_tick(), 0);
+}
+
+#[test]
+fn the_track_preserves_recent_samples_and_blends_each_component() {
+    use renew_fixed::Vec2;
+    use renew_net::replicate::Pushed;
+    let clock = PlaybackClock::new(InterpolationConfig::new(100)).unwrap();
+    let mut track = SampleTrack::new(2).unwrap();
+    let x = Vec2::new(Fixed::ONE, Fixed::ZERO);
+    let y = Vec2::new(Fixed::ZERO, Fixed::ONE);
+    let half = Fixed::from_ratio(1, 2);
+    let empty = track.digest();
+    assert_eq!(track.push(1, [x, y]).to_string(), "newest");
+    assert_eq!(track.push(3, [y, x]), Pushed::Newest);
+    assert_eq!(track.push(2, [x, y]).to_string(), "late");
+    let held = track.digest();
+    assert_ne!(held, empty);
+    assert_eq!(track.push(1, [y, x]).to_string(), "too old");
+    assert_eq!(track.push(2, [y, x]).to_string(), "duplicate");
+    assert_eq!(track.digest(), held);
+    assert_eq!(track.sample_at(&clock, 0).unwrap().value, [x, y]);
+    assert_eq!(
+        track.sample_at(&clock, 250).unwrap().value,
+        [Vec2::new(half, half); 2]
+    );
+    track.clear();
+    assert_eq!(track.digest(), empty);
+
+    let mut positions = SampleTrack::new(2).unwrap();
+    let before = positions.digest();
+    positions.push(1, Vec3::Y);
+    assert_ne!(positions.digest(), before);
+    let mut rotations = SampleTrack::new(2).unwrap();
+    rotations.push(1, Quat::IDENTITY);
+    let digest = rotations.digest();
+    rotations.clear();
+    rotations.push(1, Quat::from_axis_angle(Vec3::Y, Angle::from_bits(1 << 30)));
+    assert_ne!(rotations.digest(), digest);
+}
+
+#[test]
+fn invalid_playback_parameters_name_the_setting() {
+    let c = InterpolationConfig::new(100);
+    for (name, config) in [
+        ("tick_us", InterpolationConfig::new(0)),
+        ("capacity", InterpolationConfig { capacity: 1, ..c }),
+        (
+            "min_delay_us",
+            InterpolationConfig {
+                max_delay_us: 1,
+                ..c
+            },
+        ),
+        (
+            "jitter_factor",
+            InterpolationConfig {
+                jitter_factor: Fixed::from_int(-1),
+                ..c
+            },
+        ),
+        (
+            "max_dilation_ppm",
+            InterpolationConfig {
+                max_dilation_ppm: 1_000_000,
+                ..c
+            },
+        ),
+        (
+            "convergence_us",
+            InterpolationConfig {
+                convergence_us: 0,
+                ..c
+            },
+        ),
+    ] {
+        let err = PlaybackClock::new(config).err().unwrap();
+        assert_eq!(err.field, name);
+        assert!(err.to_string().starts_with(name));
+    }
+    assert_eq!(
+        SampleTrack::<Fixed>::new(4097).err().unwrap().field,
+        "capacity"
+    );
+}
+
+#[test]
+fn quantizer_limits_and_vector_order_are_preserved() {
+    use renew_net::replicate::field_to_signed;
+    let z = Fixed::ZERO;
+    let v = Fixed::ONE;
+    let range = RangeQuantizer::new(z, v, 10).unwrap();
+    assert_eq!(range.bits(), 10);
+    let axis = SignedQuantizer::new(v, 10).unwrap();
+    assert_eq!(axis.limit(), v);
+    assert_eq!(field_to_signed(1, 0), 0);
+    assert_eq!(UnitVec3Quantizer::new(9).unwrap().bits(), 9);
+    assert!(
+        QuatQuantizer::new(12).unwrap().max_component_error()
+            < QuatQuantizer::new(8).unwrap().max_component_error()
+    );
+    assert!(
+        SignedQuantizer::new(v, 1)
+            .unwrap_err()
+            .to_string()
+            .contains("outside")
+    );
+    assert!(
+        SignedQuantizer::new(z, 2)
+            .unwrap_err()
+            .to_string()
+            .contains("empty")
+    );
+    assert!(
+        SignedQuantizer::new(Fixed::EPSILON, 3)
+            .unwrap_err()
+            .to_string()
+            .contains("finer")
+    );
+    let q = Vec3Quantizer::uniform(range);
+    assert_eq!(
+        q.dequantize([0, 512, 1023]),
+        Vec3::new(z, range.dequantize(512), v)
+    );
+}
+
+#[test]
+fn schema_and_world_refusals_do_not_mutate_their_targets() {
+    use renew_net::replicate::{MAX_FIELDS, MAX_TYPES};
+    let mut schema = Schema::default();
+    let f = FieldSpec::new(3).unwrap();
+    assert!(
+        FieldSpec::new(0)
+            .unwrap_err()
+            .to_string()
+            .contains("outside")
+    );
+    assert!(
+        f.with_delta(3)
+            .unwrap_err()
+            .to_string()
+            .contains("narrower")
+    );
+    assert!(
+        f.with_max(8)
+            .unwrap_err()
+            .to_string()
+            .contains("does not fit")
+    );
+    assert!(
+        schema
+            .add_type(&[f; MAX_FIELDS + 1])
+            .unwrap_err()
+            .to_string()
+            .contains("65 fields")
+    );
+    assert_eq!(schema.type_count(), 0);
+    let ty = schema.add_type(&[f]).unwrap();
+    let mut world = World::new(&schema);
+    assert!(world.is_empty());
+    let before = world.digest();
+    assert!(
+        world
+            .push(5, EntityType::new(7), &[])
+            .unwrap_err()
+            .to_string()
+            .contains("type 7")
+    );
+    assert!(
+        world
+            .push(5, ty, &[])
+            .unwrap_err()
+            .to_string()
+            .contains("0 values")
+    );
+    assert!(
+        world
+            .push(5, ty, &[8])
+            .unwrap_err()
+            .to_string()
+            .contains("largest 7")
+    );
+    assert_eq!(world.digest(), before);
+    world.push(5, ty, &[7]).unwrap();
+    assert!(!world.is_empty());
+    let held = world.digest();
+    assert_ne!(held, before);
+    assert!(
+        world
+            .push(4, ty, &[7])
+            .unwrap_err()
+            .to_string()
+            .contains("after entity 5")
+    );
+    assert_eq!(world.digest(), held);
+    for _ in 1..MAX_TYPES {
+        schema.add_type(&[f]).unwrap();
+    }
+    assert!(
+        schema
+            .add_type(&[f])
+            .unwrap_err()
+            .to_string()
+            .contains("256 types")
+    );
+    assert_eq!(schema.type_count(), MAX_TYPES);
+}
+
+#[test]
+fn expired_baselines_and_resets_force_complete_snapshots() {
+    use renew_net::replicate::SnapshotSendError;
+    let mut schema = Schema::default();
+    let ty = schema.add_type(&[FieldSpec::new(4).unwrap()]).unwrap();
+    let mut world = World::new(&schema);
+    world.begin(20);
+    world.push(1, ty, &[3]).unwrap();
+    let mut tx = SnapshotSender::new(
+        7,
+        &schema,
+        SenderConfig {
+            max_baseline_age: 1,
+            ..SenderConfig::default()
+        },
+    )
+    .unwrap();
+    let mut rx = SnapshotReceiver::new(&schema, 3, Limits::default()).unwrap();
+    let mut bytes = [0; 200];
+    assert_eq!(tx.client(), 7);
+    assert_eq!(tx.acked(), None);
+    let sent = tx.encode(&world, &Everything, 200, &mut bytes).unwrap();
+    let packet = &bytes[..sent.bytes];
+    rx.receive(packet).unwrap();
+    assert!(
+        rx.receive(packet)
+            .unwrap_err()
+            .to_string()
+            .contains("not newer")
+    );
+    assert_eq!(rx.newest_sequence(), Some(0));
+    assert_eq!(rx.epoch(), Some(0));
+    assert_eq!(rx.created_ids(), &[1]);
+    assert_eq!(tx.ack(sent.sequence), AckOutcome::Advanced);
+    world.begin(19);
+    let e = tx.encode(&world, &Everything, 200, &mut bytes).unwrap_err();
+    assert_eq!(
+        e,
+        SnapshotSendError::TickBackwards {
+            tick: 19,
+            baseline: 20
+        }
+    );
+    assert!(e.to_string().contains("older"));
+    assert_eq!(tx.next_sequence(), 1);
+    world.begin(21);
+    let delta = tx.encode(&world, &Everything, 200, &mut bytes).unwrap();
+    assert_eq!(delta.baseline, Some(0));
+    rx.reset();
+    assert_eq!(rx.newest_sequence(), None);
+    assert_eq!(rx.epoch(), None);
+    assert_eq!(rx.created_ids(), []);
+    assert!(
+        rx.receive(&bytes[..delta.bytes])
+            .unwrap_err()
+            .to_string()
+            .contains("not held")
+    );
+    let full = tx.encode(&world, &Everything, 200, &mut bytes).unwrap();
+    assert_eq!(full.baseline, None);
+    rx.receive(&bytes[..full.bytes]).unwrap();
+    tx.reset();
+    assert_eq!(tx.acked(), None);
+    assert_eq!(tx.ack(full.sequence), AckOutcome::Unknown);
+    assert_eq!(tx.next_sequence(), 3);
+}
+
+#[test]
+fn a_receiver_refuses_impossible_snapshots_without_losing_the_newest_world() {
+    let schema = Schema::new();
+    let mut world = World::new(&schema);
+    let mut tx = SnapshotSender::new(1, &schema, SenderConfig::default()).unwrap();
+    let mut rx = SnapshotReceiver::new(&schema, 2, Limits::default()).unwrap();
+    let mut bytes = [0; 200];
+    assert!(
+        rx.receive(&[0; 1201])
+            .unwrap_err()
+            .to_string()
+            .contains("snapshot.length")
+    );
+    // Sequence zero, epoch zero, has-baseline bit and age prefix set.
+    assert!(
+        rx.receive(&[0, 0, 0, 0, 0, 6])
+            .unwrap_err()
+            .to_string()
+            .contains("snapshot.baseline_age")
+    );
+    world.begin(9);
+    let report = tx.encode(&world, &Everything, 200, &mut bytes).unwrap();
+    rx.receive(&bytes[..report.bytes]).unwrap();
+    world.begin(8);
+    let report = tx.encode(&world, &Everything, 200, &mut bytes).unwrap();
+    assert!(
+        rx.receive(&bytes[..report.bytes])
+            .unwrap_err()
+            .to_string()
+            .contains("snapshot.tick")
+    );
+    assert_eq!(rx.newest_sequence(), Some(0));
+}
+
+#[test]
+fn replication_limits_guard_both_construction_and_updates() {
+    use renew_net::codec::EncodeError;
+    use renew_net::replicate::SnapshotSendError;
+    let mut schema = Schema::new();
+    let ty = schema.add_type(&[FieldSpec::new(4).unwrap()]).unwrap();
+    for (field, limits) in [
+        (
+            "max_entities",
+            Limits {
+                max_entities: 0,
+                ..Limits::default()
+            },
+        ),
+        (
+            "max_bytes",
+            Limits {
+                max_bytes: 15,
+                ..Limits::default()
+            },
+        ),
+    ] {
+        assert_eq!(
+            SnapshotReceiver::new(&schema, 2, limits)
+                .err()
+                .unwrap()
+                .field,
+            field
+        );
+    }
+    let mut tx = SnapshotSender::new(
+        1,
+        &schema,
+        SenderConfig {
+            limits: Limits {
+                max_entities: 1,
+                ..Limits::default()
+            },
+            ..SenderConfig::default()
+        },
+    )
+    .unwrap();
+    let mut world = World::new(&schema);
+    let mut bytes = [0; 200];
+    let wrong = World::new(&Schema::new());
+    assert!(
+        tx.encode(&wrong, &Everything, 200, &mut bytes)
+            .unwrap_err()
+            .to_string()
+            .contains("different schema")
+    );
+    assert!(
+        tx.encode(&world, &Everything, 1, &mut bytes)
+            .unwrap_err()
+            .to_string()
+            .contains("budget")
+    );
+    assert!(
+        SnapshotSendError::SequenceExhausted
+            .to_string()
+            .contains("exhausted")
+    );
+    let err = EncodeError {
+        needed: 7,
+        available: 4,
+    };
+    assert_eq!(SnapshotSendError::from(err).to_string(), err.to_string());
+    world.push(4, ty, &[7]).unwrap();
+    let full = tx.encode(&world, &Everything, 200, &mut bytes).unwrap();
+    tx.ack(full.sequence);
+    world.push(5, ty, &[4]).unwrap();
+    let held = tx.digest();
+    let sent = tx.encode(&world, &Everything, 200, &mut bytes).unwrap();
+    assert_eq!(tx.sent_view(sent.sequence).unwrap().len(), 1);
+    assert_ne!(tx.digest(), held);
+}
+
+#[test]
+fn an_entity_limit_applies_to_the_result_not_just_the_delta() {
+    let mut schema = Schema::new();
+    let ty = schema.add_type(&[FieldSpec::new(4).unwrap()]).unwrap();
+    let mut world = World::new(&schema);
+    let mut tx = SnapshotSender::new(1, &schema, SenderConfig::default()).unwrap();
+    let mut rx = SnapshotReceiver::new(
+        &schema,
+        3,
+        Limits {
+            max_entities: 1,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    let mut bytes = [0; 200];
+    world.push(1, ty, &[7]).unwrap();
+    let full = tx.encode(&world, &Everything, 200, &mut bytes).unwrap();
+    rx.receive(&bytes[..full.bytes]).unwrap();
+    tx.ack(full.sequence);
+    world.push(2, ty, &[7]).unwrap();
+    let delta = tx.encode(&world, &Everything, 200, &mut bytes).unwrap();
+    assert_eq!(delta.written, 1);
+    let err = rx.receive(&bytes[..delta.bytes]).unwrap_err();
+    assert!(err.to_string().contains("snapshot.entities"));
+    assert_eq!(rx.newest_sequence(), Some(0));
+}
