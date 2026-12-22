@@ -8,7 +8,7 @@
 //! streams of a static mesh, instance records of static scenery, lookup
 //! tables, material constants.
 
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use ash::vk;
 
@@ -18,6 +18,46 @@ use crate::vk::device::Device;
 use crate::vk::offscreen::{creation, image_memory_type};
 use crate::vk::texture::no_memory_type;
 use crate::vk::upload;
+
+/// Bound both the payload and bookkeeping, even for one-byte updates.
+const QUEUE_LIMIT: usize = 32 * 1024 * 1024;
+const MAX_WRITES: usize = 65_536;
+
+#[derive(Default)]
+pub(crate) struct PendingBuffers {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) writes: Vec<PendingWrite>,
+}
+
+pub(crate) struct PendingWrite {
+    pub(crate) buffer: Weak<BufferInner>,
+    pub(crate) src: usize,
+    pub(crate) dst: usize,
+    pub(crate) len: usize,
+}
+
+impl PendingBuffers {
+    fn fits(&self, len: usize) -> bool {
+        self.writes.len() < MAX_WRITES && len <= QUEUE_LIMIT - self.bytes.len()
+    }
+
+    /// A later synchronous update has already landed on the GPU. Any
+    /// part the queue will write again must carry these newer bytes too.
+    fn overlay(&mut self, buffer: &Rc<BufferInner>, offset: usize, bytes: &[u8]) {
+        for write in &self.writes {
+            if write.buffer.as_ptr() != Rc::as_ptr(buffer) {
+                continue;
+            }
+            let start = write.dst.max(offset);
+            let end = (write.dst + write.len).min(offset + bytes.len());
+            if start < end {
+                let from = write.src + (start - write.dst);
+                self.bytes[from..from + (end - start)]
+                    .copy_from_slice(&bytes[start - offset..end - offset]);
+            }
+        }
+    }
+}
 
 /// A buffer in device-local memory whose contents persist across frames.
 /// Usable as a vertex or index buffer of a draw and as a uniform block or
@@ -51,14 +91,7 @@ impl StaticBuffer {
     /// of the buffer; transfer and device errors otherwise.
     pub fn update(&self, offset: usize, bytes: &[u8]) -> Result<(), TargetError> {
         let inner = &*self.inner;
-        if offset
-            .checked_add(bytes.len())
-            .is_none_or(|end| end > inner.capacity)
-        {
-            return Err(TargetError::Unsupported {
-                what: "a static buffer update reaches past the end of the buffer",
-            });
-        }
+        self.check_range(offset, bytes)?;
         if bytes.is_empty() {
             return Ok(());
         }
@@ -91,7 +124,58 @@ impl StaticBuffer {
                 }
             },
             &mut |_| {},
-        )
+        )?;
+        inner
+            .shared
+            .pending_buffers
+            .borrow_mut()
+            .overlay(&self.inner, offset, bytes);
+        Ok(())
+    }
+
+    fn check_range(&self, offset: usize, bytes: &[u8]) -> Result<(), TargetError> {
+        if offset
+            .checked_add(bytes.len())
+            .is_none_or(|end| end > self.len())
+        {
+            return Err(TargetError::Unsupported {
+                what: "a static buffer update reaches past the end of the buffer",
+            });
+        }
+        Ok(())
+    }
+
+    /// Copy the bytes now and update device memory before the next
+    /// submitted [frame](crate::Frame) on this device. Earlier submissions
+    /// read the previous contents. Overlapping writes, including synchronous
+    /// [updates](Self::update), take effect in call order. A refused frame
+    /// leaves writes queued. No fence is waited on by this call.
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError::Unsupported`] for an out-of-range update or when the
+    /// device queue would exceed 32 MiB or 65,536 non-empty writes. Submit
+    /// a frame to retire queued writes, or use [`Self::update`].
+    pub fn write_deferred(&self, offset: usize, bytes: &[u8]) -> Result<(), TargetError> {
+        self.check_range(offset, bytes)?;
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        let mut pending = self.inner.shared.pending_buffers.borrow_mut();
+        if !pending.fits(bytes.len()) {
+            return Err(TargetError::Unsupported {
+                what: "the deferred buffer upload queue is full",
+            });
+        }
+        let src = pending.bytes.len();
+        pending.bytes.extend_from_slice(bytes);
+        pending.writes.push(PendingWrite {
+            buffer: Rc::downgrade(&self.inner),
+            src,
+            dst: offset,
+            len: bytes.len(),
+        });
+        Ok(())
     }
 }
 
@@ -113,7 +197,33 @@ impl Device {
     /// memory and transfer errors from the driver;
     /// [`TargetError::DeviceLost`] on a poisoned device.
     pub fn create_static_buffer(&self, bytes: &[u8]) -> Result<StaticBuffer, TargetError> {
-        if bytes.is_empty() {
+        let buffer = self.allocate_static_buffer(bytes.len())?;
+        buffer.update(0, bytes)?;
+        Ok(buffer)
+    }
+
+    /// Whether a non-empty deferred static buffer upload of this length
+    /// would fit now. Queuing another write may change the answer.
+    #[must_use]
+    pub fn can_defer_buffer_write(&self, len: usize) -> bool {
+        self.shared.pending_buffers.borrow().fits(len)
+    }
+
+    /// Create a static buffer and queue its initial contents without
+    /// waiting on a transfer. Its first frame applies the queued write.
+    ///
+    /// # Errors
+    ///
+    /// Allocation failures as for [`Self::create_static_buffer`], and
+    /// queue limits as for [`StaticBuffer::write_deferred`].
+    pub fn create_static_buffer_deferred(&self, bytes: &[u8]) -> Result<StaticBuffer, TargetError> {
+        let buffer = self.allocate_static_buffer(bytes.len())?;
+        buffer.write_deferred(0, bytes)?;
+        Ok(buffer)
+    }
+
+    fn allocate_static_buffer(&self, len: usize) -> Result<StaticBuffer, TargetError> {
+        if len == 0 {
             return Err(TargetError::Unsupported {
                 what: "a static buffer needs at least one byte",
             });
@@ -124,7 +234,7 @@ impl Device {
         }
         let device = &shared.device;
         let info = vk::BufferCreateInfo::default()
-            .size(bytes.len() as u64)
+            .size(len as u64)
             .usage(
                 vk::BufferUsageFlags::VERTEX_BUFFER
                     | vk::BufferUsageFlags::INDEX_BUFFER
@@ -148,7 +258,7 @@ impl Device {
             mapped: core::ptr::null_mut(),
             // One region, shared by every frame slot.
             slot_stride: 0,
-            capacity: bytes.len(),
+            capacity: len,
             owner: core::cell::Cell::new(None),
             frame_stamp: core::cell::Cell::new(0),
             retired: core::cell::Cell::new(false),
@@ -177,7 +287,6 @@ impl Device {
         let buffer = StaticBuffer {
             inner: Rc::new(inner),
         };
-        buffer.update(0, bytes)?;
         Ok(buffer)
     }
 }

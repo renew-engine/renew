@@ -66,7 +66,7 @@ reason = "A release-mode refusal guarded by a debug assertion on the same condit
 
 [[exempt]]
 file = "crates/rhi/src/vk/device.rs"
-lines = [278, 279, 280, 281, 283]
+lines = [280, 281, 282, 283, 285]
 reason = "The unwind for the SECOND canonical set layout: if the uniform layout's creation fails, the sampled one made just above it is destroyed. Unreachable, and factoring did not change that - the fault suite arms one quirk per scenario and faults the FIRST vkCreateDescriptorSetLayout, so the second call is never made and this arm never runs. It was three times this size before, as a duplicated arm at each call site; owning both layouts in one helper left bring-up a single failure arm that the suite DOES drive and shrank the unreachable residue to these five lines. Reaching them needs a layer that fails the second call and not the first, which the quirk list does not offer and which would prove nothing the covered arm does not."
 
 [[exempt]]
@@ -1391,12 +1391,12 @@ reason = "Mutable lookups of a slot this same call has just proved live: `set_ma
 
 [[exempt]]
 file = "crates/rhi/src/vk/device.rs"
-lines = [352, 372]
+lines = [354, 374]
 reason = "The refusals of the two pre-instance enumerations, of instance layers and of instance extensions. They are answered by the loader before any layer is in the chain, so the fault layer cannot fail them, and a loader that loaded at all does not fail them in practice."
 
 [[exempt]]
 file = "crates/rhi/src/vk/device.rs"
-lines = [390]
+lines = [392]
 reason = "The false side of the portability-enumeration probe at instance creation. Every loader on the measuring lanes offers VK_KHR_portability_enumeration, so the extension is always requested; the probe exists for older loaders that do not list it."
 
 [[exempt]]
@@ -1411,7 +1411,7 @@ reason = "No host-visible coherent memory type for a per-frame buffer. Memory pr
 
 [[exempt]]
 file = "crates/rhi/src/vk/static_buffer.rs"
-lines = [166]
+lines = [276]
 reason = "No device memory type for a static buffer. Memory properties come from a void query no fault layer can mutate, and every implementation must expose a type for buffer memory requirements."
 
 [[exempt]]
@@ -1551,37 +1551,37 @@ reason = "A staging buffer recorded as mapped with no memory behind it. The mapp
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [1225, 2368]
+lines = [1308, 2431]
 reason = "The surface already in the layout asked for, at the closing transition. The surface starts every frame undefined and passes only ever move it to an attachment layout, never to the target's final transfer or present layout, so a barrier is always due."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [1353]
+lines = [1413]
 reason = "No frame staging buffer after the refit step. A missing buffer always refits, and a failed refit returns before this line, so a buffer is always present here."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [1601]
+lines = [1661]
 reason = "More colour targets than Limits::max_color_targets. The pass builder already refuses more than MAX_COLOR_TARGETS, and every measuring lane's adapter allows at least that many attachments; the check binds only on an adapter at the specification minimum of four."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [2016, 2023]
+lines = [2079, 2086]
 reason = "Recording-time answers for a target the frame check already accepted: a target that does not resolve, and a surface attachment that needs no barrier. The check refused every unresolvable target before recording began, and a surface colour attachment is always written, so its attach always yields a barrier."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [2185]
+lines = [2248]
 reason = "Switching pipelines without switching pipeline layout. Every graphics pipeline owns a layout of its own, so a different pipeline always brings a different layout."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [2261, 2262]
+lines = [2324, 2325]
 reason = "A draw with no group for a set its pipeline declares. The frame check refuses such a draw by name before recording, so every declared set has a group here."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [2384, 2385, 2387, 2407, 2501]
+lines = [2447, 2448, 2450, 2470, 2564]
 reason = "The skip and error arms of this module's own device-backed unit tests: no Vulkan runtime, or a bring-up failure. Every measuring lane supplies a runtime and a working adapter; the arms exist so a developer machine without one runs the suite rather than failing it."
 
 [[exempt]]

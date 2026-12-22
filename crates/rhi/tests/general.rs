@@ -1863,10 +1863,10 @@ fn static_buffers_feed_vertex_slots_and_bind_groups() {
         vertex_bytes.extend_from_slice(&[255, 255, 255, 255]);
     }
     let vertices = device
-        .create_static_buffer(&vertex_bytes)
+        .create_static_buffer_deferred(&vertex_bytes)
         .expect("static vertices");
     let indices = device
-        .create_static_buffer(bytes::of_u16(&[0, 1, 2, 2, 1, 3]))
+        .create_static_buffer_deferred(bytes::of_u16(&[0, 1, 2, 2, 1, 3]))
         .expect("static indices");
     assert_eq!((vertices.len(), indices.len()), (48, 12));
     let quad = device
@@ -1952,7 +1952,58 @@ fn static_buffers_feed_vertex_slots_and_bind_groups() {
         "an update past the end is refused"
     );
     assert_pixel(&render(), 16, 12, 8, [0, 0, 255, 255]);
+    deferred_writes(&device, &vertices, &block, render);
     assert_clean(&device);
+}
+
+#[allow(
+    clippy::expect_used,
+    reason = "device test assertions with the failed operation named"
+)]
+fn deferred_writes(
+    device: &Device,
+    vertices: &renew_rhi::StaticBuffer,
+    block: &renew_rhi::StaticBuffer,
+    mut render: impl FnMut() -> Vec<u8>,
+) {
+    // Two queued writes overlap. A synchronous write then replaces
+    // parts of both, and another deferred write gets the final word.
+    let mut red = [1.0, 0.0, 0.0, 1.0];
+    block.write_deferred(0, bytes::of_f32(&red)).expect("red");
+    red.fill(0.0);
+    block
+        .write_deferred(4, bytes::of_f32(&[1.0, 1.0]))
+        .expect("white");
+    let other = device
+        .create_static_buffer_deferred(&[4; 4])
+        .expect("unrelated");
+    drop(other);
+    vertices.write_deferred(8, &[0; 4]).expect("corner");
+    block.update(8, bytes::of_f32(&[0.0])).expect("yellow");
+    block.update(12, bytes::of_f32(&[1.0])).expect("opaque");
+    vertices.write_deferred(8, &[255; 4]).expect("restore");
+    block.write_deferred(16, &[]).expect("empty tail");
+    assert!(block.write_deferred(usize::MAX, &[0]).is_err());
+    assert!(block.write_deferred(16, &[0]).is_err());
+    for _ in 0..2 {
+        let pixels = render();
+        assert_pixel(&pixels, 16, 4, 8, [255; 4]);
+        assert_pixel(&pixels, 16, 12, 8, [255, 255, 0, 255]);
+    }
+    // Backpressure refuses new work without losing the last accepted
+    // write or blocking on a fence. Dropped destinations stay weak.
+    let bytes = vec![0; 32 * 1024 * 1024];
+    assert!(device.can_defer_buffer_write(bytes.len()));
+    let full = device
+        .create_static_buffer_deferred(&bytes)
+        .expect("full queue");
+    assert!(!device.can_defer_buffer_write(1));
+    assert!(block.write_deferred(4, &[0; 4]).is_err());
+    drop(full);
+    assert_pixel(&render(), 16, 12, 8, [255, 255, 0, 255]);
+    assert!(device.can_defer_buffer_write(bytes.len()));
+    block.write_deferred(4, &[0; 4]).expect("green off");
+    assert_pixel(&render(), 16, 12, 8, [255, 0, 0, 255]);
 }
 
 /// What the driver compiled can be saved and offered to a later device;

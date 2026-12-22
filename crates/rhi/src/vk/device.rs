@@ -143,6 +143,8 @@ pub(crate) struct DeviceShared {
     /// The pipeline cache general pipelines are created through; null
     /// until first used.
     pub(crate) pipeline_cache: Cell<vk::PipelineCache>,
+    /// Static buffer uploads queued for the next recorded frame.
+    pub(crate) pending_buffers: core::cell::RefCell<crate::vk::static_buffer::PendingBuffers>,
     /// Image uploads queued for the next recorded frame.
     pub(crate) pending_uploads: core::cell::RefCell<crate::vk::image_io::PendingUploads>,
     pub(crate) lost: PoisonFlag,
@@ -609,6 +611,7 @@ impl Device {
                 upload: core::cell::RefCell::new(None),
                 serial: Cell::new(0),
                 pipeline_cache: Cell::new(vk::PipelineCache::null()),
+                pending_buffers: core::cell::RefCell::default(),
                 pending_uploads: core::cell::RefCell::default(),
                 lost: PoisonFlag::default(),
                 validation: validation_counters,

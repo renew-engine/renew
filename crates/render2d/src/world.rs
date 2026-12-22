@@ -282,6 +282,11 @@ pub(crate) struct TextureEntry {
     albedo: Image,
 }
 
+/// Refuse an index that would wrap to another texture in a public handle.
+fn texture_index(index: usize) -> Result<u32, Render2dError> {
+    u32::try_from(index).map_err(|_| Render2dError::TooMany { what: "textures" })
+}
+
 struct Slot {
     generation: u32,
     entry: Option<TextureEntry>,
@@ -598,8 +603,7 @@ impl Renderer2d {
                 generation: slot.generation,
             });
         }
-        let index = u32::try_from(self.textures.len())
-            .map_err(|_| Render2dError::TooMany { what: "textures" })?;
+        let index = texture_index(self.textures.len())?;
         self.textures.push(Slot {
             generation: 0,
             entry: Some(entry),
@@ -633,7 +637,11 @@ impl Renderer2d {
     ) -> Result<(), Render2dError> {
         let entry = self.texture(id).ok_or(Render2dError::StaleTexture)?;
         let [x, y, width, height] = rect;
-        let expected = width as usize * height as usize * 4;
+        let expected = TextureSource::new(Extent { width, height }, rgba8)
+            .expected_bytes()
+            .ok_or(Render2dError::TooMany {
+                what: "texture bytes",
+            })?;
         if rgba8.len() != expected {
             return Err(Render2dError::TextureBytes {
                 expected,
@@ -762,6 +770,15 @@ mod tests {
 
     #[test]
     fn the_record_layout_covers_the_stride() {
+        let field = attr(1, VertexFormat::Float32x2, 8);
+        assert_eq!(
+            (field.location, field.offset + field.format.byte_len()),
+            (1, 16)
+        );
+        assert!(matches!(
+            take5(Vec::new()),
+            Err(Render2dError::TooMany { what: "pipelines" })
+        ));
         let end = WORLD_ATTRIBUTES
             .iter()
             .map(|a| a.offset + a.format.byte_len())
@@ -799,6 +816,16 @@ mod tests {
         empty[7] = 0;
         dilate(&mut empty, 2, 1);
         assert_eq!(empty, [9, 9, 9, 0, 9, 9, 9, 0]);
+    }
+
+    #[test]
+    fn texture_indices_cannot_alias_zero() {
+        assert_eq!(texture_index(u32::MAX as usize).unwrap(), u32::MAX);
+        #[cfg(target_pointer_width = "64")]
+        assert!(matches!(
+            texture_index(u32::MAX as usize + 1),
+            Err(Render2dError::TooMany { what: "textures" })
+        ));
     }
 
     #[test]

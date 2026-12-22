@@ -338,7 +338,7 @@ pub struct PipelineDesc<'a> {
 /// The push-constant ceiling: Vulkan's guaranteed minimum
 /// `maxPushConstantsSize`, so a range this accepts is one every
 /// conformant adapter accepts — the same reasoning that sizes
-/// [`MAX_VERTEX_ATTRIBUTES`]. Larger device limits exist and are
+/// `MAX_VERTEX_ATTRIBUTES`. Larger device limits exist and are
 /// deliberately not queried: a range sized to one machine's limit is a
 /// pipeline that fails to build on another's.
 pub const MAX_PUSH_CONSTANT_BYTES: u32 = 128;

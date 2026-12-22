@@ -180,7 +180,7 @@ pub enum LoadOp {
     /// start a frame from undefined contents — and on a render image
     /// whose last targeting pass discarded. The one exception is a
     /// **kept** render image with live contents
-    /// ([`RenderImageDesc::kept`]): its first frame use may load what
+    /// ([`RenderImageDesc::kept`](crate::RenderImageDesc::kept)): its first frame use may load what
     /// an earlier frame stored.
     Load,
 }
