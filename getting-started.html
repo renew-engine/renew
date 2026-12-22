@@ -93,14 +93,22 @@
 <article class="page"><div class="text">
 <p class="eyebrow">Get started</p>
 <h1>Getting started with renew</h1>
-<p class="lead">Use the <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">0.3.0 source release</a> for these examples. Use the Git tag for the full release. Individual packages have separate listings on crates.io. Clone the repository to build the engine, capture an image or run a simulation headless.</p>
+<p class="lead">Use the <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">0.3.0 source release</a> for these examples. Clone the repository to build the engine, capture an image or run a simulation headless.</p>
 <h2>Requirements</h2>
 <ul>
 <li>Stable <a href="https://rustup.rs">Rust</a> 1.97 or newer. The gameplay digest sample runs without a window or GPU. Building the full workspace also compiles desktop dependencies.</li>
 <li>For rendering: a GPU with Vulkan 1.3 (MoltenVK on macOS).</li>
 <li>On Linux, opening a window or playing sound also wants the usual desktop development packages.</li>
 </ul>
-<h2>Build and test</h2>
+<h2>Install the command line</h2>
+<p>Use <a href="https://crates.io/crates/renew-cli/0.3.0">renew-cli</a> to start a game without first cloning the engine. Run these commands in a directory where you want to create a new project.</p>
+<pre><code>cargo install --locked --version 0.3.0 renew-cli
+renew new my-game --template headless --engine git --rev v0.3.0
+cd my-game
+cargo run --no-default-features -- --headless --ticks 192 --json</code></pre>
+<p>For the unchanged template and default seed, the digest is <code>d884414cbc46a0a5</code>. For an MCP client, see <a href="ai-assistants.html">installing the server</a>.</p>
+<h2>Build and test the engine</h2>
+<p>For the samples and workspace commands, start in a separate directory and clone the release.</p>
 <pre><code>git clone --branch v0.3.0 --depth 1 https://github.com/renew-engine/renew
 cd renew
 cargo run --bin renew -- build
@@ -115,6 +123,7 @@ cargo run --bin renew -- --features window run cube -- --window
 <span class="c"># the same world, headless, answered with one line</span>
 cargo run -p renew-sample-cube --bin cube -- --script patrol --ticks 2000</code></pre>
 <h2>Start your own game</h2>
+<p>Use a fresh project name or a different parent directory if you already created <code>my-game</code>.</p>
 <pre><code>cargo run --bin renew -- new my-game --template 3d --path ..
 cd ../my-game
 cargo run                                   <span class="c"># play in a window</span>

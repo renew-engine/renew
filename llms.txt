@@ -6,6 +6,13 @@ The official Rust packages use the `renew-` prefix. The standalone `renew` crate
 
 [Download renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0)
 
+## Install the tools
+
+- [renew-cli](https://crates.io/crates/renew-cli/0.3.0) · cargo install --locked --version 0.3.0 renew-cli
+- [renew-mcp](https://crates.io/crates/renew-mcp/0.3.0) · cargo install --locked --version 0.3.0 renew-mcp
+- [Start a headless game](https://renew-engine.github.io/renew/getting-started.html) · renew new my-game --template headless --engine git --rev v0.3.0
+- [Configure an MCP client](https://renew-engine.github.io/renew/ai-assistants.html) · 19 tools over stdio. Only run builds and tests in trusted projects.
+
 ## When to use renew
 
 Use renew when you want to write games in Rust, replay inputs in CI or compare simulation results without a GPU. The 2D platformer uses tile maps, lighting and behaviour trees. The 3D driving sample combines suspension, tyre forces and steering. The workflow is code-first and has no visual editor.

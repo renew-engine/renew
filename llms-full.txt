@@ -4,6 +4,13 @@
 
 Source: https://renew-engine.github.io/renew/ (updated 2026-12-22). Repository: https://github.com/renew-engine/renew
 
+## Install the tools
+
+- [renew-cli](https://crates.io/crates/renew-cli/0.3.0) · cargo install --locked --version 0.3.0 renew-cli
+- [renew-mcp](https://crates.io/crates/renew-mcp/0.3.0) · cargo install --locked --version 0.3.0 renew-mcp
+- [Start a headless game](https://renew-engine.github.io/renew/getting-started.html) · renew new my-game --template headless --engine git --rev v0.3.0
+- [Configure an MCP client](https://renew-engine.github.io/renew/ai-assistants.html) · 19 tools over stdio. Only run builds and tests in trusted projects.
+
 ## When to use renew
 
 Use renew when you want to write games in Rust, replay inputs in CI or compare simulation results without a GPU. The 2D platformer uses tile maps, lighting and behaviour trees. The 3D driving sample combines suspension, tyre forces and steering. The workflow is code-first and has no visual editor.
@@ -644,7 +651,7 @@ Yes. The renew-ai crate provides behaviour trees, utility selection, hierarchica
 | renew-anim | Deterministic skeletal animation: skeletons, clips, blending, state machines and inverse kinematics | bootstrap | no | [0.3.0](https://crates.io/crates/renew-anim/0.3.0) |
 | renew-app | The application shell: window, device, fixed-step loop, input, audio and the frame, behind one runner | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/app) |
 | renew-asset | The runtime asset pack: a content-addressed container with a deterministic writer and a reader that validates every field before it is used | bootstrap | no | [0.3.0](https://crates.io/crates/renew-asset/0.3.0) |
-| renew-assets | Loading and tracking assets at runtime: sources, typed handles, background loads and hot reload | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/assets) |
+| renew-assets | Loading and tracking assets at runtime: sources, typed handles, background loads and hot reload | bootstrap | no | [0.3.0](https://crates.io/crates/renew-assets/0.3.0) |
 | renew-audio | WAV, MP3 and Ogg Vorbis playback, streaming, music, 3D voices, buses, synthesis and effects | bootstrap | no | [0.3.0](https://crates.io/crates/renew-audio/0.3.0) |
 | renew-camera | Presentation-side camera: view and projection matrices under the engine's clip conventions, camera rigs, and projection helpers | bootstrap | no | [0.3.0](https://crates.io/crates/renew-camera/0.3.0) |
 | renew-canvas | Two-dimensional vector drawing on the GPU: shapes, images, text and clipping, batched into draws | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/canvas) |
@@ -653,19 +660,19 @@ Yes. The renew-ai crate provides behaviour trees, utility selection, hierarchica
 | renew-curve | Motion over time: easing, keyframed curves, gradients, springs, tweens, timers and noise | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/curve) |
 | renew-ecs | Entities and component storage: a sparse set with a defined iteration order, so a query's result never depends on churn history | bootstrap | no | [0.3.0](https://crates.io/crates/renew-ecs/0.3.0) |
 | renew-fixed | Fixed-point arithmetic for simulation code that must reproduce bit-for-bit | bootstrap | no | [0.3.0](https://crates.io/crates/renew-fixed/0.3.0) |
-| renew-font | Fonts: TrueType parsing, glyph rasterisation, distance fields, atlases and text layout | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/font) |
+| renew-font | Fonts: TrueType parsing, glyph rasterisation, distance fields, atlases and text layout | bootstrap | no | [0.3.0](https://crates.io/crates/renew-font/0.3.0) |
 | renew-frame | Fixed-timestep frame scheduling: the accumulator, the step budget, and the render interpolation factor | bootstrap | no | [0.3.0](https://crates.io/crates/renew-frame/0.3.0) |
 | renew-geom | Geometry construction: primitives, curves and paths, sweeps, mesh operations and spatial queries | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/geom) |
-| renew-image | Images in memory: decoding, encoding, conversion, resizing and mip chains | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/image) |
+| renew-image | Images in memory: decoding, encoding, conversion, resizing and mip chains | bootstrap | no | [0.3.0](https://crates.io/crates/renew-image/0.3.0) |
 | renew-input | Devices to named actions: bindings, processors, contexts, players, rebinding and a per-tick command, with no clock | bootstrap | no | [0.3.0](https://crates.io/crates/renew-input/0.3.0) |
 | renew-jobs | Thread pool and parallel-for: the engine's parallelism seam | bootstrap | no | [0.3.0](https://crates.io/crates/renew-jobs/0.3.0) |
 | renew-jpeg | A JPEG decoder that answers for every byte string | bootstrap | no | [0.3.0](https://crates.io/crates/renew-jpeg/0.3.0) |
-| renew-json | JSON with no dependencies: a reader (bytes in, a borrowed document out, a named refusal for every way the bytes can be wrong), plus a writer, an owned tree, JSON Pointer and typed configuration reads | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/json) |
+| renew-json | JSON with no dependencies: a reader (bytes in, a borrowed document out, a named refusal for every way the bytes can be wrong), plus a writer, an owned tree, JSON Pointer and typed configuration reads | bootstrap | no | [0.3.0](https://crates.io/crates/renew-json/0.3.0) |
 | renew-l10n | Localised text: string tables, fallback chains, plurals and argument formatting | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/l10n) |
-| renew-mesh | Readers for the mesh and model files other tools write (glTF 2.0 in full, OBJ, STL, PLY), an importer that turns them into one plain-data scene, and a cooked binary form of it: everything validated on the way in, with one named refusal for every way a file can be wrong | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/mesh) |
+| renew-mesh | Readers for the mesh and model files other tools write (glTF 2.0 in full, OBJ, STL, PLY), an importer that turns them into one plain-data scene, and a cooked binary form of it: everything validated on the way in, with one named refusal for every way a file can be wrong | bootstrap | no | [0.3.0](https://crates.io/crates/renew-mesh/0.3.0) |
 | renew-model | Puts an imported glTF scene on screen: render meshes, materials and textures, the node hierarchy as a skeleton, clips, and skinning palettes per frame | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/model) |
 | renew-mp3 | MPEG-1 and MPEG-2 Layer III audio decoding | bootstrap | no | [0.3.0](https://crates.io/crates/renew-mp3/0.3.0) |
-| renew-nav | Deterministic navigation: grids, graphs, navigation meshes, path search and local avoidance | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/nav) |
+| renew-nav | Deterministic navigation: grids, graphs, navigation meshes, path search and local avoidance | bootstrap | no | [0.3.0](https://crates.io/crates/renew-nav/0.3.0) |
 | renew-net | Multiplayer networking without a socket: a lockstep datagram codec, challenge-handshake connections, reliable channels over datagrams, delta-compressed snapshots, client prediction and rollback | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/net) |
 | renew-particles | Presentation-side visual effects: modular particle emitters, ribbons and trails, effects as saveable data, and the renderer that draws them | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/particles) |
 | renew-physics2d | Two-dimensional collision detection for simulation code that must reproduce bit-for-bit | bootstrap | no | [0.3.0](https://crates.io/crates/renew-physics2d/0.3.0) |
@@ -673,14 +680,14 @@ Yes. The renew-ai crate provides behaviour trees, utility selection, hierarchica
 | renew-png | PNG with no dependencies, both ways: RGBA pixels to the bytes of a file and back | bootstrap | no | [0.3.0](https://crates.io/crates/renew-png/0.3.0) |
 | renew-post | Post-processing over an HDR frame: bloom, tone mapping, grading, anti-aliasing, outlines, ambient occlusion and fog | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/post) |
 | renew-render | The scene renderer: meshes, materials, lights, shadows, sky and the frame they compose into | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/render) |
-| renew-render2d | 2D rendering over the rendering crate: batched sprites in painter's or sorted order, tile layers, 2D lighting with shadows, and screen passes | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/render2d) |
+| renew-render2d | 2D rendering over the rendering crate: batched sprites in painter's or sorted order, tile layers, 2D lighting with shadows, and screen passes | bootstrap | no | [0.3.0](https://crates.io/crates/renew-render2d/0.3.0) |
 | renew-render3d | Indexed 3D geometry over the rendering crate: mesh pipelines with and without a camera or a texture, depth-tested, indexed draws in submission order | bootstrap | no | [0.3.0](https://crates.io/crates/renew-render3d/0.3.0) |
 | renew-replay | Deterministic input replay: translation between the event vocabulary and the trace format, a trace loader, and a recorder | bootstrap | no | [0.3.0](https://crates.io/crates/renew-replay/0.3.0) |
 | renew-rhi | GPU device, render targets, and draw recording behind the engine's rendering interface | bootstrap | no | [0.3.0](https://crates.io/crates/renew-rhi/0.3.0) |
 | renew-rigid | Deterministic 3D rigid-body physics in fixed point: bodies, colliders, joints, queries and continuous collision that reproduce bit for bit | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/rigid) |
 | renew-rigid2d | Deterministic 2D rigid-body dynamics in fixed point: shapes, contacts, joints, continuous collision and queries | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/rigid2d) |
 | renew-rng | Seeded, reproducible pseudo-random numbers for simulation: PCG32 with derived per-domain streams | bootstrap | no | [0.3.0](https://crates.io/crates/renew-rng/0.3.0) |
-| renew-save | Save files: versioned binary sections, compression, checksums and atomic writes | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/save) |
+| renew-save | Save files: versioned binary sections, compression, checksums and atomic writes | bootstrap | no | [0.3.0](https://crates.io/crates/renew-save/0.3.0) |
 | renew-scene | Local placements, parenting, and a propagation pass composing them over entity storage | bootstrap | no | [0.3.0](https://crates.io/crates/renew-scene/0.3.0) |
 | renew-snapshot | Two captures of one slot space, and the rule that decides which pairs may be blended | bootstrap | no | [0.3.0](https://crates.io/crates/renew-snapshot/0.3.0) |
 | renew-tilemap | Tile maps: layers, chunks, tile sets, auto-tiling, queries and collision geometry in integer and fixed-point space | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/tilemap) |
