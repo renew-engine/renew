@@ -1411,7 +1411,7 @@ reason = "No host-visible coherent memory type for a per-frame buffer. Memory pr
 
 [[exempt]]
 file = "crates/rhi/src/vk/static_buffer.rs"
-lines = [276]
+lines = [289]
 reason = "No device memory type for a static buffer. Memory properties come from a void query no fault layer can mutate, and every implementation must expose a type for buffer memory requirements."
 
 [[exempt]]
@@ -1451,7 +1451,7 @@ reason = "The width guards of a device-local mesh description: more than four bi
 
 [[exempt]]
 file = "crates/rhi/src/vk/upload.rs"
-lines = [337, 338, 339, 340]
+lines = [336, 337, 338, 339]
 reason = "The empty-slot answer of the upload lane, read on the line after the slot was filled. It exists so the lane states the guaranteed-Some without a banned expect."
 
 [[exempt]]
@@ -1541,7 +1541,7 @@ reason = "A readback whose staging mapping is smaller than the level. The lane r
 
 [[exempt]]
 file = "crates/rhi/src/vk/offscreen.rs"
-lines = [458, 1329]
+lines = [458, 1335]
 reason = "The depthless-adapter sides of the target's fence-failure unwind and of its teardown, where no depth image exists. Same unreachability as the creation arm already exempt in this file: every measuring lane's adapter offers a depth format."
 
 [[exempt]]
@@ -1551,37 +1551,37 @@ reason = "A staging buffer recorded as mapped with no memory behind it. The mapp
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [1308, 2431]
+lines = [1321, 2441]
 reason = "The surface already in the layout asked for, at the closing transition. The surface starts every frame undefined and passes only ever move it to an attachment layout, never to the target's final transfer or present layout, so a barrier is always due."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [1413]
+lines = [1423]
 reason = "No frame staging buffer after the refit step. A missing buffer always refits, and a failed refit returns before this line, so a buffer is always present here."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [1661]
+lines = [1671]
 reason = "More colour targets than Limits::max_color_targets. The pass builder already refuses more than MAX_COLOR_TARGETS, and every measuring lane's adapter allows at least that many attachments; the check binds only on an adapter at the specification minimum of four."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [2079, 2086]
+lines = [2089, 2096]
 reason = "Recording-time answers for a target the frame check already accepted: a target that does not resolve, and a surface attachment that needs no barrier. The check refused every unresolvable target before recording began, and a surface colour attachment is always written, so its attach always yields a barrier."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [2248]
+lines = [2258]
 reason = "Switching pipelines without switching pipeline layout. Every graphics pipeline owns a layout of its own, so a different pipeline always brings a different layout."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [2324, 2325]
+lines = [2334, 2335]
 reason = "A draw with no group for a set its pipeline declares. The frame check refuses such a draw by name before recording, so every declared set has a group here."
 
 [[exempt]]
 file = "crates/rhi/src/vk/frame.rs"
-lines = [2447, 2448, 2450, 2470, 2564]
+lines = [2457, 2458, 2460, 2480, 2574]
 reason = "The skip and error arms of this module's own device-backed unit tests: no Vulkan runtime, or a bring-up failure. Every measuring lane supplies a runtime and a working adapter; the arms exist so a developer machine without one runs the suite rather than failing it."
 
 [[exempt]]
@@ -1611,12 +1611,12 @@ reason = "No host-visible coherent memory type for the capture buffer: the same 
 
 [[exempt]]
 file = "crates/rhi/src/vk/swapchain.rs"
-lines = [1855]
+lines = [1866]
 reason = "No chain after the frame slot's fence wait. The frame returned NeedsResize above when there was no chain, and the wait destroys nothing, so the chain is always present here; the arm states it without a banned expect."
 
 [[exempt]]
 file = "crates/rhi/src/vk/swapchain.rs"
-lines = [2119]
+lines = [2130]
 reason = "The capture from an RGBA surface, which needs no channel swap. The lanes' surfaces choose a BGRA format, and the RGBA-only quirk leaves an adapter whose surfaces list no RGBA sRGB format with nothing to present to, so no lane reaches a capture in RGBA order."
 
 [[exempt]]

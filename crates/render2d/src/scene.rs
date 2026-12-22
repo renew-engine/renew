@@ -274,6 +274,7 @@ impl SpriteScene {
         self.views.push(self.view_state(camera));
         self.records.clear();
         self.keys.clear();
+        self.items.clear();
         self.textures.clear();
         self.flags.clear();
         self.stats = SceneStats::default();
@@ -429,8 +430,12 @@ impl SpriteScene {
         lighting: Option<&Lighting2d>,
     ) -> Result<(), Render2dError> {
         let n = self.records.len();
-        self.items.clear();
-        self.items.extend(0..u32::try_from(n).unwrap_or(u32::MAX));
+        // Sorting permutes the keys and indices together. Preserve those
+        // pairs on a second prepare, appending only later pushes so that
+        // ties keep their original painter's order.
+        let first = u32::try_from(self.items.len()).unwrap_or(u32::MAX);
+        self.items
+            .extend(first..u32::try_from(n).unwrap_or(u32::MAX));
         self.sorter.sort(&mut self.keys, &mut self.items);
 
         self.stream.clear();

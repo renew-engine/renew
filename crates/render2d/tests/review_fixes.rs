@@ -855,6 +855,38 @@ fn replacing_a_texture_never_retargets_queued_sprites() {
 }
 
 #[test]
+fn preparing_twice_preserves_sorted_indices_and_push_order() {
+    let Some(device) = device() else { return };
+    let mut renderer = Renderer2d::new(&device, Format::Rgba8Srgb).unwrap();
+    let mut scene = SpriteScene::new(&device).unwrap();
+    let source = TextureSource::new(extent(2, 2), &[255; 16]);
+    let a = renderer.add_texture(&device, &source).unwrap();
+    let b = renderer.add_texture(&device, &source).unwrap();
+    let sprite = Sprite::new(
+        Region {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 2,
+        },
+        0.0,
+        0.0,
+    );
+    scene.begin(&Camera2d::new(Vec2::ZERO), Vec2::splat(32.0));
+    for (texture, order) in [(a, 1), (b, 0), (a, 2)] {
+        scene.push(&SpriteDraw::new(texture).order(order), &sprite);
+    }
+    for _ in 0..2 {
+        scene.prepare(&device, &renderer, None).unwrap();
+        assert_eq!(scene.stats().batches, 2, "B A A");
+    }
+    scene.push(&SpriteDraw::new(b).order(1), &sprite);
+    scene.prepare(&device, &renderer, None).unwrap();
+    assert_eq!(scene.stats().batches, 4, "B A B A");
+    assert_clean(&device);
+}
+
+#[test]
 fn resized_lighting_bins_nearby_edges_and_culls_distant_lights() {
     let Some(device) = device() else { return };
     let renderer = Renderer2d::new(&device, Format::Rgba8Srgb).unwrap();

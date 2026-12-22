@@ -303,13 +303,13 @@ pub(crate) fn run(
     record: &mut dyn FnMut(&Session),
     after: &mut dyn FnMut(&Session),
 ) -> Result<(), TargetError> {
-    run_tracked(shared, staging_bytes, record, after, &mut false)
+    run_tracked(shared, staging_bytes, record, after, &mut || {})
 }
 
-/// [`run`], also reporting whether the submission reached the queue.
-/// After an error with `submitted` set, the recorded commands will still
-/// execute (a wait that timed out does not cancel them), so state they
-/// change — tracked image layouts — must be kept, not rolled back.
+/// [`run`], calling `on_submit` as soon as the submission reaches the
+/// queue. Update tracked state here, before any wait or diagnostic. A
+/// timeout does not cancel the commands, and a sink may queue more work.
+/// The callback must neither panic nor reenter the upload lane.
 ///
 /// # Errors
 ///
@@ -323,9 +323,8 @@ pub(crate) fn run_tracked(
     staging_bytes: u64,
     record: &mut dyn FnMut(&Session),
     after: &mut dyn FnMut(&Session),
-    submitted: &mut bool,
+    on_submit: &mut dyn FnMut(),
 ) -> Result<(), TargetError> {
-    *submitted = false;
     if shared.lost.poisoned() {
         return Err(TargetError::DeviceLost);
     }
@@ -419,11 +418,12 @@ pub(crate) fn run_tracked(
                     creation("vkQueueSubmit2(upload)", code)
                 }
             })?;
-        *submitted = true;
+        on_submit();
         match device.wait_for_fences(&[context.fence], true, FENCE_TIMEOUT_NS) {
             Ok(()) => {}
             Err(vk::Result::TIMEOUT) => {
                 context.wedged = true;
+                drop(slot);
                 quiesce_after_incomplete(shared);
                 return Err(TargetError::Timeout {
                     call: "vkWaitForFences(upload)",
@@ -432,6 +432,7 @@ pub(crate) fn run_tracked(
             Err(code) => {
                 shared.note_result(code);
                 context.wedged = true;
+                drop(slot);
                 quiesce_after_incomplete(shared);
                 return Err(if code == vk::Result::ERROR_DEVICE_LOST {
                     TargetError::DeviceLost

@@ -1045,9 +1045,22 @@ pub(crate) struct FrameState {
     /// Whether the frame being recorded carries the device's queued
     /// uploads, which leave the queue only when it is committed.
     carries_uploads: bool,
+    image_staging_error: Option<TargetError>,
 }
 
 impl FrameState {
+    /// A diagnostic sink may itself submit work or queue new uploads.
+    /// Call it only after the target has committed or rolled back this
+    /// frame and settled the slot, with no pending queues borrowed.
+    pub(crate) fn report_upload_error(&mut self) {
+        if let Some(error) = self.image_staging_error.take() {
+            renew_diag::error!(
+                target: "renew-rhi",
+                "queued image uploads deferred again: {error}"
+            );
+        }
+    }
+
     /// Drop the references of the slot's previous frame. Call only once
     /// that frame's work has provably ended.
     pub(crate) fn release(&mut self) {
@@ -1403,10 +1416,7 @@ unsafe fn record_pending_uploads(
     }
     let needed = pending.bytes.len();
     if let Err(error) = FrameStaging::fit(&mut state.staging, shared, needed) {
-        renew_diag::error!(
-            target: "renew-rhi",
-            "queued image uploads deferred again: {error}"
-        );
+        state.image_staging_error = Some(error);
         return;
     }
     let Some(staging) = state.staging.as_ref() else {

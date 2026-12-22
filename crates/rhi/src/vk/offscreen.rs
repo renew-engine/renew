@@ -1114,11 +1114,17 @@ impl OffscreenTarget {
     /// and reached no GPU call, and the next frame is unaffected.
     /// Otherwise as [`render`](Self::render): [`TargetError::Timeout`]
     /// wedges the target; [`TargetError::DeviceLost`] poisons the device.
+    pub fn render_frame(&mut self, frame: &crate::Frame<'_>) -> Result<(), TargetError> {
+        let result = self.general_frame(frame);
+        self.general.report_upload_error();
+        result
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "one recorded command stream: record, copy out, submit, wait"
     )]
-    pub fn render_frame(&mut self, frame: &crate::Frame<'_>) -> Result<(), TargetError> {
+    fn general_frame(&mut self, frame: &crate::Frame<'_>) -> Result<(), TargetError> {
         if self.wedged {
             return Err(TargetError::Timeout {
                 call: "target wedged by an earlier incomplete frame",
