@@ -57,6 +57,8 @@
   }
  ]
 }</script>
+<link rel="sitemap" type="application/xml" href="https://renew-engine.github.io/renew/sitemap.xml">
+<link rel="alternate" type="application/atom+xml" title="renew releases" href="https://github.com/renew-engine/renew/releases.atom">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -76,20 +78,21 @@
 
 <div class="text">
 <h2>What exists</h2>
-<ul class="ticks"><li>A game is one type implementing Game: fixed_update, update, render and digest.</li><li>Plugins for the renderer, canvas, UI, audio engine, assets and the world.</li><li>Windowed mode; headless mode that prints a digest; capture mode that writes PNGs, once or every K ticks.</li><li>A fixed-timestep loop with a catch-up limit, pause, time scale and frame limiting.</li><li>Record and replay of input traces, a JSON run report, crash reports on request.</li><li>Screens: a stack of game modes.</li></ul>
+<ul class="ticks"><li>The Game trait provides default hooks for fixed_update, update, render and digest. Override digest to report the simulation state. Its default value is zero.</li><li>Plugins for the renderer, canvas, UI, audio engine, assets and the world.</li><li>Windowed mode; headless mode that prints a digest; capture mode that writes PNGs, once or every K ticks.</li><li>A fixed-timestep loop with a catch-up limit, pause, time scale and frame limiting.</li><li>Record and replay of input traces, a JSON run report, crash reports on request.</li><li>Screens: a stack of game modes.</li></ul>
 <h2>Not there yet</h2>
-<ul><li>Recording controllers: --record holds keyboard, pointer and text input.</li></ul>
+<ul><li>Recording controller events. The trace records keyboard, pointer, text, touch, focus, resize and scale events.</li></ul>
 <h2>Status</h2>
-<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-app --open</code> from the repository for the current API. Links to docs.rs cover earlier published versions.</p>
+<p><code>renew-platform</code> has <code>internal</code> maturity. The other crates below have <code>bootstrap</code> maturity.</p>
+<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-app --open</code> from the repository for the current API.</p>
 <h2>Crates</h2>
-<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/app"><code>renew-app</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/frame"><code>renew-frame</code></a> · <a href="https://docs.rs/renew-frame">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/core/platform"><code>renew-platform</code></a> · <a href="https://docs.rs/renew-platform">API 0.1.1</a></li></ul>
+<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/app"><code>renew-app</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/frame"><code>renew-frame</code></a> · <a href="https://crates.io/crates/renew-frame/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/core/platform"><code>renew-platform</code></a> · <a href="https://crates.io/crates/renew-platform/0.3.0">crates.io 0.3.0</a></li></ul>
 <h2>Try it</h2><pre><code>cargo run -p renew-app --features render,canvas --example scene -- --shot scene.png --ticks 80</code></pre>
 <p class="more"><a href="./">All feature areas</a></p>
 </div></article>
 </main>
 <footer class="site-footer">
   <div class="wide foot">
-    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">Release 0.3.0</a></p>
     <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="../features/">Features</a> · <a href="../benchmarks.html">Benchmarks</a> · <a href="../faq.html">FAQ</a> · <a href="../brand.html">Brand</a> · <a href="../llms.txt">llms.txt</a></p>
   </div>
 </footer>

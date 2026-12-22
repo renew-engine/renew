@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Input: actions, bindings, gamepads and replay | renew game engine</title>
-<meta name="description" content="renew-input: keyboard, mouse and gamepads mapped to named actions with rebinding, players and a per-tick command that can be recorded and replayed.">
+<meta name="description" content="Map keyboard, mouse and gamepad controls to actions. Build per-tick commands or record supported window events with the app framework.">
 <link rel="canonical" href="https://renew-engine.github.io/renew/features/input.html">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -13,14 +13,14 @@
 <meta property="og:site_name" content="renew">
 <meta property="og:url" content="https://renew-engine.github.io/renew/features/input.html">
 <meta property="og:title" content="Input: actions, bindings, gamepads and replay">
-<meta property="og:description" content="renew-input: keyboard, mouse and gamepads mapped to named actions with rebinding, players and a per-tick command that can be recorded and replayed.">
+<meta property="og:description" content="Map keyboard, mouse and gamepad controls to actions. Build per-tick commands or record supported window events with the app framework.">
 <meta property="og:image" content="https://renew-engine.github.io/renew/og/input.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Input: actions, bindings, gamepads and replay">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Input: actions, bindings, gamepads and replay">
-<meta name="twitter:description" content="renew-input: keyboard, mouse and gamepads mapped to named actions with rebinding, players and a per-tick command that can be recorded and replayed.">
+<meta name="twitter:description" content="Map keyboard, mouse and gamepad controls to actions. Build per-tick commands or record supported window events with the app framework.">
 <meta name="twitter:image" content="https://renew-engine.github.io/renew/og/input.png">
 <link rel="icon" href="../favicon.ico" sizes="48x48">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
@@ -57,6 +57,8 @@
   }
  ]
 }</script>
+<link rel="sitemap" type="application/xml" href="https://renew-engine.github.io/renew/sitemap.xml">
+<link rel="alternate" type="application/atom+xml" title="renew releases" href="https://github.com/renew-engine/renew/releases.atom">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -71,25 +73,26 @@
 <article class="page"><div class="text">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Features</a> / <span>Input</span></nav>
 <h1>Input: actions, bindings, gamepads and replay</h1>
-<p class="lead">Devices turned into named actions. The result for a tick is a compact command, which is what the simulation consumes and what a recording stores.</p>
+<p class="lead">Map device events to named actions. A game can pack actions into a per-tick command for simulation or networking. The app framework records window events in a separate trace format.</p>
 </div>
 
 <div class="text">
 <h2>What exists</h2>
-<ul class="ticks"><li>Action maps with bindings, processors, interactions and contexts.</li><li>Several players with their own binding groups, and rebinding at run time.</li><li>Gamepads on Windows (XInput) and Linux, with rumble on Windows.</li><li>Text input and the clipboard on Windows.</li><li>A per-tick command and a digest, so input is part of what a replay reproduces.</li><li>Record and replay of whole sessions through the app framework (--record, --replay).</li></ul>
+<ul class="ticks"><li>Action maps with bindings, processors, interactions and contexts.</li><li>Players share bindings. Assign different groups to let players rebind controls independently.</li><li>Gamepads on Windows (XInput) and Linux, with rumble on Windows.</li><li>Text input and the clipboard on Windows.</li><li>A 24-byte input command carries a tick, 32 button bits and eight axes.</li><li>Use --record and --replay for keyboard, pointer, text, touch, focus, resize and scale events.</li></ul>
 <h2>Not there yet</h2>
-<ul><li>Gamepads on macOS and non-XInput controllers on Windows.</li><li>Rumble on Linux and the clipboard outside Windows.</li></ul>
+<ul><li>Controller events in app recordings, gamepads on macOS and non-XInput controllers on Windows.</li><li>Rumble on Linux and the clipboard outside Windows.</li></ul>
 <h2>Status</h2>
-<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-input --open</code> from the repository for the current API. Links to docs.rs cover earlier published versions.</p>
+<p><code>renew-event</code> and <code>renew-platform</code> have <code>internal</code> maturity. The other crates below have <code>bootstrap</code> maturity.</p>
+<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-input --open</code> from the repository for the current API.</p>
 <h2>Crates</h2>
-<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/input"><code>renew-input</code></a> · <a href="https://docs.rs/renew-input">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/core/event"><code>renew-event</code></a> · <a href="https://docs.rs/renew-event">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/core/platform"><code>renew-platform</code></a> · <a href="https://docs.rs/renew-platform">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/replay"><code>renew-replay</code></a> · <a href="https://docs.rs/renew-replay">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/trace"><code>renew-trace</code></a> · <a href="https://docs.rs/renew-trace">API 0.1.1</a></li></ul>
+<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/input"><code>renew-input</code></a> · <a href="https://crates.io/crates/renew-input/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/core/event"><code>renew-event</code></a> · <a href="https://crates.io/crates/renew-event/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/core/platform"><code>renew-platform</code></a> · <a href="https://crates.io/crates/renew-platform/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/replay"><code>renew-replay</code></a> · <a href="https://crates.io/crates/renew-replay/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/trace"><code>renew-trace</code></a> · <a href="https://crates.io/crates/renew-trace/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/app"><code>renew-app</code></a></li></ul>
 
 <p class="more"><a href="./">All feature areas</a></p>
 </div></article>
 </main>
 <footer class="site-footer">
   <div class="wide foot">
-    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">Release 0.3.0</a></p>
     <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="../features/">Features</a> · <a href="../benchmarks.html">Benchmarks</a> · <a href="../faq.html">FAQ</a> · <a href="../brand.html">Brand</a> · <a href="../llms.txt">llms.txt</a></p>
   </div>
 </footer>

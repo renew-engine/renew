@@ -51,7 +51,7 @@
   },
   {
    "@type": "HowTo",
-   "name": "Build renew and render a picture headless",
+   "name": "Build renew and capture a frame offscreen",
    "step": [
     {
      "@type": "HowToStep",
@@ -77,6 +77,8 @@
   }
  ]
 }</script>
+<link rel="sitemap" type="application/xml" href="https://renew-engine.github.io/renew/sitemap.xml">
+<link rel="alternate" type="application/atom+xml" title="renew releases" href="https://github.com/renew-engine/renew/releases.atom">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -91,10 +93,10 @@
 <article class="page"><div class="text">
 <p class="eyebrow">Get started</p>
 <h1>Getting started with renew</h1>
-<p class="lead">Use the <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">0.3.0 source release</a> for these examples. The 27 published crates are still at 0.1.1. Clone the repository to build the engine, capture an image or run a simulation headless.</p>
+<p class="lead">Use the <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">0.3.0 source release</a> for these examples. Use the Git tag for the full release. Individual packages have separate listings on crates.io. Clone the repository to build the engine, capture an image or run a simulation headless.</p>
 <h2>Requirements</h2>
 <ul>
-<li>Stable <a href="https://rustup.rs">Rust</a> 1.97 or newer. The headless samples need nothing else.</li>
+<li>Stable <a href="https://rustup.rs">Rust</a> 1.97 or newer. The gameplay digest sample runs without a window or GPU. Building the full workspace also compiles desktop dependencies.</li>
 <li>For rendering: a GPU with Vulkan 1.3 (MoltenVK on macOS).</li>
 <li>On Linux, opening a window or playing sound also wants the usual desktop development packages.</li>
 </ul>
@@ -104,7 +106,7 @@ cd renew
 cargo run --bin renew -- build
 cargo run --bin renew -- test</code></pre>
 <h2>Look at something</h2>
-<pre><code><span class="c"># render the showcase landscape to a PNG, headless</span>
+<pre><code><span class="c"># capture the landscape offscreen with Vulkan</span>
 cargo run -p renew-sample-showcase --release -- --shot day.png --ticks 64 -- --scene day
 
 <span class="c"># a 3D voxel world, drawn to a window</span>
@@ -139,7 +141,7 @@ impl Game for MyGame {
 fn main() -&gt; std::process::ExitCode {
     App::new("my-game").size(1280, 720).main(|_ctx| Ok(MyGame))
 }</code></pre>
-<p>The same binary then runs in a window, with <code>--headless --ticks 600</code> to print a digest, or with <code>--shot out.png</code> to write a picture. The <a href="https://github.com/renew-engine/renew/tree/main/crates/app">app framework's README</a> walks through the whole surface, and <a href="https://github.com/renew-engine/renew/tree/main/crates/app/examples"><code>crates/app/examples</code></a> has a scene, a HUD, a menu and sound.</p>
+<p>This skeleton leaves the frame empty and uses the default digest of zero. Implement <code>Game::digest</code> for your simulation state. For a rendered image with <code>--shot out.png</code>, use the 3D template above. The <a href="https://github.com/renew-engine/renew/tree/main/crates/app">app framework's README</a> walks through the whole surface, and <a href="https://github.com/renew-engine/renew/tree/main/crates/app/examples"><code>crates/app/examples</code></a> has a scene, a HUD, a menu and sound.</p>
 <h2>Explore the 0.3.0 source</h2>
 <p>Print six gameplay digests without a graphics device, then open the local API reference for the 2D physics library.</p>
 <pre><code>cargo run --locked -p renew-sample-gameplay
@@ -155,7 +157,7 @@ cargo doc -p renew-rigid2d --open</code></pre>
 </main>
 <footer class="site-footer">
   <div class="wide foot">
-    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">Release 0.3.0</a></p>
     <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="features/">Features</a> · <a href="benchmarks.html">Benchmarks</a> · <a href="faq.html">FAQ</a> · <a href="brand.html">Brand</a> · <a href="llms.txt">llms.txt</a></p>
   </div>
 </footer>

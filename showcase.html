@@ -83,7 +83,7 @@
     {
      "@type": "VideoObject",
      "name": "renew showcase: Vehicle",
-     "description": "A rear-wheel-drive buggy holds a power slide for three laps. renew-vehicle models the suspension, tyres, five-speed gearbox and locked rear axle. Each wheel reports its own skid, which controls the smoke and the marks on the road. Omit --pad to drive on the landscape road.",
+     "description": "A rear-wheel-drive buggy holds a power slide for three laps. renew-vehicle models the suspension, tyres, five-speed gearbox and locked rear axle. Each wheel reports its own skid, which controls the smoke and the marks on the road. For the road scene, remove both --pad and --camera sweep. The default road camera follows the car.",
      "contentUrl": "https://renew-engine.github.io/renew/media/drive.mp4",
      "thumbnailUrl": "https://renew-engine.github.io/renew/media/drive.webp",
      "uploadDate": "2026-12-22"
@@ -91,7 +91,7 @@
     {
      "@type": "VideoObject",
      "name": "renew showcase: Toon shading",
-     "description": "The same shot cel-shaded: two light bands and a rim light over the fox's own texture, ink outlines on the fox and the land, and the post chain's outline pass from depth and normals.",
+     "description": "The animated fox scene cel-shaded: two light bands and a rim light over the fox's own texture, ink outlines on the fox and the land, and the post chain's outline pass from depth and normals.",
      "contentUrl": "https://renew-engine.github.io/renew/media/toon.mp4",
      "thumbnailUrl": "https://renew-engine.github.io/renew/media/toon.webp",
      "uploadDate": "2026-12-15"
@@ -132,6 +132,8 @@
   }
  ]
 }</script>
+<link rel="sitemap" type="application/xml" href="https://renew-engine.github.io/renew/sitemap.xml">
+<link rel="alternate" type="application/atom+xml" title="renew releases" href="https://github.com/renew-engine/renew/releases.atom">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -147,7 +149,8 @@
 <p class="eyebrow">Showcase</p>
 <h1>Scenes rendered by the engine</h1>
 <p class="lead">These nine scenes run in <a href="https://github.com/renew-engine/renew/tree/main/samples/showcase"><code>samples/showcase</code></a>. Each command captures PNG frames from the game without opening a window.</p>
-<p>Run the commands from the 0.3.0 source tree. The clips show selected frames at 1280 x 720 and 50 frames a second (64 for the wrecking ball). The animated glTF character and the showroom use the models credited below. Run <code>fetch-assets.sh</code> in the sample directory to download them and check their hashes first.</p>
+<p>The sample offers thirteen scenes. The capture commands save PNG sequences. The platformer captures at 1600 x 900 before scaling. The videos are encoded at 1280 x 720 and 50 frames per second, or 64 for the wrecking ball. Rendering requires Vulkan 1.3. Pixel values can vary by graphics driver.</p>
+<p>The hero, toon and showroom scenes need glTF models. From the repository root, run <code>bash samples/showcase/fetch-assets.sh</code> or use <code>samples/showcase/fetch-assets.ps1</code> in PowerShell. The scripts verify the downloaded files against the hashes in <code>assets.lock</code>.</p>
 </div></section>
 <section class="scene"><div class="wide"><video class="shot" autoplay muted loop playsinline preload="metadata" width="1280" height="720" poster="media/hero.webp" aria-label="A low-poly red fox runs laps across a sunlit lawn at golden hour, with conifers and long tree shadows behind it"><source src="media/hero.webm" type="video/webm"><source src="media/hero.mp4" type="video/mp4"></video></div><div class="text">
 <h2>Animated character</h2><p>A skinned glTF fox runs laps at golden hour. <code>renew-model</code> uploads its mesh, material and texture, turns its node hierarchy into a fixed-point <code>renew-anim</code> skeleton and samples the run clip into a skinning palette every frame. Four soft shadow cascades, height fog, bloom, ambient occlusion, depth of field that follows the fox, ACES tone mapping. The fox runs a whole number of strides per lap, so the loop has no seam.</p>
@@ -159,10 +162,10 @@
 <h2>Character controller</h2><p>A wooden mannequin climbs stairs, rides a moving platform, pushes crates and jumps a hurdle. <code>renew-character</code> moves a capsule through the fixed-point world. The distance walked sets the stride, and two-bone inverse kinematics puts each foot on the ground.</p>
 <pre><code>cargo run -p renew-sample-showcase --release -- --shot character.png --tick-rate 50 --shot-every 1 --ticks 1300 -- --scene character</code></pre></div></section>
 <section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/drive.webp" aria-label="A blue rally buggy with a roll cage slides sideways round and round an orange cone on a concrete skid pad beside a country road, its tail held out and its rear tyres smoking and laying dark rings of skid marks, while the camera swings slowly round the pad and back"><source src="media/drive.webm" type="video/webm"><source src="media/drive.mp4" type="video/mp4"></video></div><div class="text">
-<h2>Vehicle</h2><p>A rear-wheel-drive buggy holds a power slide for three laps. <code>renew-vehicle</code> models the suspension, tyres, five-speed gearbox and locked rear axle. Each wheel reports its own skid, which controls the smoke and the marks on the road. Omit <code>--pad</code> to drive on the landscape road.</p>
+<h2>Vehicle</h2><p>A rear-wheel-drive buggy holds a power slide for three laps. <code>renew-vehicle</code> models the suspension, tyres, five-speed gearbox and locked rear axle. Each wheel reports its own skid, which controls the smoke and the marks on the road. For the road scene, remove both <code>--pad</code> and <code>--camera sweep</code>. The default road camera follows the car.</p>
 <pre><code>cargo run -p renew-sample-showcase --release -- --shot drive.png --tick-rate 50 --shot-every 1 --ticks 3870 -- --scene drive --pad --camera sweep</code></pre></div></section>
 <section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/toon.webp" aria-label="The same fox and lawn cel-shaded, with flat bands of light and dark ink outlines on the fox and the trees"><source src="media/toon.webm" type="video/webm"><source src="media/toon.mp4" type="video/mp4"></video></div><div class="text">
-<h2>Toon shading</h2><p>The same shot cel-shaded: two light bands and a rim light over the fox's own texture, ink outlines on the fox and the land, and the post chain's outline pass from depth and normals.</p>
+<h2>Toon shading</h2><p>The animated fox scene cel-shaded: two light bands and a rim light over the fox's own texture, ink outlines on the fox and the land, and the post chain's outline pass from depth and normals.</p>
 <pre><code>cargo run -p renew-sample-showcase --release -- --shot toon.png --tick-rate 50 --shot-every 1 --ticks 200 -- --scene toon --loop 4</code></pre></div></section>
 <section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/showroom.webp" aria-label="A lantern, a boom box, a sci-fi helmet, a toy car and a corset on black pedestals in a dark studio, each turning slowly"><source src="media/showroom.webm" type="video/webm"><source src="media/showroom.mp4" type="video/mp4"></video></div><div class="text">
 <h2>PBR showroom</h2><p>Five glTF sample models with every map their files carry: base colour, metallic-roughness, normal, occlusion and emissive. A high-dynamic-range studio panorama generated in code is the sky the metal reflects and the source of the ambient light. A soft-shadowed key spot light and a cool rim light.</p>
@@ -178,13 +181,13 @@
 <pre><code>cargo run -p renew-sample-showcase --release -- --shot wrecking.png --shot-every 1 --ticks 384 -- --scene wrecking --steady</code></pre></div></section>
 <section class="scene"><div class="text">
 <h2>Models and licences</h2>
-<p>The character and the showroom use models from the <a href="https://github.com/KhronosGroup/glTF-Sample-Assets">Khronos glTF Sample Assets</a> at commit <code>6927e3f72051</code>. They are not part of the repository. The Fox's rigging, animation and glTF conversion are under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, credited in the table below. Everything else shown is generated in code by the engine.</p>
+<p>The fox scenes and the showroom use models from the <a href="https://github.com/KhronosGroup/glTF-Sample-Assets">Khronos glTF Sample Assets</a> at commit <code>6927e3f72051</code>. They are not part of the repository. The Fox's rigging, animation and glTF conversion are under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, credited in the table below. Everything else shown is generated in code by the engine.</p>
 <div class="tablewrap"><table><thead><tr><th>Model</th><th>Author</th><th>Licence</th></tr></thead><tbody><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/Fox">Fox</a></td><td>Model: PixelMannen (CC0 1.0). Rigging and animation: &copy; 2014 tomkranis (CC BY 4.0). glTF conversion: &copy; 2017 @AsoboStudio and @scurest (CC BY 4.0).</td><td>Model CC0 1.0; rigging, animation and conversion CC BY 4.0</td></tr><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/SciFiHelmet">SciFi Helmet</a></td><td>Michael Pavlovic; glTF conversion: Norbert Nopper</td><td>CC0 1.0</td></tr><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/Lantern">Lantern</a></td><td>sbtron, &copy; 2017 Microsoft</td><td>CC0 1.0</td></tr><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/BoomBox">Boom Box</a></td><td>Microsoft</td><td>CC0 1.0</td></tr><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/ToyCar">Toy Car</a></td><td>Car model: Guido Odendahl. Extensions and scene: Eric Chadwick.</td><td>CC0 1.0</td></tr><tr><td><a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/Corset">Corset</a></td><td>Microsoft, &copy; 2017 UX3D</td><td>CC0 1.0</td></tr></tbody></table></div>
 </div></section>
 </main>
 <footer class="site-footer">
   <div class="wide foot">
-    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">Release 0.3.0</a></p>
     <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="features/">Features</a> · <a href="benchmarks.html">Benchmarks</a> · <a href="faq.html">FAQ</a> · <a href="brand.html">Brand</a> · <a href="llms.txt">llms.txt</a></p>
   </div>
 </footer>

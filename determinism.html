@@ -73,6 +73,8 @@
   }
  ]
 }</script>
+<link rel="sitemap" type="application/xml" href="https://renew-engine.github.io/renew/sitemap.xml">
+<link rel="alternate" type="application/atom+xml" title="renew releases" href="https://github.com/renew-engine/renew/releases.atom">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -159,7 +161,7 @@
     <p>
       A headless run is therefore a pure function of its timestamps, and you can compare runs
       across processes and machines. The engine's smallest binary feeds the loop sixty frames
-      of uneven frame times and prints the same numbers on every machine:
+      of uneven frame times and prints the same numbers for the same build and inputs:
     </p>
 <pre><code>$ cargo run --bin hello-engine
 hello-engine 0.3.0
@@ -226,8 +228,8 @@ cargo run --bin renew -- determinism --emit report.json</code></pre>
     <hr>
 
     <p class="footnote">
-      renew is in early development: no crate has reached <code>stable</code> maturity and it
-      is not ready for a shipping game. It is free and open source under Apache-2.0, developed
+      Pin the engine version when comparing replay digests. APIs can change between releases.
+      The engine is open source under Apache-2.0 and developed
       at <a href="https://github.com/renew-engine/renew">github.com/renew-engine/renew</a>.
     </p>
   </div>
@@ -235,7 +237,7 @@ cargo run --bin renew -- determinism --emit report.json</code></pre>
 </main>
 <footer class="site-footer">
   <div class="wide foot">
-    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">Release 0.3.0</a></p>
     <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="features/">Features</a> · <a href="benchmarks.html">Benchmarks</a> · <a href="faq.html">FAQ</a> · <a href="brand.html">Brand</a> · <a href="llms.txt">llms.txt</a></p>
   </div>
 </footer>

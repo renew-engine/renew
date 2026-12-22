@@ -57,6 +57,8 @@
   }
  ]
 }</script>
+<link rel="sitemap" type="application/xml" href="https://renew-engine.github.io/renew/sitemap.xml">
+<link rel="alternate" type="application/atom+xml" title="renew releases" href="https://github.com/renew-engine/renew/releases.atom">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -76,20 +78,21 @@
 <div class="wide"><figure class="shot "><img src="../media/hud.webp" width="1280" height="720" loading="lazy" decoding="async" alt="A game HUD over a 3D landscape: vitals bars, a circular minimap, ability slots with cooldowns, a crosshair"></figure></div>
 <div class="text">
 <h2>What exists</h2>
-<ul class="ticks"><li>Canvas: anti-aliased shapes, filled and stroked, with dashes, gradients and shadows; images, nine-slice and tiling; clipping, transforms, opacity and blend modes; batched into few draw calls.</li><li>UI framework: flex, grid and anchor layout, style sheets and themes, a widget set, virtualised lists, world-anchored elements and gamepad navigation.</li><li>Fonts: TrueType and OpenType parsing that treats every file as untrusted, a rasteriser, signed and multi-channel distance fields, and a glyph atlas.</li><li>Text layout with kerning, ligatures, wrapping, alignment, ellipsis, rich runs, fallback chains, carets and selection.</li><li>Sprites in one instanced draw for 2D games (renew-render2d).</li><li>Combine the UI with a <a href="2d.html">2D world</a> of lit sprites, tile maps and parallax layers.</li></ul>
+<ul class="ticks"><li>Canvas: anti-aliased shapes, filled and stroked, with dashes, gradients and shadows; images, nine-slice and tiling; clipping, transforms, opacity and blend modes; batched into few draw calls.</li><li>UI framework: flex, grid and anchor layout, style sheets and themes, a widget set, virtualised lists, world-anchored elements and gamepad navigation.</li><li>Fonts: TrueType and OpenType parsing that treats every file as untrusted, a rasteriser, signed and multi-channel distance fields, and a glyph atlas.</li><li>Text layout with kerning, ligatures, wrapping, alignment, ellipsis, rich runs, fallback chains, carets and selection.</li><li>In renew-render2d, each consecutive batch of sorted sprites with the same texture, blend mode, lighting flag and view uses one instanced draw.</li><li>Combine the UI with a <a href="2d.html">2D world</a> of lit sprites, tile maps and parallax layers.</li></ul>
 <h2>Not there yet</h2>
 <ul><li>Right-to-left text and complex-script shaping.</li><li>Colour and bitmap glyphs (emoji fonts), hinting and vertical writing.</li><li>Clipping to arbitrary paths and blur of arbitrary content.</li></ul>
 <h2>Status</h2>
-<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-canvas --open</code> from the repository for the current API. Links to docs.rs cover earlier published versions.</p>
+<p>The crates below have <code>bootstrap</code> maturity.</p>
+<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-canvas --open</code> from the repository for the current API.</p>
 <h2>Crates</h2>
-<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/canvas"><code>renew-canvas</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/ui"><code>renew-ui</code></a> · <a href="https://docs.rs/renew-ui">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/ui-render"><code>renew-ui-render</code></a> · <a href="https://docs.rs/renew-ui-render">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/font"><code>renew-font</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/render2d"><code>renew-render2d</code></a> · <a href="https://docs.rs/renew-render2d">API 0.1.1</a></li></ul>
+<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/canvas"><code>renew-canvas</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/ui"><code>renew-ui</code></a> · <a href="https://crates.io/crates/renew-ui/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/ui-render"><code>renew-ui-render</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/font"><code>renew-font</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/render2d"><code>renew-render2d</code></a></li></ul>
 <h2>Try it</h2><pre><code>cargo run -p renew-sample-showcase --release -- --shot hud.png --ticks 64 -- --scene hud</code></pre>
 <p class="more"><a href="./">All feature areas</a></p>
 </div></article>
 </main>
 <footer class="site-footer">
   <div class="wide foot">
-    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">Release 0.3.0</a></p>
     <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="../features/">Features</a> · <a href="../benchmarks.html">Benchmarks</a> · <a href="../faq.html">FAQ</a> · <a href="../brand.html">Brand</a> · <a href="../llms.txt">llms.txt</a></p>
   </div>
 </footer>

@@ -1,15 +1,26 @@
-# renew: the complete site in one file
+# renew game engine for Rust · Full documentation
 
-> renew is a free, open-source game engine written in Rust and licensed under Apache-2.0. The simulation runs in Q47.16 fixed point on a fixed timestep over integer nanoseconds, so the same build, seed and inputs give bit-identical state. Rendering goes through an internal interface backed by Vulkan 1.3 (through ash, with MoltenVK on Apple platforms). Every capability is a library with a command that answers in schema-versioned JSON, and an MCP server and project templates let AI coding assistants build, run and test games. This guide covers the 0.3.0 source. The engine is in early development. APIs can change and no crate has reached stable maturity.
+> renew is an open-source Rust game engine for 2D and 3D games. It combines deterministic fixed-point simulation with Vulkan rendering. Run a game in a window, replay inputs without a GPU or capture a frame from the command line. The CLI returns JSON for scripts, and an MCP server connects game projects to coding assistants. Pin v0.3.0 for these examples. The source is licensed under Apache-2.0.
 
 Source: https://renew-engine.github.io/renew/ (updated 2026-12-22). Repository: https://github.com/renew-engine/renew
+
+## When to use renew
+
+Use renew when you want to write games in Rust, replay inputs in CI or compare simulation results without a GPU. The 2D platformer uses tile maps, lighting and behaviour trees. The 3D driving sample combines suspension, tyre forces and steering. The workflow is code-first and has no visual editor.
+
+You can build playable 2D and 3D games with renew. Pin 0.3.0 and test your game on each target before shipping. APIs can change between releases. Check frame times, long replay sessions, save compatibility and packaging on real devices. Multiplayer games need their own transport security.
+
+- [Source and runnable examples](https://github.com/renew-engine/renew/tree/v0.3.0/samples)
+- [Release and module inventory](https://github.com/renew-engine/renew/releases/tag/v0.3.0)
+- [Release checks](https://github.com/renew-engine/renew/actions/runs/51080902556) · 21 matching simulation digests on five targets
+- [Fixed-point arithmetic on crates.io](https://crates.io/crates/renew-fixed/0.3.0)
 
 ## Key facts
 
 - Name: renew (the renew game engine). GitHub organisation renew-engine; crates are named renew-<name>.
 - License: Apache-2.0. Free, including for commercial games; no royalties.
 - Language: Rust, edition 2024, stable toolchain 1.97 or newer. Games are written in Rust; there is no scripting language.
-- Status: early development. The 0.3.0 source contains 57 engine crates. Five form the core and 52 are optional. CI runs 119 dependency checks. The 27 crates on crates.io are still at 0.1.1.
+- Release: The 0.3.0 source contains 57 engine crates. Five form the core and 52 are optional. CI runs 119 dependency checks. Use the Git tag for the full release. Individual packages have separate listings on crates.io.
 - Platforms: Windows, Linux and macOS run the full test suite. Mobile CI uses an Android emulator and an iOS simulator for determinism checks.
 - Graphics: Vulkan 1.3 through the ash crate behind an interface whose public API names no Vulkan type; MoltenVK on Apple platforms. Windowing: winit.
 - Determinism: simulation code only. CI compares 21 digests across five targets, including six gameplay histories from samples/gameplay. Rendering and audio are outside the guarantee.
@@ -18,7 +29,7 @@ Source: https://renew-engine.github.io/renew/ (updated 2026-12-22). Repository: 
 
 ## Main features
 
-- Deterministic simulation: a fixed timestep over integer nanoseconds, Q47.16 fixed-point arithmetic, storage with a defined iteration order, and seeded, explicit randomness. On every commit, CI compares simulation digests from five targets with each other.
+- Deterministic simulation: a fixed timestep over integer nanoseconds, Q47.16 fixed-point arithmetic, storage with a defined iteration order, and seeded, explicit randomness. On pull requests and pushes to main, CI compares simulation digests from five targets with each other.
 - Command line and MCP server: one binary builds, tests, runs, renders a screenshot, records and replays a session, benchmarks and packs assets, headless, with --json on every command. renew-mcp offers the same operations to AI coding assistants.
 - Modular crates: 2D and 3D rendering, physics, game AI, multiplayer, animation, navigation, UI, audio, input, assets and saves. All 52 optional crates can be left out of a build.
 
@@ -36,13 +47,15 @@ A game is one Rust type implementing `Game` (fixed_update, update, render, diges
 
 ## Working with AI coding assistants
 
-1. Build and test from the command line: `cargo run --bin renew -- build`, `cargo run --bin renew -- test`.
-2. Check behaviour headless: `--headless --ticks N` prints one line with a digest of the simulation state; the same seed and inputs always give the same digest.
+1. Run cargo build and cargo test in the generated game directory.
+2. Check behaviour headless: `--headless --ticks N` prints one line with a digest of the simulation state; compare the same build, seed, tick count and inputs. Game::digest defaults to zero until the game overrides it.
 3. Check pictures: `--shot out.png --ticks N` renders tick N offscreen and writes a PNG.
-4. Reproduce bugs: `--record session.trace` writes input; `--replay session.trace` plays it back.
+4. Reproduce bugs: `--record session.trace` writes input; `--replay session.trace` plays it back. The app trace records keyboard, pointer, text, touch, focus, resize and scale events. It excludes controllers.
 5. Every `renew` command takes `--json` and answers with one document carrying a `schema_version`.
 6. Start projects with `renew new <name> --template 3d|2d|ui|headless`: each ships AGENTS.md (and CLAUDE.md) and a .mcp.json registering `renew-mcp --root .`.
 7. renew-mcp tools: engine_info, list_crates, search_docs, crate_api, list_templates, create_project, check_project, build_project, test_project, run_headless, capture_screenshot, determinism_check, import_model, process_texture, pack_atlas, bake_font, bake_navmesh, build_pack, inspect_asset. Install: `cargo install --path tools/mcp`.
+
+The server checks project paths against its root and reads crate documentation from a local engine checkout. Cargo also uses its own build directory. Use a trusted project because builds, tests and runs execute project code. Cargo runs offline by default. The --allow-network flag lets Cargo fetch missing dependencies. This setting does not restrict network access by the game or its build scripts.
 
 ## Features by area
 
@@ -62,6 +75,7 @@ What exists
 - Post-processing (renew-post): exposure, bloom, light streaks, tone mapping, grading and 3D LUTs, vignette, grain, FXAA, sharpening, ambient occlusion, ink outlines, fog, depth of field, motion blur and stylised looks.
 - Simpler paths for simpler games: batched sprites (renew-render2d) and plain indexed geometry (renew-render3d).
 - 2D lighting supports normal maps and soft shadows. Sprite layers can sort by vertical position.
+- The rendering interface applies queued GPU buffer writes on submission. If the queue fills, submit a frame and retry the write.
 
 Not there yet
 - Temporal anti-aliasing and MSAA in the scene renderer.
@@ -83,12 +97,12 @@ cargo run -p renew-sample-showcase --release -- --shot day.png --ticks 64 -- --s
 ### Physics
 https://renew-engine.github.io/renew/features/physics.html
 
-Rigid-body dynamics in Q47.16 fixed point. The same calls in the same order give the same World::digest() on every machine, and a cloned world replays identically, which rollback and lockstep networking need.
+Rigid-body dynamics in Q47.16 fixed point. The same calls in the same order give the same World::digest() for the same build and inputs, and a cloned world replays identically, which rollback and lockstep networking need.
 
 
 What exists
 - Dynamic, kinematic and static bodies with mass and inertia computed from colliders; damping, gravity scale, axis locks, speed caps.
-- Colliders: sphere, capsule, box, cylinder, convex hull, triangle mesh, height field and plane, combined into compounds.
+- The 3D solver supports spheres, capsules, boxes, cylinders, convex hulls, triangle meshes, height fields and planes. Several colliders can form one compound body.
 - Materials with friction, restitution, combine rules, rolling and spinning resistance; layers, masks, groups and sensors.
 - A substepped solver with sleeping islands and continuous collision for fast bodies.
 - Joints: fixed, spherical, hinge, prismatic, distance and a six-axis joint with an angular drive; breakable joints.
@@ -98,10 +112,11 @@ What exists
 - A capsule controller steps up stairs, rides moving platforms and pushes dynamic bodies.
 - A vehicle model combines suspension and tyre forces with a drivetrain, gearbox and differential.
 - 2D rigid bodies include terrain chains, joints, continuous collision and a character mover.
+- Closed 3D welds can form rigid clusters that share loads and break. The solver takes extra substeps for demanding chains and stacks.
 
 Not there yet
 - Soft bodies and cloth.
-- Separate static and dynamic friction, and rotational tunnelling protection in continuous collision.
+- Separate static and dynamic friction in the 3D solver. Its continuous collision checks cover translation only. Loads in loops of breakable welds are approximate, and extreme mass ratios can destabilise stacks.
 
 Crates
 - renew-rigid
@@ -123,12 +138,13 @@ A platformer brings three systems together. A tile map describes the level, the 
 
 What exists
 - Load Tiled JSON maps and LDtk levels or build maps in code. Auto-tiling chooses tiles based on their neighbours.
-- Turn terrain outlines into chains for collision. Boxes, circles, capsules and convex polygons support dynamic bodies. Joints, queries and continuous collision work in fixed point.
+- Turn terrain outlines into chains for collision. Boxes, circles, capsules and convex polygons support dynamic bodies. Joints, queries and continuous collision work in fixed point. To sweep a fast body against a moving platform, enable its bullet flag. Two bullets are never swept against each other.
 - Move a character over one-way platforms and push crates with the 2D character mover.
-- Sort sprites by height, draw parallax layers and light normal maps with point lights and soft shadows. Scale a low-resolution scene by whole pixels.
+- Sort sprites by their Y coordinate, draw parallax layers and light normal maps with point lights and soft shadows. Scale a low-resolution scene by whole pixels.
+- For a static view of unchanged tiles, the renderer reuses the visible tile buffer without uploading instance data again.
 
 Not there yet
-- Tiled XML import.
+- Tiled XML maps and zstd-compressed tile data.
 
 Crates
 - renew-tilemap
@@ -142,27 +158,29 @@ cargo run -p renew-sample-showcase --release -- --shot platformer.png --size 160
 ### Animation
 https://renew-engine.github.io/renew/features/animation.html
 
-Skeletal animation computed in fixed point, so a pose has the same bits on every machine. A simulation can use poses directly, and the renderer converts them to f32 once, at the boundary.
+Skeletal animation computed in fixed point, so a pose has the same bits for the same build and inputs. A simulation can use poses directly, and the renderer converts them to f32 once, at the boundary.
 
 
 What exists
 - Skeletons with named joints, rest poses, inverse bind matrices and attachment sockets; joint masks for partial-body work.
-- Keyframed clips (step, linear and cubic) with events and curves, sampled forwards in amortised constant time.
+- Keyframed clips support step, linear and cubic interpolation, events and curves. During forward playback, channels with the same key times share a sampling cursor.
 - Blending: two-way, weighted N-way, additive and masked; blend spaces.
 - An animation graph: layered state machines with transitions on parameters, triggers and exit times.
 - Inverse kinematics and procedural adjustment, including two-bone, aim chains, FABRIK and CCD.
 - Hand-over between animation and physics, retargeting between skeletons, root motion.
 - Skinning palettes written as f32 matrices for the renderer.
+- The animated fox uses renew-mesh to import glTF. The renew-model crate turns the scene into a skeleton and clips, then supplies a skinning palette to the renderer.
 
 Not there yet
-- File formats of its own: an importer builds skeletons and clips through the builders.
-- A finished path from an imported, skinned and animated model to the screen: renew-model is work in progress, so today import, animation and rendering are joined by hand.
+- A native animation file format. Importers build clips and skeletons through the animation API.
+- Morph targets and animation of morph weights in the glTF model renderer.
 - Joint limits for FABRIK and CCD.
 
 Crates
 - renew-anim
 - renew-fixed
 - renew-mesh
+- renew-model
 
 ### Navigation
 https://renew-engine.github.io/renew/features/navigation.html
@@ -198,11 +216,11 @@ In the platformer, two enemies patrol until they see the runner. They share a be
 What exists
 - Store typed values on a blackboard. A behaviour tree can react to changes while an action runs.
 - Use hierarchical state machines for nested modes or utility scores to choose between competing actions.
-- Plan a sequence of actions over Boolean facts. Use perception and environment queries to discover targets and group coordination to share tasks.
+- Plan actions over up to 64 Boolean facts with a search budget. Use perception and environment queries to discover targets and group coordination to share tasks.
 - Pair decisions with navigation for path finding and crowd movement.
 
 Not there yet
-- A visual editor for behaviour trees.
+- A visual editor for behaviour trees or runtime replacement of subtrees.
 
 Crates
 - renew-ai
@@ -221,7 +239,7 @@ What exists
 - UI framework: flex, grid and anchor layout, style sheets and themes, a widget set, virtualised lists, world-anchored elements and gamepad navigation.
 - Fonts: TrueType and OpenType parsing that treats every file as untrusted, a rasteriser, signed and multi-channel distance fields, and a glyph atlas.
 - Text layout with kerning, ligatures, wrapping, alignment, ellipsis, rich runs, fallback chains, carets and selection.
-- Sprites in one instanced draw for 2D games (renew-render2d).
+- In renew-render2d, each consecutive batch of sorted sprites with the same texture, blend mode, lighting flag and view uses one instanced draw.
 - Combine the UI with a 2D world of lit sprites, tile maps and parallax layers.
 
 Not there yet
@@ -265,7 +283,7 @@ Crates
 ### Audio
 https://renew-engine.github.io/renew/features/audio.html
 
-An audio engine split into a game-side handle and an audio-thread renderer. It can run against a real device or offline, deterministically, with no device at all.
+An audio engine split into a game-side handle and an audio-thread renderer. Mix through an output device or render offline into a buffer. Audio uses floating point and falls outside the cross-platform simulation guarantee.
 
 
 What exists
@@ -277,7 +295,7 @@ What exists
 - Load MP3 and Ogg Vorbis files into clips or stream them. The game thread decodes compressed audio before the audio thread mixes it.
 
 Not there yet
-- FLAC and Opus decoding.
+- FLAC, Opus and MPEG audio Layers I and II.
 - Surround output (5.1, 7.1) and measured-HRTF convolution.
 - Per-voice effect chains beyond a low-pass filter.
 
@@ -287,22 +305,26 @@ Crates
 - renew-mp3
 - renew-vorbis
 
+Try it
+cargo test -p renew-audio -p renew-mp3 -p renew-vorbis
+
+
 ### Input
 https://renew-engine.github.io/renew/features/input.html
 
-Devices turned into named actions. The result for a tick is a compact command, which is what the simulation consumes and what a recording stores.
+Map device events to named actions. A game can pack actions into a per-tick command for simulation or networking. The app framework records window events in a separate trace format.
 
 
 What exists
 - Action maps with bindings, processors, interactions and contexts.
-- Several players with their own binding groups, and rebinding at run time.
+- Players share bindings. Assign different groups to let players rebind controls independently.
 - Gamepads on Windows (XInput) and Linux, with rumble on Windows.
 - Text input and the clipboard on Windows.
-- A per-tick command and a digest, so input is part of what a replay reproduces.
-- Record and replay of whole sessions through the app framework (--record, --replay).
+- A 24-byte input command carries a tick, 32 button bits and eight axes.
+- Use --record and --replay for keyboard, pointer, text, touch, focus, resize and scale events.
 
 Not there yet
-- Gamepads on macOS and non-XInput controllers on Windows.
+- Controller events in app recordings, gamepads on macOS and non-XInput controllers on Windows.
 - Rumble on Linux and the clipboard outside Windows.
 
 Crates
@@ -311,6 +333,7 @@ Crates
 - renew-platform
 - renew-replay
 - renew-trace
+- renew-app
 
 ### Assets and data
 https://renew-engine.github.io/renew/features/content.html
@@ -320,15 +343,16 @@ Readers and writers for models, images, packs, saves and text data. Each reader 
 
 What exists
 - Model import: glTF 2.0 with skins and animation, OBJ, STL and PLY, into one plain-data scene, plus a cooked binary form.
-- Image decoding by content: PNG, JPEG (baseline and progressive), WebP, TGA, BMP, HDR, OpenEXR, QOI, DDS and KTX2; encoders, resizing, mip chains, atlas packing and BC1 to BC5 compression.
+- Image readers identify PNG, baseline and progressive JPEG, WebP, TGA, BMP, HDR, OpenEXR, QOI, DDS and KTX2 by content. Animated WebP files yield the first frame. Tools resize images, build mip chains, pack atlases and compress BC1 to BC5.
 - Asset loading: a virtual file system, typed handles, background loading, hot reload and a memory budget.
-- Content-addressed asset packs with a reader that validates every field.
+- Asset packs store entries by name, with a digest for each entry. The writer sorts names so the same inputs produce identical bytes.
 - Save files: a versioned container with LZ4 compression, checksums, atomic writes with backups, slots and migrations.
 - CSV tables, JSON reading and writing, and localisation with CLDR plural rules and number, list and message formatting.
 - Import Tiled JSON maps and LDtk levels into the tile map used for 2D worlds.
+- The model renderer binds glTF meshes, textures, materials and animation to the imported scene.
 
 Not there yet
-- BC7 and BC6H, KTX2 supercompression, ASTC and ETC.
+- BC7 and BC6H image decoding, KTX2 supercompression, ASTC and ETC. Textures can carry BC7 blocks.
 - A JPEG encoder; GIF, PSD and TIFF.
 - FBX import.
 
@@ -345,6 +369,7 @@ Crates
 - renew-l10n
 - renew-tilemap
 - renew-tilemap-import
+- renew-model
 
 ### Procedural and effects
 https://renew-engine.github.io/renew/features/procedural.html
@@ -378,7 +403,7 @@ The runner a game starts from. It owns the window, the GPU device, the fixed-ste
 
 
 What exists
-- A game is one type implementing Game: fixed_update, update, render and digest.
+- The Game trait provides default hooks for fixed_update, update, render and digest. Override digest to report the simulation state. Its default value is zero.
 - Plugins for the renderer, canvas, UI, audio engine, assets and the world.
 - Windowed mode; headless mode that prints a digest; capture mode that writes PNGs, once or every K ticks.
 - A fixed-timestep loop with a catch-up limit, pause, time scale and frame limiting.
@@ -386,7 +411,7 @@ What exists
 - Screens: a stack of game modes.
 
 Not there yet
-- Recording controllers: --record holds keyboard, pointer and text input.
+- Recording controller events. The trace records keyboard, pointer, text, touch, focus, resize and scale events.
 
 Crates
 - renew-app
@@ -409,7 +434,7 @@ What exists
 - Roll back a deterministic simulation and replay inputs after a correction. Read how simulation digests work.
 
 Not there yet
-- Encryption and peer authentication.
+- Encryption and peer authentication. The challenge checks whether the sender can receive a reply at its claimed address.
 - Matchmaking and NAT traversal.
 
 Crates
@@ -429,7 +454,7 @@ cargo run --bin renew -- determinism --emit report.json
 
 https://renew-engine.github.io/renew/showcase.html
 
-Run samples/showcase/fetch-assets.sh for the public glTF models. See the showcase page for credits and licences. The clips contain selected frames from each capture.
+The hero, toon and showroom scenes need glTF models. From the repository root, run bash samples/showcase/fetch-assets.sh or use samples/showcase/fetch-assets.ps1 in PowerShell. The scripts verify the downloaded files against the hashes in assets.lock. See the showcase page for credits and licences. The sample offers thirteen scenes. The capture commands save PNG sequences. The platformer captures at 1600 x 900 before scaling. The videos are encoded at 1280 x 720 and 50 frames per second, or 64 for the wrecking ball. Rendering requires Vulkan 1.3. Pixel values can vary by graphics driver.
 
 ### Animated character
 
@@ -451,13 +476,13 @@ cargo run -p renew-sample-showcase --release -- --shot character.png --tick-rate
 
 ### Vehicle
 
-A rear-wheel-drive buggy holds a power slide for three laps. renew-vehicle models the suspension, tyres, five-speed gearbox and locked rear axle. Each wheel reports its own skid, which controls the smoke and the marks on the road. Omit --pad to drive on the landscape road.
+A rear-wheel-drive buggy holds a power slide for three laps. renew-vehicle models the suspension, tyres, five-speed gearbox and locked rear axle. Each wheel reports its own skid, which controls the smoke and the marks on the road. For the road scene, remove both --pad and --camera sweep. The default road camera follows the car.
 
 cargo run -p renew-sample-showcase --release -- --shot drive.png --tick-rate 50 --shot-every 1 --ticks 3870 -- --scene drive --pad --camera sweep
 
 ### Toon shading
 
-The same shot cel-shaded: two light bands and a rim light over the fox's own texture, ink outlines on the fox and the land, and the post chain's outline pass from depth and normals.
+The animated fox scene cel-shaded: two light bands and a rim light over the fox's own texture, ink outlines on the fox and the land, and the post chain's outline pass from depth and normals.
 
 cargo run -p renew-sample-showcase --release -- --shot toon.png --tick-rate 50 --shot-every 1 --ticks 200 -- --scene toon --loop 4
 
@@ -522,21 +547,21 @@ Machine: Intel Core i7-14700K (8 performance and 12 efficiency cores, 28 threads
 
 Scene rendering: The renderer's own stress scene, rendered offscreen at 1280 x 720: 10,000 cubes over 16 materials, 502 lights (490 visible after culling), a sun with cascaded shadows, a shadowed spot light and a shadowed point light, 100 glow billboards and fog. Each run averages 30 frames of CPU frame composition, submission and waiting for the GPU. On 22 December 2026, 14 release runs on an NVIDIA GeForce RTX 5070 had a median of 4.17 ms per frame and a range of 3.19 to 5.01 ms. GPU utilisation was below 5% before each run. Builds and tests were running on the CPU, so these timings include desktop workload variation.
 
-Determinism: Two runs of renew determinism --emit each wrote 21 digests for windows/x86_64 (rustc 1.100.1), and the two files are byte-identical (SHA-256 08f85ef1...0858). The six gameplay digests also match a release build. The showcase physics scene ends with digest 0x46a1f246af779bf9 in two headless runs and in a capture run, so drawing the scene does not change the simulation. One machine can only show that runs repeat; agreement across platforms is what CI's five-target comparison checks.
+Determinism: Two Windows runs produced byte-identical reports with 21 digests. The six gameplay histories also matched a release build. The release checks compared all 21 digests across Windows, Linux, macOS, Android and iOS. For a local check, compare the final digest of the physics scene in headless and capture modes at tick 192.
 
 ## Frequently asked questions
 
 ### What is renew?
 
-renew is a free, open-source game engine written in Rust and licensed under Apache-2.0. Its simulation is bit-deterministic, its renderer uses Vulkan, and every capability can be driven from a command line that answers in JSON.
+renew is a free, open-source game engine written in Rust and licensed under Apache-2.0. Its simulation is bit-deterministic, its renderer uses Vulkan, and the command line provides JSON output for building, testing and running games.
 
 ### Is renew free for commercial games?
 
 Yes. The Apache-2.0 license allows commercial use, modification and distribution with no royalties, and carries an explicit patent grant.
 
-### Is renew ready for a production game?
+### What should I check before shipping a game?
 
-No. renew is in early development: APIs change between releases and no crate has reached stable maturity. Today it suits experiments, prototypes, tools and simulations.
+You can build playable 2D and 3D games with renew. Pin 0.3.0 and test your game on each target before shipping. APIs can change between releases. Check frame times, long replay sessions, save compatibility and packaging on real devices. Multiplayer games need their own transport security.
 
 ### How do I use renew with an AI coding assistant?
 
@@ -544,7 +569,7 @@ Start the project with renew new, which writes an AGENTS.md (and an identical CL
 
 ### Does renew have an MCP server?
 
-Yes. renew-mcp is a Model Context Protocol server over standard input and output. It exposes project creation from templates, check, build and test with summarised diagnostics, headless runs, screenshots returned as images, determinism checks, model import, texture processing, atlas packing, font and navigation-mesh baking, asset packs and the engine's crate documentation. It reads and writes only inside the project directory it is given and runs no shell commands. Install it with cargo install --path tools/mcp from an engine checkout; projects made with renew new register it in their .mcp.json.
+Yes. renew-mcp is a Model Context Protocol server over standard input and output. It exposes project creation from templates, check, build and test with summarised diagnostics, headless runs, screenshots returned as images, determinism checks, model import, texture processing, atlas packing, font and navigation-mesh baking, asset packs and the engine's crate documentation. The server checks project paths against its root and reads crate documentation from a local engine checkout. Cargo also uses its own build directory. Use a trusted project because builds, tests and runs execute project code. Cargo runs offline by default. The --allow-network flag lets Cargo fetch missing dependencies. This setting does not restrict network access by the game or its build scripts. Install it with cargo install --path tools/mcp from an engine checkout; projects made with renew new register it in their .mcp.json.
 
 ### How do I start a new game with renew?
 
@@ -552,7 +577,7 @@ From an engine checkout, run cargo run --bin renew -- new my-game --template 3d.
 
 ### What does deterministic mean in renew?
 
-Given the same source revision, toolchain, build profile, seed and input trace, the simulation produces bit-identical state on every supported target. CI compares 21 digests across five targets, including six gameplay histories. Rendering and audio use floating point and are outside that guarantee.
+Given the same source revision, toolchain, build profile, seed and input trace, the simulation produces bit-identical state across the five tested targets. CI compares 21 digests across five targets, including six gameplay histories. Rendering and audio use floating point and are outside that guarantee.
 
 ### Why does renew use fixed point instead of floating point?
 
@@ -582,13 +607,13 @@ Yes. Use tile maps, lit sprites and parallax layers with fixed-point 2D rigid bo
 
 Yes. The renew-net library supports lockstep input, reliable and unreliable channels, delta snapshots, prediction, reconciliation and rollback. Your game supplies transport and time. The library does not provide encryption or peer authentication.
 
-### How does renew compare with other Rust game engines?
+### When is renew a good fit?
 
-renew is younger and smaller than established Rust engines. It differs in three choices: a fixed-point simulation whose digests CI compares across platforms, a command line with JSON output for every operation, and a crate graph where every optional crate can be removed. If you need a large ecosystem or a visual editor today, choose an established engine.
+Use renew when you want to write games in Rust, replay inputs in CI or compare simulation results without a GPU. The 2D platformer uses tile maps, lighting and behaviour trees. The 3D driving sample combines suspension, tyre forces and steering. The workflow is code-first and has no visual editor.
 
 ### Can I use one renew crate without the rest of the engine?
 
-Yes. The 0.3.0 source contains 57 engine crates. Five form the core and 52 are optional. CI runs 119 dependency checks. You can also use any of the 27 crates published on crates.io at 0.1.1.
+Yes. The 0.3.0 source contains 57 engine crates. Five form the core and 52 are optional. CI runs 119 dependency checks. For example, add renew-fixed 0.3.0 from crates.io to use fixed-point arithmetic on its own.
 
 ### How fast is renew?
 
@@ -608,65 +633,65 @@ Yes. The renew-ai crate provides behaviour trees, utility selection, hierarchica
 
 ## Crates
 
-| Crate | Description | Maturity | Core | On crates.io |
+| Crate | Description | Maturity | Core | Package source |
 |---|---|---|---|---|
-| renew-diag | Diagnostics core: log records, severity levels, and the sink interface | internal | yes | 0.1.1 |
-| renew-event | The engine's event vocabulary as plain data, with no dependencies | internal | yes | 0.1.1 |
-| renew-math | Presentation mathematics: vectors, matrices, quaternions, transforms, shapes and colour with documented layout | internal | yes | 0.1.1 |
-| renew-memory | Engine allocator interfaces: linear arena, fixed pool, and an instrumented global allocator | internal | yes | 0.1.1 |
-| renew-platform | Operating-system seams: monotonic time, files and directories, named threads, the window, game controllers, audio output, and UDP datagrams | internal | yes | 0.1.1 |
-| renew-ai | Deterministic decision making: behaviour trees, utility selection, state machines, goal planning, environment queries, blackboards and perception | bootstrap | no | not yet |
-| renew-anim | Deterministic skeletal animation: skeletons, clips, blending, state machines and inverse kinematics | bootstrap | no | not yet |
-| renew-app | The application shell: window, device, fixed-step loop, input, audio and the frame, behind one runner | bootstrap | no | not yet |
-| renew-asset | The runtime asset pack: a content-addressed container with a deterministic writer and a reader that validates every field before it is used | bootstrap | no | 0.1.1 |
-| renew-assets | Loading and tracking assets at runtime: sources, typed handles, background loads and hot reload | bootstrap | no | not yet |
-| renew-audio | WAV, MP3 and Ogg Vorbis playback, streaming, music, 3D voices, buses, synthesis and effects | bootstrap | no | 0.1.1 |
-| renew-camera | Presentation-side camera: view and projection matrices under the engine's clip conventions, camera rigs, and projection helpers | bootstrap | no | 0.1.1 |
-| renew-canvas | Two-dimensional vector drawing on the GPU: shapes, images, text and clipping, batched into draws | bootstrap | no | not yet |
-| renew-character | Kinematic character movement over the rigid-body world: sweeps, sliding, steps, slopes, ground snapping and moving platforms | bootstrap | no | not yet |
-| renew-csv | Reading and writing delimiter-separated tables | bootstrap | no | not yet |
-| renew-curve | Motion over time: easing, keyframed curves, gradients, springs, tweens, timers and noise | bootstrap | no | not yet |
-| renew-ecs | Entities and component storage: a sparse set with a defined iteration order, so a query's result never depends on churn history | bootstrap | no | 0.1.1 |
-| renew-fixed | Fixed-point arithmetic for simulation code that must reproduce bit-for-bit | bootstrap | no | 0.1.1 |
-| renew-font | Fonts: TrueType parsing, glyph rasterisation, distance fields, atlases and text layout | bootstrap | no | not yet |
-| renew-frame | Fixed-timestep frame scheduling: the accumulator, the step budget, and the render interpolation factor | bootstrap | no | 0.1.1 |
-| renew-geom | Geometry construction: primitives, curves and paths, sweeps, mesh operations and spatial queries | bootstrap | no | not yet |
-| renew-image | Images in memory: decoding, encoding, conversion, resizing and mip chains | bootstrap | no | not yet |
-| renew-input | Devices to named actions: bindings, processors, contexts, players, rebinding and a per-tick command, with no clock | bootstrap | no | 0.1.1 |
-| renew-jobs | Thread pool and parallel-for: the engine's parallelism seam | bootstrap | no | 0.1.1 |
-| renew-jpeg | A JPEG decoder that answers for every byte string | bootstrap | no | not yet |
-| renew-json | JSON with no dependencies: a reader (bytes in, a borrowed document out, a named refusal for every way the bytes can be wrong), plus a writer, an owned tree, JSON Pointer and typed configuration reads | bootstrap | no | not yet |
-| renew-l10n | Localised text: string tables, fallback chains, plurals and argument formatting | bootstrap | no | not yet |
-| renew-mesh | Readers for the mesh and model files other tools write (glTF 2.0 in full, OBJ, STL, PLY), an importer that turns them into one plain-data scene, and a cooked binary form of it: everything validated on the way in, with one named refusal for every way a file can be wrong | bootstrap | no | not yet |
-| renew-model | Puts an imported glTF scene on screen: render meshes, materials and textures, the node hierarchy as a skeleton, clips, and skinning palettes per frame | bootstrap | no | not yet |
-| renew-mp3 | MPEG-1 and MPEG-2 Layer III audio decoding | bootstrap | no | not yet |
-| renew-nav | Deterministic navigation: grids, graphs, navigation meshes, path search and local avoidance | bootstrap | no | not yet |
-| renew-net | Multiplayer networking without a socket: a lockstep datagram codec, challenge-handshake connections, reliable channels over datagrams, delta-compressed snapshots, client prediction and rollback | bootstrap | no | not yet |
-| renew-particles | Presentation-side visual effects: modular particle emitters, ribbons and trails, effects as saveable data, and the renderer that draws them | bootstrap | no | 0.1.1 |
-| renew-physics2d | Two-dimensional collision detection for simulation code that must reproduce bit-for-bit | bootstrap | no | 0.1.1 |
-| renew-physics3d | Three-dimensional collision detection for simulation code that must reproduce bit-for-bit | bootstrap | no | 0.1.1 |
-| renew-png | PNG with no dependencies, both ways: RGBA pixels to the bytes of a file and back | bootstrap | no | 0.1.1 |
-| renew-post | Post-processing over an HDR frame: bloom, tone mapping, grading, anti-aliasing, outlines, ambient occlusion and fog | bootstrap | no | not yet |
-| renew-render | The scene renderer: meshes, materials, lights, shadows, sky and the frame they compose into | bootstrap | no | not yet |
-| renew-render2d | 2D rendering over the rendering crate: batched sprites in painter's or sorted order, tile layers, 2D lighting with shadows, and screen passes | bootstrap | no | 0.1.1 |
-| renew-render3d | Indexed 3D geometry over the rendering crate: mesh pipelines with and without a camera or a texture, depth-tested, indexed draws in submission order | bootstrap | no | 0.1.1 |
-| renew-replay | Deterministic input replay: translation between the event vocabulary and the trace format, a trace loader, and a recorder | bootstrap | no | 0.1.1 |
-| renew-rhi | GPU device, render targets, and draw recording behind the engine's rendering interface | bootstrap | no | 0.1.1 |
-| renew-rigid | Deterministic 3D rigid-body physics in fixed point: bodies, colliders, joints, queries and continuous collision that reproduce bit for bit | bootstrap | no | not yet |
-| renew-rigid2d | Deterministic 2D rigid-body dynamics in fixed point: shapes, contacts, joints, continuous collision and queries | bootstrap | no | not yet |
-| renew-rng | Seeded, reproducible pseudo-random numbers for simulation: PCG32 with derived per-domain streams | bootstrap | no | 0.1.1 |
-| renew-save | Save files: versioned binary sections, compression, checksums and atomic writes | bootstrap | no | not yet |
-| renew-scene | Local placements, parenting, and a propagation pass composing them over entity storage | bootstrap | no | 0.1.1 |
-| renew-snapshot | Two captures of one slot space, and the rule that decides which pairs may be blended | bootstrap | no | 0.1.1 |
-| renew-tilemap | Tile maps: layers, chunks, tile sets, auto-tiling, queries and collision geometry in integer and fixed-point space | bootstrap | no | not yet |
-| renew-tilemap-import | Reads tile maps authored in common map editors into the engine's tile map | bootstrap | no | not yet |
-| renew-trace | The input-trace codec: a line-oriented text format for recorded input, with a reader and a writer that are exact inverses | bootstrap | no | 0.1.1 |
-| renew-ui | The user interface, simulation side: a deterministic fixed-point UI framework (layout, styling, widgets, interaction, draw list) and the compact document-backed widget tree | bootstrap | no | 0.1.1 |
-| renew-ui-render | Presentation for the user interface: draw lists through the vector canvas, a CPU reference rasteriser, a sprite fallback, and font metrics for layout | bootstrap | no | 0.1.1 |
-| renew-vehicle | Wheeled vehicles over the rigid-body world: suspension, tyre forces, drivetrain, steering and brakes | bootstrap | no | not yet |
-| renew-volume | A chunked voxel volume: opaque cell identifiers, a grid-traversal pick, a swept box, and per-chunk hashes maintained on write | bootstrap | no | not yet |
-| renew-vorbis | Ogg container and Vorbis audio decoding | bootstrap | no | not yet |
-| renew-world | The gameplay object layer: entities, components, queries, events, a 3D hierarchy and an ordered schedule | bootstrap | no | not yet |
+| renew-diag | Diagnostics core: log records, severity levels, and the sink interface | internal | yes | [0.3.0](https://crates.io/crates/renew-diag/0.3.0) |
+| renew-event | The engine's event vocabulary as plain data, with no dependencies | internal | yes | [0.3.0](https://crates.io/crates/renew-event/0.3.0) |
+| renew-math | Presentation mathematics: vectors, matrices, quaternions, transforms, shapes and colour with documented layout | internal | yes | [0.3.0](https://crates.io/crates/renew-math/0.3.0) |
+| renew-memory | Engine allocator interfaces: linear arena, fixed pool, and an instrumented global allocator | internal | yes | [0.3.0](https://crates.io/crates/renew-memory/0.3.0) |
+| renew-platform | Operating-system seams: monotonic time, files and directories, named threads, the window, game controllers, audio output, and UDP datagrams | internal | yes | [0.3.0](https://crates.io/crates/renew-platform/0.3.0) |
+| renew-ai | Deterministic decision making: behaviour trees, utility selection, state machines, goal planning, environment queries, blackboards and perception | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/ai) |
+| renew-anim | Deterministic skeletal animation: skeletons, clips, blending, state machines and inverse kinematics | bootstrap | no | [0.3.0](https://crates.io/crates/renew-anim/0.3.0) |
+| renew-app | The application shell: window, device, fixed-step loop, input, audio and the frame, behind one runner | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/app) |
+| renew-asset | The runtime asset pack: a content-addressed container with a deterministic writer and a reader that validates every field before it is used | bootstrap | no | [0.3.0](https://crates.io/crates/renew-asset/0.3.0) |
+| renew-assets | Loading and tracking assets at runtime: sources, typed handles, background loads and hot reload | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/assets) |
+| renew-audio | WAV, MP3 and Ogg Vorbis playback, streaming, music, 3D voices, buses, synthesis and effects | bootstrap | no | [0.3.0](https://crates.io/crates/renew-audio/0.3.0) |
+| renew-camera | Presentation-side camera: view and projection matrices under the engine's clip conventions, camera rigs, and projection helpers | bootstrap | no | [0.3.0](https://crates.io/crates/renew-camera/0.3.0) |
+| renew-canvas | Two-dimensional vector drawing on the GPU: shapes, images, text and clipping, batched into draws | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/canvas) |
+| renew-character | Kinematic character movement over the rigid-body world: sweeps, sliding, steps, slopes, ground snapping and moving platforms | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/character) |
+| renew-csv | Reading and writing delimiter-separated tables | bootstrap | no | [0.3.0](https://crates.io/crates/renew-csv/0.3.0) |
+| renew-curve | Motion over time: easing, keyframed curves, gradients, springs, tweens, timers and noise | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/curve) |
+| renew-ecs | Entities and component storage: a sparse set with a defined iteration order, so a query's result never depends on churn history | bootstrap | no | [0.3.0](https://crates.io/crates/renew-ecs/0.3.0) |
+| renew-fixed | Fixed-point arithmetic for simulation code that must reproduce bit-for-bit | bootstrap | no | [0.3.0](https://crates.io/crates/renew-fixed/0.3.0) |
+| renew-font | Fonts: TrueType parsing, glyph rasterisation, distance fields, atlases and text layout | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/font) |
+| renew-frame | Fixed-timestep frame scheduling: the accumulator, the step budget, and the render interpolation factor | bootstrap | no | [0.3.0](https://crates.io/crates/renew-frame/0.3.0) |
+| renew-geom | Geometry construction: primitives, curves and paths, sweeps, mesh operations and spatial queries | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/geom) |
+| renew-image | Images in memory: decoding, encoding, conversion, resizing and mip chains | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/image) |
+| renew-input | Devices to named actions: bindings, processors, contexts, players, rebinding and a per-tick command, with no clock | bootstrap | no | [0.3.0](https://crates.io/crates/renew-input/0.3.0) |
+| renew-jobs | Thread pool and parallel-for: the engine's parallelism seam | bootstrap | no | [0.3.0](https://crates.io/crates/renew-jobs/0.3.0) |
+| renew-jpeg | A JPEG decoder that answers for every byte string | bootstrap | no | [0.3.0](https://crates.io/crates/renew-jpeg/0.3.0) |
+| renew-json | JSON with no dependencies: a reader (bytes in, a borrowed document out, a named refusal for every way the bytes can be wrong), plus a writer, an owned tree, JSON Pointer and typed configuration reads | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/json) |
+| renew-l10n | Localised text: string tables, fallback chains, plurals and argument formatting | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/l10n) |
+| renew-mesh | Readers for the mesh and model files other tools write (glTF 2.0 in full, OBJ, STL, PLY), an importer that turns them into one plain-data scene, and a cooked binary form of it: everything validated on the way in, with one named refusal for every way a file can be wrong | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/mesh) |
+| renew-model | Puts an imported glTF scene on screen: render meshes, materials and textures, the node hierarchy as a skeleton, clips, and skinning palettes per frame | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/model) |
+| renew-mp3 | MPEG-1 and MPEG-2 Layer III audio decoding | bootstrap | no | [0.3.0](https://crates.io/crates/renew-mp3/0.3.0) |
+| renew-nav | Deterministic navigation: grids, graphs, navigation meshes, path search and local avoidance | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/nav) |
+| renew-net | Multiplayer networking without a socket: a lockstep datagram codec, challenge-handshake connections, reliable channels over datagrams, delta-compressed snapshots, client prediction and rollback | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/net) |
+| renew-particles | Presentation-side visual effects: modular particle emitters, ribbons and trails, effects as saveable data, and the renderer that draws them | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/particles) |
+| renew-physics2d | Two-dimensional collision detection for simulation code that must reproduce bit-for-bit | bootstrap | no | [0.3.0](https://crates.io/crates/renew-physics2d/0.3.0) |
+| renew-physics3d | Three-dimensional collision detection for simulation code that must reproduce bit-for-bit | bootstrap | no | [0.3.0](https://crates.io/crates/renew-physics3d/0.3.0) |
+| renew-png | PNG with no dependencies, both ways: RGBA pixels to the bytes of a file and back | bootstrap | no | [0.3.0](https://crates.io/crates/renew-png/0.3.0) |
+| renew-post | Post-processing over an HDR frame: bloom, tone mapping, grading, anti-aliasing, outlines, ambient occlusion and fog | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/post) |
+| renew-render | The scene renderer: meshes, materials, lights, shadows, sky and the frame they compose into | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/render) |
+| renew-render2d | 2D rendering over the rendering crate: batched sprites in painter's or sorted order, tile layers, 2D lighting with shadows, and screen passes | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/render2d) |
+| renew-render3d | Indexed 3D geometry over the rendering crate: mesh pipelines with and without a camera or a texture, depth-tested, indexed draws in submission order | bootstrap | no | [0.3.0](https://crates.io/crates/renew-render3d/0.3.0) |
+| renew-replay | Deterministic input replay: translation between the event vocabulary and the trace format, a trace loader, and a recorder | bootstrap | no | [0.3.0](https://crates.io/crates/renew-replay/0.3.0) |
+| renew-rhi | GPU device, render targets, and draw recording behind the engine's rendering interface | bootstrap | no | [0.3.0](https://crates.io/crates/renew-rhi/0.3.0) |
+| renew-rigid | Deterministic 3D rigid-body physics in fixed point: bodies, colliders, joints, queries and continuous collision that reproduce bit for bit | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/rigid) |
+| renew-rigid2d | Deterministic 2D rigid-body dynamics in fixed point: shapes, contacts, joints, continuous collision and queries | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/rigid2d) |
+| renew-rng | Seeded, reproducible pseudo-random numbers for simulation: PCG32 with derived per-domain streams | bootstrap | no | [0.3.0](https://crates.io/crates/renew-rng/0.3.0) |
+| renew-save | Save files: versioned binary sections, compression, checksums and atomic writes | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/save) |
+| renew-scene | Local placements, parenting, and a propagation pass composing them over entity storage | bootstrap | no | [0.3.0](https://crates.io/crates/renew-scene/0.3.0) |
+| renew-snapshot | Two captures of one slot space, and the rule that decides which pairs may be blended | bootstrap | no | [0.3.0](https://crates.io/crates/renew-snapshot/0.3.0) |
+| renew-tilemap | Tile maps: layers, chunks, tile sets, auto-tiling, queries and collision geometry in integer and fixed-point space | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/tilemap) |
+| renew-tilemap-import | Reads tile maps authored in common map editors into the engine's tile map | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/tilemap-import) |
+| renew-trace | The input-trace codec: a line-oriented text format for recorded input, with a reader and a writer that are exact inverses | bootstrap | no | [0.3.0](https://crates.io/crates/renew-trace/0.3.0) |
+| renew-ui | The user interface, simulation side: a deterministic fixed-point UI framework (layout, styling, widgets, interaction, draw list) and the compact document-backed widget tree | bootstrap | no | [0.3.0](https://crates.io/crates/renew-ui/0.3.0) |
+| renew-ui-render | Presentation for the user interface: draw lists through the vector canvas, a CPU reference rasteriser, a sprite fallback, and font metrics for layout | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/ui-render) |
+| renew-vehicle | Wheeled vehicles over the rigid-body world: suspension, tyre forces, drivetrain, steering and brakes | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/vehicle) |
+| renew-volume | A chunked voxel volume: opaque cell identifiers, a grid-traversal pick, a swept box, and per-chunk hashes maintained on write | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/volume) |
+| renew-vorbis | Ogg container and Vorbis audio decoding | bootstrap | no | [0.3.0](https://crates.io/crates/renew-vorbis/0.3.0) |
+| renew-world | The gameplay object layer: entities, components, queries, events, a 3D hierarchy and an ordered schedule | bootstrap | no | [Git tag](https://github.com/renew-engine/renew/tree/v0.3.0/crates/world) |
 
 ## Links
 

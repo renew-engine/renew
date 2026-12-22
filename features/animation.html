@@ -57,6 +57,8 @@
   }
  ]
 }</script>
+<link rel="sitemap" type="application/xml" href="https://renew-engine.github.io/renew/sitemap.xml">
+<link rel="alternate" type="application/atom+xml" title="renew releases" href="https://github.com/renew-engine/renew/releases.atom">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -71,25 +73,26 @@
 <article class="page"><div class="text">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Features</a> / <span>Animation</span></nav>
 <h1>Animation: deterministic skeletal animation, blending and IK</h1>
-<p class="lead">Skeletal animation computed in fixed point, so a pose has the same bits on every machine. A simulation can use poses directly, and the renderer converts them to f32 once, at the boundary.</p>
+<p class="lead">Skeletal animation computed in fixed point, so a pose has the same bits for the same build and inputs. A simulation can use poses directly, and the renderer converts them to f32 once, at the boundary.</p>
 </div>
 
 <div class="text">
 <h2>What exists</h2>
-<ul class="ticks"><li>Skeletons with named joints, rest poses, inverse bind matrices and attachment sockets; joint masks for partial-body work.</li><li>Keyframed clips (step, linear and cubic) with events and curves, sampled forwards in amortised constant time.</li><li>Blending: two-way, weighted N-way, additive and masked; blend spaces.</li><li>An animation graph: layered state machines with transitions on parameters, triggers and exit times.</li><li>Inverse kinematics and procedural adjustment, including two-bone, aim chains, FABRIK and CCD.</li><li>Hand-over between animation and physics, retargeting between skeletons, root motion.</li><li>Skinning palettes written as f32 matrices for the renderer.</li></ul>
+<ul class="ticks"><li>Skeletons with named joints, rest poses, inverse bind matrices and attachment sockets; joint masks for partial-body work.</li><li>Keyframed clips support step, linear and cubic interpolation, events and curves. During forward playback, channels with the same key times share a sampling cursor.</li><li>Blending: two-way, weighted N-way, additive and masked; blend spaces.</li><li>An animation graph: layered state machines with transitions on parameters, triggers and exit times.</li><li>Inverse kinematics and procedural adjustment, including two-bone, aim chains, FABRIK and CCD.</li><li>Hand-over between animation and physics, retargeting between skeletons, root motion.</li><li>Skinning palettes written as f32 matrices for the renderer.</li><li>The <a href="../showcase.html">animated fox</a> uses renew-mesh to import glTF. The renew-model crate turns the scene into a skeleton and clips, then supplies a skinning palette to the renderer.</li></ul>
 <h2>Not there yet</h2>
-<ul><li>File formats of its own: an importer builds skeletons and clips through the builders.</li><li>A finished path from an imported, skinned and animated model to the screen: renew-model is work in progress, so today import, animation and rendering are joined by hand.</li><li>Joint limits for FABRIK and CCD.</li></ul>
+<ul><li>A native animation file format. Importers build clips and skeletons through the animation API.</li><li>Morph targets and animation of morph weights in the glTF model renderer.</li><li>Joint limits for FABRIK and CCD.</li></ul>
 <h2>Status</h2>
-<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-anim --open</code> from the repository for the current API. Links to docs.rs cover earlier published versions.</p>
+<p>The crates below have <code>bootstrap</code> maturity.</p>
+<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-anim --open</code> from the repository for the current API.</p>
 <h2>Crates</h2>
-<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/anim"><code>renew-anim</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/fixed"><code>renew-fixed</code></a> · <a href="https://docs.rs/renew-fixed">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/mesh"><code>renew-mesh</code></a></li></ul>
+<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/anim"><code>renew-anim</code></a> · <a href="https://crates.io/crates/renew-anim/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/fixed"><code>renew-fixed</code></a> · <a href="https://crates.io/crates/renew-fixed/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/mesh"><code>renew-mesh</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/model"><code>renew-model</code></a></li></ul>
 
 <p class="more"><a href="./">All feature areas</a></p>
 </div></article>
 </main>
 <footer class="site-footer">
   <div class="wide foot">
-    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">Release 0.3.0</a></p>
     <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="../features/">Features</a> · <a href="../benchmarks.html">Benchmarks</a> · <a href="../faq.html">FAQ</a> · <a href="../brand.html">Brand</a> · <a href="../llms.txt">llms.txt</a></p>
   </div>
 </footer>

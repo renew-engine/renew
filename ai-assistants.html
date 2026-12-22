@@ -51,6 +51,8 @@
   }
  ]
 }</script>
+<link rel="sitemap" type="application/xml" href="https://renew-engine.github.io/renew/sitemap.xml">
+<link rel="alternate" type="application/atom+xml" title="renew releases" href="https://github.com/renew-engine/renew/releases.atom">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -68,31 +70,34 @@
 <p class="lead">An AI coding assistant can build a game with renew and check its own work without anyone watching the screen. renew provides project templates with notes for assistants, the <code>renew-mcp</code> MCP server, a command line that answers in JSON, and a deterministic simulation that summarises a run in one digest. This is what the project means by AI-first. For in-game behaviour trees, perception and planning, see <a href="features/ai.html">game AI</a>.</p>
 <h2>The verification loop</h2>
 <ol>
-<li>Change the code, then build and test from the command line: <code>cargo run --bin renew -- build</code> and <code>-- test</code>.</li>
-<li>Run the game headless to check behaviour. It prints one line with a digest of the simulation state. The same seed and inputs give the same digest, so a behaviour change shows up as a different line.</li>
+<li>In the game directory, run <code>cargo build</code> and <code>cargo test</code> after changing the code.</li>
+<li>Run the game headless to check behaviour. It prints one line with a digest of the simulation state. Compare digests with the same build, seed, tick count and inputs. A digest only covers the state the game includes in Game::digest.</li>
 <li>Run it in capture mode to check the picture. Capture mode renders a chosen tick offscreen and writes a PNG the assistant can open.</li>
-<li>Reproduce a bug from a recording: <code>--record</code> writes every input event to a trace and <code>--replay</code> plays it back.</li>
+<li>Record with <code>--record</code> and play back with <code>--replay</code>. The app trace records keyboard, pointer, text, touch, focus, resize and scale events. It excludes controllers.</li>
 </ol>
-<pre><code>cargo run -p my-game -- --headless --ticks 600 --json
-cargo run -p my-game -- --shot tick120.png --ticks 120
-cargo run -p my-game -- --shot walk.png --shot-every 8 --ticks 240
-cargo run -p my-game -- --record session.trace
-cargo run -p my-game -- --headless --replay session.trace</code></pre>
+<p>Run these examples from the generated game directory. Close the recording window before replaying the trace.</p>
+<pre><code>cargo run -- --headless --ticks 600 --json
+cargo run -- --shot tick120.png --ticks 120
+cargo run -- --shot walk.png --shot-every 8 --ticks 240
+cargo run -- --record session.trace
+cargo run -- --headless --replay session.trace</code></pre>
 <h2>Start from a template</h2>
+<p>Run the next two commands from the engine checkout.</p>
 <p><code>renew new</code> creates a game project from one of four templates (<code>3d</code>, <code>2d</code>, <code>ui</code>, <code>headless</code>). A new project builds, plays in a window, runs headless with a digest and writes screenshots. It includes an <code>AGENTS.md</code> (and an identical <code>CLAUDE.md</code>) that lists its commands and the engine's conventions, and a <code>.mcp.json</code> that registers the engine's MCP server.</p>
 <pre><code>cargo run --bin renew -- templates
 cargo run --bin renew -- new my-game --template 3d --path ..</code></pre>
 <h2>The MCP server</h2>
 <p><a href="https://github.com/renew-engine/renew/tree/main/tools/mcp"><code>renew-mcp</code></a> is a <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server over standard input and output. Its tools create a project from a template; check, build and test it with summarised diagnostics; run it headless; capture a screenshot, returned as an image; compare the digests of repeated runs; import models, process textures, pack atlases, bake fonts and navigation meshes, build asset packs and inspect files; and search and read the engine's crate documentation. It also serves the getting-started guide, each crate's README and API summary, and the templates as resources.</p>
-<p>The server stays inside the project. Every path is relative to <code>--root</code> and checked, and tools write only inside it and cargo's build directory. It runs no shell: the only child processes are cargo and the project's own binary, each with a time limit and capped output. Cargo runs offline unless the server is started with <code>--allow-network</code>.</p>
+<p>The server checks project paths against its root and reads crate documentation from a local engine checkout. Cargo also uses its own build directory. Use a trusted project because builds, tests and runs execute project code.</p>
+<p>Cargo runs offline by default. The <code>--allow-network</code> flag lets Cargo fetch missing dependencies. This setting does not restrict network access by the game or its build scripts.</p>
 <pre><code>cargo install --path tools/mcp            <span class="c"># from an engine checkout</span>
 renew-mcp --root /path/to/my-game         <span class="c"># what an MCP client runs</span></code></pre>
 <p>Client configuration for project files, JSON server maps, command-line clients and TOML is in <a href="https://github.com/renew-engine/renew/blob/main/tools/mcp/README.md"><code>tools/mcp/README.md</code></a>.</p>
 <h2>What an assistant can rely on</h2>
 <ul>
-<li>Every operation is a command: building, testing, running, rendering, recording, replaying, benchmarking and packing assets. renew has no editor and no step that needs a mouse.</li>
+<li>Use the CLI for recording, replay and benchmarks. MCP exposes project creation, builds, tests, headless runs, screenshots, asset tools and engine documentation.</li>
 <li>Every <code>renew</code> command takes <code>--json</code> and returns one document with a <code>schema_version</code>.</li>
-<li>The simulation is deterministic, so a test that passed once passes again with the same inputs, on any supported machine.</li>
+<li>The cross-platform guarantee covers deterministic simulation. Rendering, audio and timing measurements can vary.</li>
 <li>Each crate's README lists what exists, its contract and what is not there yet, which keeps an assistant from assuming features that do not exist.</li>
 </ul>
 <h2>Where to point an assistant</h2>
@@ -105,7 +110,7 @@ renew-mcp --root /path/to/my-game         <span class="c"># what an MCP client r
 </main>
 <footer class="site-footer">
   <div class="wide foot">
-    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">Release 0.3.0</a></p>
     <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="features/">Features</a> · <a href="benchmarks.html">Benchmarks</a> · <a href="faq.html">FAQ</a> · <a href="brand.html">Brand</a> · <a href="llms.txt">llms.txt</a></p>
   </div>
 </footer>

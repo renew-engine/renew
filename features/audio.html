@@ -57,6 +57,8 @@
   }
  ]
 }</script>
+<link rel="sitemap" type="application/xml" href="https://renew-engine.github.io/renew/sitemap.xml">
+<link rel="alternate" type="application/atom+xml" title="renew releases" href="https://github.com/renew-engine/renew/releases.atom">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -71,18 +73,19 @@
 <article class="page"><div class="text">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Features</a> / <span>Audio</span></nav>
 <h1>Audio playback, streaming and 3D sound</h1>
-<p class="lead">An audio engine split into a game-side handle and an audio-thread renderer. It can run against a real device or offline, deterministically, with no device at all.</p>
+<p class="lead">An audio engine split into a game-side handle and an audio-thread renderer. Mix through an output device or render offline into a buffer. Audio uses floating point and falls outside the cross-platform simulation guarantee.</p>
 </div>
 
 <div class="text">
 <h2>What exists</h2>
 <ul class="ticks"><li>Voices with volume, pan, pitch, looping, loop regions, fades and seeking; a voice budget with virtual voices.</li><li>3D positioning for speakers or headphones, with distance attenuation and Doppler.</li><li>A bus graph with sends, effects, ducking, pause and slow motion per bus.</li><li>Synthesis and procedural generators, streaming, sound containers and a music player.</li><li>WAV reading (PCM and float) and offline rendering for tests and tools.</li><li>Load MP3 and Ogg Vorbis files into clips or stream them. The game thread decodes compressed audio before the audio thread mixes it.</li></ul>
 <h2>Not there yet</h2>
-<ul><li>FLAC and Opus decoding.</li><li>Surround output (5.1, 7.1) and measured-HRTF convolution.</li><li>Per-voice effect chains beyond a low-pass filter.</li></ul>
+<ul><li>FLAC, Opus and MPEG audio Layers I and II.</li><li>Surround output (5.1, 7.1) and measured-HRTF convolution.</li><li>Per-voice effect chains beyond a low-pass filter.</li></ul>
 <h2>Status</h2>
-<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-audio --open</code> from the repository for the current API. Links to docs.rs cover earlier published versions.</p>
+<p><code>renew-platform</code> has <code>internal</code> maturity. The other crates below have <code>bootstrap</code> maturity.</p>
+<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-audio --open</code> from the repository for the current API.</p>
 <h2>Crates</h2>
-<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/audio"><code>renew-audio</code></a> · <a href="https://docs.rs/renew-audio">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/core/platform"><code>renew-platform</code></a> · <a href="https://docs.rs/renew-platform">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/mp3"><code>renew-mp3</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/vorbis"><code>renew-vorbis</code></a></li></ul>
+<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/audio"><code>renew-audio</code></a> · <a href="https://crates.io/crates/renew-audio/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/core/platform"><code>renew-platform</code></a> · <a href="https://crates.io/crates/renew-platform/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/mp3"><code>renew-mp3</code></a> · <a href="https://crates.io/crates/renew-mp3/0.3.0">crates.io 0.3.0</a></li><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/vorbis"><code>renew-vorbis</code></a> · <a href="https://crates.io/crates/renew-vorbis/0.3.0">crates.io 0.3.0</a></li></ul>
 
 <h2>Try it</h2><pre><code>cargo test -p renew-audio -p renew-mp3 -p renew-vorbis</code></pre>
 <p class="more"><a href="./">All feature areas</a></p>
@@ -90,7 +93,7 @@
 </main>
 <footer class="site-footer">
   <div class="wide foot">
-    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">Release 0.3.0</a></p>
     <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="../features/">Features</a> · <a href="../benchmarks.html">Benchmarks</a> · <a href="../faq.html">FAQ</a> · <a href="../brand.html">Brand</a> · <a href="../llms.txt">llms.txt</a></p>
   </div>
 </footer>

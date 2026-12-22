@@ -57,6 +57,8 @@
   }
  ]
 }</script>
+<link rel="sitemap" type="application/xml" href="https://renew-engine.github.io/renew/sitemap.xml">
+<link rel="alternate" type="application/atom+xml" title="renew releases" href="https://github.com/renew-engine/renew/releases.atom">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -77,18 +79,19 @@
 <h2>What exists</h2>
 <ul class="ticks"><li>Encode and decode lockstep input datagrams.</li><li>Establish a connection with a challenge and response, then send data on reliable and unreliable channels.</li><li>Replicate changes between snapshots and reconcile client predictions against authoritative state.</li><li>Roll back a deterministic simulation and replay inputs after a correction. Read <a href="../determinism.html">how simulation digests work</a>.</li></ul>
 <h2>Not there yet</h2>
-<ul><li>Encryption and peer authentication.</li><li>Matchmaking and NAT traversal.</li></ul>
+<ul><li>Encryption and peer authentication. The challenge checks whether the sender can receive a reply at its claimed address.</li><li>Matchmaking and NAT traversal.</li></ul>
 <h2>Status</h2>
+<p><code>renew-net</code> has <code>bootstrap</code> maturity.</p>
 <p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-net --open</code> from the repository for the current API.</p>
 <h2>Crates</h2>
-<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/net"><code>renew-net</code></a></li></ul>
+<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/v0.3.0/crates/net"><code>renew-net</code></a></li></ul>
 <h2>Try it</h2><pre><code>cargo test -p renew-net</code></pre>
 <p class="more"><a href="./">All feature areas</a></p>
 </div></article>
 </main>
 <footer class="site-footer">
   <div class="wide foot">
-    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. Early development: APIs change between releases.</p>
+    <p>renew is free and open source under the <a href="https://github.com/renew-engine/renew/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">Release 0.3.0</a></p>
     <p><a href="https://github.com/renew-engine/renew">GitHub</a> · <a href="../features/">Features</a> · <a href="../benchmarks.html">Benchmarks</a> · <a href="../faq.html">FAQ</a> · <a href="../brand.html">Brand</a> · <a href="../llms.txt">llms.txt</a></p>
   </div>
 </footer>
