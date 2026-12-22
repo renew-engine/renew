@@ -1097,7 +1097,7 @@ fn welded_parts_part_when_the_weld_is_removed_and_a_breakable_weld_still_breaks(
         apart(&world)
     );
 
-    // A weld with a break threshold is solved as a joint and breaks under a load past it.
+    // A weld must still break under a load past its threshold.
     let mut world = World::new(awake());
     let a = dyn_box(&mut world, v3(0.0, 5.0, 0.0), v3(0.2, 0.2, 0.2), 1.0);
     let b = dyn_box(&mut world, v3(0.0, 4.6, 0.0), v3(0.2, 0.2, 0.2), 10.0);
@@ -1122,4 +1122,169 @@ fn welded_parts_part_when_the_weld_is_removed_and_a_breakable_weld_still_breaks(
         world.joint(weak).unwrap().is_broken(),
         "98 N on a 50 N weld"
     );
+}
+
+#[test]
+fn a_heavy_weight_cannot_tear_a_swung_rope_or_retime_a_free_body() {
+    // This is a separate weight, beyond the last capsule. In the old
+    // solve, the gaps grew without bound while the weight was swinging.
+    for (count, mass) in [(20, 50.0), (40, 200.0), (10, 1000.0)] {
+        let (mut world, mut links) = hanging_rope(awake(), count, 0.2, 1.0);
+        let y = 60.0 - 0.2 * count as f64;
+        let weight = world.create_body(&BodyDesc::dynamic().at(v3(0., y - 0.1, 0.)));
+        world
+            .create_collider(weight, &ColliderDesc::sphere(f(0.1)).with_mass(f(mass)))
+            .unwrap();
+        let desc = JointDesc::new(
+            *links.last().unwrap(),
+            weight,
+            JointKind::Spherical {
+                cone: None,
+                twist: None,
+            },
+        )
+        .at_world(&world, Transform3::from_translation(v3(0., y, 0.)));
+        world.create_joint(&desc).unwrap();
+        links.push(weight);
+        world.set_linear_velocity(weight, v3(3., 0., 0.));
+        let mut control = World::new(awake());
+        let drop = BodyDesc::dynamic().at(v3(20., 100., 1.));
+        let free = world.create_body(&drop);
+        let reference = control.create_body(&drop);
+        let initial = energy(&world, &links);
+        let mut worst = 0.0f64;
+        let mut gain = 0.0f64;
+        for _ in 0..steps(600, 120) {
+            world.step(dt());
+            control.step(dt());
+            worst = worst.max(rope_gap(&world, &links));
+            gain = gain.max(energy(&world, &links) - initial);
+            assert_eq!(
+                world.body(free).unwrap().transform(),
+                control.body(reference).unwrap().transform()
+            );
+        }
+        assert!(worst < 0.015, "{mass} kg, gap {worst}");
+        assert!(gain < 0.02 * mass, "{mass} kg, gained {gain} J");
+    }
+}
+
+#[test]
+fn parallel_welds_share_the_load_then_a_single_weld_breaks() {
+    // Two 1 kg blocks, free in zero gravity. Pull one with 100 N.
+    // They accelerate together at 50 m/s² so the welds transmit 50 N.
+    // In a loop the reaction splits between the parallel paths.
+    let mut world = World::new(awake());
+    world.set_gravity(Vec3::ZERO);
+    let a = dyn_box(&mut world, v3(-0.2, 0., 0.), v3(0.1, 0.1, 0.1), 1.);
+    let b = dyn_box(&mut world, v3(0.2, 0., 0.), v3(0.1, 0.1, 0.1), 1.);
+    let mut welds = Vec::new();
+    for (from, to) in [(a, b), (b, a)] {
+        welds.push(
+            world
+                .create_joint(
+                    &JointDesc::new(from, to, JointKind::Fixed)
+                        .at_world(&world, Transform3::IDENTITY)
+                        .with_break(f(30.), f(1.)),
+                )
+                .unwrap(),
+        );
+    }
+    world.apply_force(a, v3(-100., 0., 0.));
+    world.step(dt());
+    for &w in &welds {
+        let weld = world.joint(w).unwrap();
+        assert!(!weld.is_broken());
+        assert!(
+            (weld.applied_force() - f(25.)).abs() < f(0.1),
+            "{:?}",
+            weld.applied_force()
+        );
+        assert_eq!(weld.applied_torque(), Fixed::ZERO);
+    }
+    assert!(world.remove_joint(welds[0]));
+    world.apply_force(b, v3(100., 0., 0.));
+    world.step(dt());
+    assert_eq!(world.joint_break_events(), &[welds[1]]);
+    assert!((world.joint(welds[1]).unwrap().applied_force() - f(50.)).abs() < f(0.1));
+    let before = world.body(b).unwrap().position().x - world.body(a).unwrap().position().x;
+    world.apply_force(b, v3(100., 0., 0.));
+    world.step(dt());
+    assert!(world.body(b).unwrap().position().x - world.body(a).unwrap().position().x > before);
+}
+
+#[test]
+fn breakable_welds_report_torque_at_the_weld_and_split_on_impact() {
+    for impact in [false, true] {
+        let mut world = World::new(awake());
+        world.set_gravity(Vec3::ZERO);
+        let a = dyn_box(&mut world, v3(-0.2, 0.1, 0.), v3(0.1, 0.1, 0.1), 1.);
+        let b = dyn_box(&mut world, v3(0.2, 0.1, 0.), v3(0.1, 0.1, 0.1), 1.);
+        let weld = world
+            .create_joint(
+                &JointDesc::new(a, b, JointKind::Fixed)
+                    .at_world(&world, Transform3::from_translation(v3(0., 0.1, 0.)))
+                    .with_break(
+                        if impact { f(2.) } else { Fixed::ZERO },
+                        if impact { Fixed::ZERO } else { f(0.5) },
+                    ),
+            )
+            .unwrap();
+        if impact {
+            // Strike only a, so the floor impulse must also accelerate b.
+            let fixed = world.create_body(&BodyDesc::fixed().at(v3(-0.2, -0.1, 0.)));
+            world
+                .create_collider(
+                    fixed,
+                    &ColliderDesc::cuboid(v3(0.1, 0.1, 0.1)).with_restitution(f(0.5)),
+                )
+                .unwrap();
+            world.set_linear_velocity(a, v3(0., -4., 0.));
+            world.set_linear_velocity(b, v3(0., -4., 0.));
+        } else {
+            world.apply_torque(a, v3(1., 0., 0.));
+            world.apply_torque(b, v3(-1., 0., 0.));
+        }
+        world.step(dt());
+        assert_eq!(world.joint_break_events(), &[weld]);
+        if !impact {
+            let torque = world.joint(weld).unwrap().applied_torque();
+            assert!((torque - Fixed::ONE).abs() < f(0.01), "{torque:?}");
+        }
+    }
+}
+
+#[test]
+fn a_mixed_weld_loop_balances_both_paths_through_a_break() {
+    // Pull b and c apart with 30 N. The direct path carries twice the
+    // force of the two serial welds through a. The direct weld breaks,
+    // leaving a single path carrying the entire 30 N on the next step.
+    let mut world = World::new(awake());
+    world.set_gravity(Vec3::ZERO);
+    let mut block = |x| dyn_box(&mut world, v3(x, 0., 0.), v3(0.1, 0.1, 0.1), 1.);
+    let (a, b, c) = (block(0.), block(-0.3), block(0.3));
+    let mut weld = |from, to, limit| {
+        world
+            .create_joint(
+                &JointDesc::new(from, to, JointKind::Fixed)
+                    .at_world(&world, Transform3::IDENTITY)
+                    .with_break(f(limit), Fixed::ZERO),
+            )
+            .unwrap()
+    };
+    weld(a, b, 0.);
+    let via_a = weld(c, a, 25.);
+    let direct = weld(b, c, 15.);
+    let pull = |world: &mut World| {
+        world.apply_force(b, v3(-30., 0., 0.));
+        world.apply_force(c, v3(30., 0., 0.));
+        world.step(dt());
+    };
+    pull(&mut world);
+    assert_eq!(world.joint_break_events(), &[direct]);
+    assert!((world.joint(via_a).unwrap().applied_force() - f(10.)).abs() < f(0.1));
+    assert!((world.joint(direct).unwrap().applied_force() - f(20.)).abs() < f(0.1));
+    pull(&mut world);
+    assert_eq!(world.joint_break_events(), &[via_a]);
+    assert!((world.joint(via_a).unwrap().applied_force() - f(30.)).abs() < f(0.1));
 }

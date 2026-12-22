@@ -22,15 +22,18 @@ use renew_fixed::{Fixed, Quat, Transform3, Vec3};
 pub struct WorldConfig {
     /// Gravity, m/s².
     pub gravity: Vec3,
-    /// Solver substeps per step (default 4). Each substep integrates, solves once and relaxes
-    /// once; more substeps make joints and stacks stiffer at proportional cost.
+    /// Minimum solver substeps per step (default 4). More substeps make joints and stacks
+    /// stiffer at proportional cost. Within the step length bound, motors and drives
+    /// keep this rate. Independent ball-joint chains with short links or large mass
+    /// ratios can use up to 32 substeps, and high-contrast stacks at least 8.
     pub substeps: u32,
     /// Rounds per substep of solving the joints and then the contacts in turn (default 2;
     /// values below 1 act as 1, above 16 as 16). The joints of a connected group are solved
     /// exactly each round; the rounds let joint limits and motors, and contacts under jointed
     /// bodies (a figure standing on its feet), settle against them.
     pub joint_iterations: u32,
-    /// Contact stiffness as a frequency, Hz. Higher is harder; keep below a quarter of the substep rate.
+    /// Contact stiffness as a frequency, Hz. Capped at a quarter of the substep rate.
+    /// Multiplied by three before capping on supported stacks with mass ratio at least 17:1.
     pub contact_hertz: Fixed,
     /// Contact damping ratio (large values remove bounce from position correction).
     pub contact_damping_ratio: Fixed,

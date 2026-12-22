@@ -1976,4 +1976,124 @@ mod tests {
         f.build(&chain, &order, &bs);
         assert_eq!((f.idx.clone(), f.envelope.l.clone()), before);
     }
+
+    #[test]
+    fn nonpositive_pivots_have_no_reciprocal() {
+        assert_eq!(super::reciprocal(0), None);
+        assert_eq!(super::reciprocal(-1), None);
+        assert_eq!(super::reciprocal(1), Some((1 << 62, 0)));
+    }
+
+    #[test]
+    fn a_stale_order_or_body_cannot_reuse_a_successful_factor() {
+        let mut rng = Lcg(22);
+        let bs = bodies(&mut rng, 2);
+        let rows = [row(&mut rng, &bs, 1, 2, 8)];
+        let mut factor = DirectFactor {
+            set: vec![0],
+            ..DirectFactor::default()
+        };
+        factor.build(&rows, &[0], &bs);
+        assert!(factor.ok);
+        factor.build(&rows, &[1], &bs);
+        assert!(!factor.ok, "the only row is gone");
+        factor.build(&rows, &[0], &bs[..2]);
+        assert!(!factor.ok, "the row references a removed body");
+        assert!(solve_with(&rows, &bs[..2], &[Fixed::ZERO], Method::Sparse).is_none());
+        factor.build(&rows, &[0], &bs);
+        assert!(factor.ok, "restoring the body restores the solve");
+    }
+
+    #[test]
+    fn both_factorisations_refuse_a_different_row_count_before_writing_answers() {
+        let mut rng = Lcg(11);
+        let bs = bodies(&mut rng, 1);
+        let rows = [row(&mut rng, &bs, 0, 1, 8)];
+        let key = [0, 1, 63 << 8];
+        let mut profile = Envelope::default();
+        profile.analyse(&key);
+        let mut sparse = super::Sparse::default();
+        sparse.analyse(&key);
+        assert!(profile.factor(&rows, &[0], &[], &bs).is_none());
+        assert!(sparse.factor(&rows, &[0], &[], &bs).is_none());
+        assert!(profile.factor(&rows, &[0], &[0], &bs).is_some());
+        assert!(sparse.factor(&rows, &[0], &[0], &bs).is_some());
+        let delta = Fixed::from_bits(12345);
+        let mut answers = [delta];
+        let mut scratch = vec![13];
+        assert!(
+            profile
+                .solve(&rows, &[0], &[], &[delta], &mut answers, &mut scratch)
+                .is_none()
+        );
+        assert!(
+            sparse
+                .solve(&rows, &[0], &[], &[delta], &mut answers, &mut scratch)
+                .is_none()
+        );
+        assert_eq!(answers, [delta]);
+        assert_eq!(scratch, [13]);
+    }
+
+    #[test]
+    fn a_hub_too_large_for_the_envelope_still_fits_in_body_space() {
+        // At 512 rows the dense lower triangle has 131,328 entries.
+        let mut rng = Lcg(15);
+        let bs = bodies(&mut rng, 513);
+        let rows: Vec<_> = (2..=513)
+            .map(|child| row(&mut rng, &bs, 1, child, 8))
+            .collect();
+        let zero = vec![Fixed::ZERO; rows.len()];
+        assert!(solve_with(&rows, &bs, &zero, Method::Envelope).is_none());
+        assert_eq!(solve_with(&rows, &bs, &zero, Method::Sparse), Some(zero));
+    }
+
+    #[test]
+    fn the_sparse_pattern_keeps_independent_axes_out_of_each_others_columns() {
+        let mut sparse = super::Sparse::default();
+        // Two application points on the same body must be combined
+        // before factorisation. The pattern refuses a self-edge.
+        sparse.analyse(&[1, 1, 1 | (1 << 8)]);
+        assert!(!sparse.fits);
+        // Only X and Y can move. Folding this body must couple the X
+        // rows but leave the independent Y row alone.
+        sparse.analyse(&[1, 0, 1, 1, 0, 2, 1, 0, 1]);
+        assert!(sparse.fits);
+        assert_eq!(sparse.folded, [true]);
+        assert_eq!(sparse.ai.len(), 1);
+        // A star with light leaves eliminates some rows before the hub
+        // and retains its two free axes. Each row touches one axis.
+        let mut key = Vec::new();
+        for leaf in 2..12 {
+            key.extend_from_slice(&[1, leaf, (1 << (leaf % 2)) | (1 << 8)]);
+        }
+        sparse.analyse(&key);
+        assert!(sparse.fits);
+        assert!(!sparse.folded[0]);
+        assert_eq!(sparse.unknowns.len(), 12);
+        assert_eq!(sparse.ai.len(), 10);
+    }
+
+    #[test]
+    fn sparse_fill_limit_stops_analysis_and_allows_a_smaller_retry() {
+        // Each separate body has 16 rows to the fixed world. Eliminating
+        // it adds an independent dense 16-by-16 lower triangle: 120
+        // off-diagonal entries. This reaches the real cap without a
+        // cubic ordering walk over a single enormous clique.
+        let groups = super::SPARSE_MAX_FILL / 120 + 1;
+        let mut key = Vec::with_capacity(groups * 16 * KEY);
+        for slot in 1..=u32::try_from(groups).unwrap() {
+            for _ in 0..16 {
+                key.extend_from_slice(&[slot, 0, 1]);
+            }
+        }
+        let mut sparse = super::Sparse::default();
+        sparse.analyse(&key);
+        assert!(!sparse.fits);
+        assert!(sparse.rc.len() > super::SPARSE_MAX_FILL);
+        assert_eq!(sparse.work, u64::MAX);
+        sparse.analyse(&key[..16 * KEY]);
+        assert!(sparse.fits);
+        assert_eq!(sparse.li.len(), 120);
+    }
 }

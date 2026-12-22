@@ -64,6 +64,7 @@ mod row;
 mod shape;
 mod solver;
 mod step;
+mod weld;
 mod world;
 
 pub use body::{AxisLocks, Body, BodyDesc, BodyKind, MassProperties};

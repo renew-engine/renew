@@ -3,7 +3,7 @@
 //! A weld (`JointKind::Fixed`) between two moving bodies holds them as one piece. Solved as a
 //! joint it is a set of six stiff rows, and an assembly of many welded parts (a wall of
 //! bricks, a vehicle frame) is a large, densely coupled system that has to be factored
-//! again whenever its parts turn. Instead, the bodies that welds without a break threshold
+//! again whenever its parts turn. Instead, the bodies that closed welds
 //! hold together are gathered into a cluster each step and given to the solver as a single
 //! body with their combined mass, centre of mass, inertia, momentum and loads; afterwards
 //! every part takes the pose and velocity of that body's rigid motion. Contacts and other
@@ -11,7 +11,7 @@
 //!
 //! The parts keep their own records (and collisions, sleep state and events) between steps.
 //! A cluster is formed afresh every step from the welds that qualify, so removing a weld,
-//! giving it a break threshold or making a part ineligible splits the cluster from the next
+//! breaking it or making a part ineligible splits the cluster from the next
 //! step on. The parts' relative poses are taken from the welds' frames along a spanning tree
 //! of the cluster, so they cannot drift apart however long the cluster spins.
 
@@ -51,7 +51,8 @@ pub(crate) struct Clusters {
     /// Per body slot: whether it may be merged this step.
     mergeable: Vec<bool>,
     /// Welds that may be merged, in both directions: (body, other body, joint), sorted.
-    links: Vec<(u32, u32, u32)>,
+    pub(crate) links: Vec<(u32, u32, u32)>,
+    pub(crate) breakable: bool,
 }
 
 /// Whether a body may be part of a cluster: an awake dynamic body with no axis locks, no
@@ -85,12 +86,9 @@ impl World {
             c.mergeable[index as usize] = mergeable(body);
         }
         c.links.clear();
+        c.breakable = false;
         for (index, _, joint) in self.joints.iter() {
-            if joint.broken
-                || joint.kind != JointKind::Fixed
-                || joint.break_force > Fixed::ZERO
-                || joint.break_torque > Fixed::ZERO
-            {
+            if joint.broken || joint.kind != JointKind::Fixed {
                 continue;
             }
             let (a, b) = (joint.body_a.index(), joint.body_b.index());
@@ -114,6 +112,7 @@ impl World {
             {
                 continue;
             }
+            c.breakable |= joint.break_force > Fixed::ZERO || joint.break_torque > Fixed::ZERO;
             c.links.push((a, b, index));
             c.links.push((b, a, index));
         }
@@ -178,5 +177,34 @@ impl World {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{BodyDesc, JointDesc};
+    use renew_fixed::Vec3;
+
+    #[test]
+    fn reversed_weld_splits_when_gravity_scales_diverge() -> Result<(), crate::RigidError> {
+        let mut world = World::default();
+        let a = world.create_body(&BodyDesc::dynamic());
+        let b = world.create_body(&BodyDesc::dynamic().at(Vec3::X));
+        let j = world.create_joint(
+            &JointDesc::new(b, a, JointKind::Fixed).at_world(&world, Transform3::IDENTITY),
+        )?;
+        let mut c = Clusters::default();
+        world.find_clusters(&mut c);
+        assert!(c.internal[j.index() as usize]);
+        assert_eq!(c.rel[b.index() as usize].translation, Vec3::X);
+
+        assert!(world.set_gravity_scale(b, Fixed::ZERO));
+        world.find_clusters(&mut c);
+        assert!(!c.internal[j.index() as usize]);
+        assert_eq!(c.members, [] as [u32; 0]);
+        assert_eq!(c.root[a.index() as usize], NONE);
+        assert_eq!(c.root[b.index() as usize], NONE);
+        Ok(())
     }
 }
