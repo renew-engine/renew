@@ -37,8 +37,8 @@ workspace = true
 # a dependency of its own, which keeps the determinism promise one the
 # graph can check.
 [dependencies]
-renew-fixed = { version = "0.2.0", path = "../fixed" }
-renew-frame = { version = "0.2.0", path = "../frame" }
+renew-fixed = { version = "0.3.0", path = "../fixed" }
+renew-frame = { version = "0.3.0", path = "../frame" }
 
 # Property tests for the session's invariants, and the counting allocator
 # behind the zero-allocation gate, which ships with the crate's first

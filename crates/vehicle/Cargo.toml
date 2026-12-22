@@ -20,8 +20,8 @@ extension_points = []
 simulation = true
 
 [dependencies]
-renew-fixed = { version = "0.2.0", path = "../fixed" }
-renew-rigid = { version = "0.2.0", path = "../rigid" }
+renew-fixed = { version = "0.3.0", path = "../fixed" }
+renew-rigid = { version = "0.3.0", path = "../rigid" }
 
 [dev-dependencies]
 renew-memory = { path = "../core/memory" }

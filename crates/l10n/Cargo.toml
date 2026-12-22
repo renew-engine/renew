@@ -20,8 +20,8 @@ extension_points = []
 simulation = false
 
 [dependencies]
-renew-csv = { version = "0.2.0", path = "../csv" }
-renew-json = { version = "0.2.0", path = "../json" }
+renew-csv = { version = "0.3.0", path = "../csv" }
+renew-json = { version = "0.3.0", path = "../json" }
 
 [lints]
 workspace = true

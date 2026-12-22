@@ -20,7 +20,7 @@ extension_points = []
 simulation = false
 
 [dependencies]
-renew-math = { version = "0.2.0", path = "../core/math" }
+renew-math = { version = "0.3.0", path = "../core/math" }
 
 [lints]
 workspace = true

@@ -20,15 +20,15 @@ extension_points = []
 simulation = false
 
 [dependencies]
-renew-math = { version = "0.2.0", path = "../core/math" }
-renew-mesh = { version = "0.2.0", path = "../mesh" }
-renew-render = { version = "0.2.0", path = "../render", default-features = false }
-renew-anim = { version = "0.2.0", path = "../anim" }
-renew-fixed = { version = "0.2.0", path = "../fixed" }
-renew-image = { version = "0.2.0", path = "../image" }
+renew-math = { version = "0.3.0", path = "../core/math" }
+renew-mesh = { version = "0.3.0", path = "../mesh" }
+renew-render = { version = "0.3.0", path = "../render", default-features = false }
+renew-anim = { version = "0.3.0", path = "../anim" }
+renew-fixed = { version = "0.3.0", path = "../fixed" }
+renew-image = { version = "0.3.0", path = "../image" }
 
 [dev-dependencies]
-renew-rhi = { version = "0.2.0", path = "../rhi", default-features = false }
+renew-rhi = { version = "0.3.0", path = "../rhi", default-features = false }
 
 [lints]
 workspace = true

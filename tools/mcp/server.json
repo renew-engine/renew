@@ -7,12 +7,12 @@
     "url": "https://github.com/renew-engine/renew",
     "source": "github"
   },
-  "version": "0.2.0",
+  "version": "0.3.0",
   "packages": [
     {
       "registryType": "cargo",
       "identifier": "renew-mcp",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "transport": {
         "type": "stdio"
       }

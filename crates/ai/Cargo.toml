@@ -20,9 +20,9 @@ extension_points = ["Tasks", "Conditions", "StateHooks", "Inputs", "PlannerHooks
 simulation = true
 
 [dependencies]
-renew-fixed = { version = "0.2.0", path = "../fixed" }
-renew-nav = { version = "0.2.0", path = "../nav" }
-renew-rng = { version = "0.2.0", path = "../rng" }
+renew-fixed = { version = "0.3.0", path = "../fixed" }
+renew-nav = { version = "0.3.0", path = "../nav" }
+renew-rng = { version = "0.3.0", path = "../rng" }
 
 [lints]
 workspace = true
