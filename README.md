@@ -353,7 +353,7 @@ Physics, navigation and animation compute in fixed point under the simulation ru
 
 ### Scene rendering
 
-The renderer's own stress scene, rendered offscreen at 1280 x 720: 10,000 cubes over 16 materials, 502 lights (490 visible after culling), a sun with cascaded shadows, a shadowed spot light and a shadowed point light, 100 glow billboards and fog. Each run averages 30 frames of CPU frame composition, submission and waiting for the GPU. Seven runs on the discrete GPU (NVIDIA GeForce RTX 5070; the engine picks a discrete adapter first), release build, on 17 December 2026 with the GPU otherwise idle (under 5% utilisation before each run): median 2.67 ms per frame, range 2.64 to 2.71 ms.
+The renderer's own stress scene, rendered offscreen at 1280 x 720: 10,000 cubes over 16 materials, 502 lights (490 visible after culling), a sun with cascaded shadows, a shadowed spot light and a shadowed point light, 100 glow billboards and fog. Each run averages 30 frames of CPU frame composition, submission and waiting for the GPU. On 22 December 2026, 14 release runs on an NVIDIA GeForce RTX 5070 had a median of 4.17 ms per frame and a range of 3.19 to 5.01 ms. GPU utilisation was below 5% before each run. Builds and tests were running on the CPU, so these timings include desktop workload variation.
 
 ### Determinism run
 
@@ -363,11 +363,15 @@ digest, a different toolchain or a disagreement between targets.
 
 ## Rendering the showcase
 
-[`samples/showcase`](samples/showcase) is one binary on the app framework with eight scenes: `hero`,
-`toon`, `showroom`, `effects`, `cycle`, `wrecking`, `day` and `hud`. The model scenes use glTF
-sample models that a script downloads and checks by SHA-256; they are not in the repository.
+[`samples/showcase`](samples/showcase) runs thirteen scenes. The platformer, driving and
+character scenes generate all their art in code. The `hero`, `toon` and `showroom` scenes
+need glTF models that the asset script downloads and verifies with SHA-256. The remaining
+scenes are `effects`, `cycle`, `wrecking`, `physics`, `day`, `night` and `hud`.
 
 ```sh
+# the platformer needs no external assets
+cargo run -p renew-sample-showcase --release -- --shot level.png --ticks 200 -- --scene platformer
+# download the models for the following shots
 samples/showcase/fetch-assets.sh                     # or: pwsh samples/showcase/fetch-assets.ps1
 cargo run -p renew-sample-showcase --release -- --shot hero.png --ticks 64 -- --scene hero
 # a numbered frame sequence for a seamless 4-second loop
@@ -420,10 +424,9 @@ Performance claims in this repository come with numbers and the configuration th
 them. The steady-state frame loop makes zero heap allocations through the engine's allocators,
 counted in development builds.
 
-Every reader of bytes the engine did not write follows [REFUSALS.md](REFUSALS.md): each way the
-input can be wrong has its own named refusal carrying the numbers, a test that provokes it, and a
-recorded corpus replayed on every merge. Two readers in the command-line tool do not meet that bar
-yet, and REFUSALS.md names them.
+[REFUSALS.md](REFUSALS.md) describes how readers report malformed input, which errors tests
+exercise and which formats have recorded fuzz corpora. The new tile map, MP3 and Vorbis
+readers have malformed-input tests and do not yet have dedicated fuzz targets.
 
 ## FAQ
 
