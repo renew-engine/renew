@@ -101,4 +101,14 @@ mod tests {
         let neg = twist_angle(-q, Vec3::Y);
         assert!((neg - yaw).signed_bits().abs() < 1 << 18);
     }
+
+    #[test]
+    fn clipping_against_parallel_planes_and_a_closed_corner_stops_motion() {
+        let v = -Vec3::X - Vec3::Y - Vec3::Z;
+        assert_eq!(
+            clip_to_planes(v, &[Vec3::X, Vec3::X, Vec3::Y, Vec3::Z]),
+            Vec3::ZERO
+        );
+        assert_eq!(clip_to_planes(v, &[-Vec3::Z, Vec3::X, Vec3::Y]), -Vec3::Z);
+    }
 }

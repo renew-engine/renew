@@ -2218,3 +2218,43 @@ reason = "Channel numbers are checked against the receive table before any chunk
 file = "crates/net/src/transport.rs"
 lines = [2479]
 reason = "The receiver reserves the full size on the first fragment, checks all fragment indices and lengths and requires the count to agree within and across packets. Every payload range lies inside that reservation."
+
+[[exempt]]
+file = "crates/ai/src/coord.rs"
+lines = [200]
+reason = "Capacity reduction runs only while holders outnumber capacity, so at least one holder remains. Calling weakest with robbable false admits every holder regardless of lease and always returns an index."
+
+[[exempt]]
+file = "crates/ai/src/perception.rs"
+lines = [933]
+reason = "Perception construction requires positive memory capacity. Touch forces admission, so slot_for either finds the source, inserts into spare space or evicts the weakest entry from a full, nonempty memory. Only sight and hearing can lose the retention comparison."
+
+[[exempt]]
+file = "crates/ai/src/utility.rs"
+lines = [644]
+reason = "weighted_pick returns early for a zero total. Its callers supply repeatable weights from an immutable candidate slice. The draw is strictly below their saturating sum, so subtracting each nonnegative weight must select an index before the iterator ends."
+
+[[exempt]]
+file = "crates/character/src/character.rs"
+lines = [150, 151]
+reason = "create_proxy retains rollback for collider creation failures. The new kinematic body is live, and the inset check already guarantees a convex capsule, sphere or box within rigid shape limits. This rules out all three errors from World::create_collider."
+
+[[exempt]]
+file = "crates/character/src/motion.rs"
+lines = [432]
+reason = "absorb_impacts reads body_contacts while holding the same world borrow. Removing a body detaches its colliders and drops their pairs, so a contact cannot reference a removed counterpart."
+
+[[exempt]]
+file = "crates/character/src/motion.rs"
+lines = [435]
+reason = "body_contacts yields only nonsensor pairs marked in contact. The rigid step requires a qualifying manifold point to mark such a pair in contact, so absorb_impacts always finds a first manifold."
+
+[[exempt]]
+file = "crates/vehicle/src/vehicle.rs"
+lines = [863]
+reason = "The chassis passed the live body check earlier in the same exclusive world borrow. The only intervening world mutation, wake, keeps its handle valid. The second lookup renews the body borrow after waking."
+
+[[exempt]]
+file = "crates/vehicle/src/vehicle.rs"
+lines = [1052]
+reason = "The wheels have just queried the same world for these contact bodies. Invalid sentinel handles are skipped first and no body can be removed between wheel queries and gathering the ground solver slots."

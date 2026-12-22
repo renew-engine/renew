@@ -443,3 +443,29 @@ impl VehicleDesc {
         h.finish()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn integer_hashes_always_use_little_endian_bytes() {
+        let mut h = DescHasher(Digest::new());
+        h.write_i8(-2);
+        h.write_i16(-2);
+        h.write_i32(-2);
+        h.write_i128(-2);
+        h.write_u16(256);
+        h.write_u64(256);
+        h.write_u128(256);
+        let mut raw = DescHasher(Digest::new());
+        for width in [1, 2, 4, 16] {
+            raw.write(&[254]);
+            raw.write(&[255; 15][..width - 1]);
+        }
+        for width in [2, 8, 16] {
+            raw.write(&[0, 1]);
+            raw.write(&[0; 14][..width - 2]);
+        }
+        assert_eq!(h.finish(), raw.finish());
+    }
+}

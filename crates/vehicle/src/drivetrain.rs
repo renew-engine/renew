@@ -787,4 +787,75 @@ mod tests {
         assert!(g.select(&desc, PendingShift::Gear(1), Fixed::ZERO));
         assert!(!g.is_parked());
     }
+
+    #[test]
+    fn idle_and_coast_fallbacks() {
+        let mut engine = EngineDesc {
+            torque_curve: vec![(Fixed::ONE, Fixed::ONE), (Fixed::TWO, Fixed::TWO)],
+            ..Default::default()
+        };
+        assert_eq!(engine.max_torque(Fixed::ZERO), Fixed::ONE);
+        assert_eq!(engine.peak_torque(), Fixed::TWO);
+        let mut idling = Engine::idling(&engine);
+        assert_eq!(
+            idling.effective_throttle(&engine, Fixed::HALF, Fixed::ZERO),
+            Fixed::HALF
+        );
+        engine.torque_curve.clear();
+        assert_eq!(engine.max_torque(Fixed::ONE), Fixed::ZERO);
+        assert_eq!(engine.peak_torque(), Fixed::ZERO);
+        let c = ClutchDesc {
+            engage_rpm: Fixed::ONE,
+            anti_stall: false,
+            ..Default::default()
+        };
+        assert_eq!(c.automatic_engagement(Fixed::ONE, Fixed::ONE), Fixed::ZERO);
+        assert_eq!(c.automatic_engagement(Fixed::TWO, Fixed::ONE), Fixed::ONE);
+        assert_eq!(
+            c.anti_stall_factor(Fixed::ZERO, Fixed::ONE, Fixed::TWO),
+            Fixed::ONE
+        );
+        let lsd = LimitedSlip {
+            power_locking: Fixed::ONE,
+            coast_locking: Fixed::HALF,
+            preload: Fixed::ZERO,
+            viscous: Fixed::ZERO,
+        };
+        assert_eq!(lsd.locking_torque(-Fixed::TWO, Fixed::ZERO), Fixed::ONE);
+    }
+
+    #[test]
+    fn immediate_shifts_and_queued_directions() {
+        let g = GearboxDesc {
+            shift_time: Fixed::ZERO,
+            ..Default::default()
+        };
+        let mut box_ = Gearbox::in_gear(0);
+        assert!(!box_.manual_step(&g, 1));
+        assert!(!box_.shift_to(&g, -2));
+        assert!(box_.shift_to(&g, 1));
+        assert!(box_.shift_to(&g, 2));
+        assert_eq!(box_.ratio(&g), g.ratio(2));
+        assert!(!Gearbox::is_against(&g, PendingShift::None, Fixed::TWO));
+        assert!(!box_.select(&g, PendingShift::None, Fixed::TWO));
+        let mut hashes = std::collections::BTreeSet::new();
+        for pending in [
+            PendingShift::None,
+            PendingShift::Gear(-1),
+            PendingShift::Park,
+        ] {
+            let mut gearbox = Gearbox::in_gear(1);
+            gearbox.select(&g, pending, Fixed::from_int(20));
+            let mut d = Digest::new();
+            gearbox.digest(&mut d);
+            assert!(hashes.insert(d.finish()));
+        }
+        let wide = GearboxDesc {
+            ratios: vec![Fixed::from_int(100), Fixed::ONE],
+            ..g
+        };
+        let mut second = Gearbox::in_gear(2);
+        assert!(!second.automatic(&wide, Fixed::from_int(5), Fixed::ZERO));
+        assert_eq!(second.gear(), 2);
+    }
 }

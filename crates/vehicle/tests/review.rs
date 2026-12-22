@@ -914,3 +914,270 @@ impl Cap for DriverInput {
         self
     }
 }
+
+#[test]
+fn detached_vehicles_preserve_the_body_and_invalidate_old_handles() {
+    use renew_vehicle::VehicleError;
+    let desc = VehicleDesc::car();
+    let mut w = World::new(WorldConfig::default());
+    let mut fleet = VehicleWorld::new();
+    let wall = w.create_body(&BodyDesc::fixed());
+    assert_eq!(fleet.attach(&w, wall, &desc), Err(VehicleError::StaleBody));
+    let car = fleet.spawn(&mut w, &desc, Transform3::IDENTITY).unwrap();
+    let chassis = fleet.vehicle(car).unwrap().chassis();
+    assert_eq!(fleet.len(), 1);
+    assert_eq!(fleet.iter().next().unwrap().0, car);
+    let digest = fleet.digest();
+    assert!(fleet.remove(&mut w, car, false));
+    assert_ne!(fleet.digest(), digest);
+    assert!(fleet.is_empty());
+    assert_eq!(fleet.iter().count(), 0);
+    assert!(w.body(chassis).is_some());
+    let second = fleet.attach(&w, chassis, &desc).unwrap();
+    assert_eq!(car.index(), second.index());
+    assert_ne!(car.generation(), second.generation());
+    assert!(!fleet.remove(&mut w, car, true));
+    assert!(!fleet.set_input(car, DriverInput::default()));
+    assert!(fleet.remove(&mut w, second, true));
+    assert!(w.body(chassis).is_none());
+    assert!(fleet.is_empty());
+}
+
+#[test]
+fn surface_overrides_can_be_replaced_and_cleared() {
+    use renew_vehicle::{Surface, SurfaceId};
+    let mut w = World::new(WorldConfig::default());
+    let body = w.create_body(&BodyDesc::fixed());
+    let collider = w.create_collider(body, &ColliderDesc::plane()).unwrap();
+    let mut fleet = VehicleWorld::new();
+    let id = fleet.add_surface(Surface::default()).unwrap();
+    let ice = Surface {
+        friction: fx(0.1),
+        rolling_resistance: Fixed::ZERO,
+    };
+    assert!(fleet.set_surface(id, ice));
+    assert_eq!(fleet.surface(id), Some(&ice));
+    assert!(!fleet.set_surface(SurfaceId(99), ice));
+    let before = fleet.digest();
+    assert!(fleet.set_collider_surface(collider, id));
+    assert_ne!(fleet.digest(), before);
+    assert!(!fleet.set_collider_surface(collider, SurfaceId(99)));
+    assert_eq!(fleet.collider_surface(collider), id);
+    assert!(fleet.set_collider_surface(collider, SurfaceId::DEFAULT));
+    assert_eq!(fleet.digest(), before);
+}
+
+#[test]
+fn validation_identifies_the_axle_and_reports_creation_errors() {
+    use renew_vehicle::VehicleError as E;
+    let invalid = |mutate: fn(&mut VehicleDesc), err: E, label: &str| {
+        let mut d = VehicleDesc::car();
+        mutate(&mut d);
+        assert_eq!(d.validate(), Err(err));
+        assert!(err.to_string().contains(label));
+    };
+    invalid(|d| d.wheels.clear(), E::NoWheels, "no wheels");
+    invalid(
+        |d| d.wheels.resize(65, d.wheels[0]),
+        E::InvalidWheel(64),
+        "wheel 64",
+    );
+    invalid(
+        |d| d.axles.resize(17, d.axles[0]),
+        E::InvalidAxle(16),
+        "axle 16",
+    );
+    invalid(|d| d.axles[0].left = 64, E::InvalidAxle(0), "axle 0");
+    invalid(
+        |d| d.axles[1].left = d.axles[0].left,
+        E::InvalidAxle(1),
+        "axle 1",
+    );
+    invalid(
+        |d| d.axles[0].brake_torque = -Fixed::ONE,
+        E::InvalidAxle(0),
+        "axle 0",
+    );
+    invalid(
+        |d| d.axles[1].drive_share = Fixed::TWO,
+        E::InvalidAxle(2),
+        "axle 2",
+    );
+    invalid(
+        |d| d.engine.torque_curve.clear(),
+        E::InvalidEngine,
+        "engine",
+    );
+    invalid(|d| d.gearbox.ratios.clear(), E::InvalidGearbox, "gearbox");
+    invalid(
+        |d| d.clutch.engage_time = -Fixed::ONE,
+        E::InvalidClutch,
+        "clutch",
+    );
+    invalid(|d| d.solver_iterations = 0, E::InvalidSolver, "solver");
+    invalid(
+        |d| d.chassis.mass = Fixed::ZERO,
+        E::InvalidChassis,
+        "chassis",
+    );
+    assert!(E::StaleBody.to_string().contains("dynamic body"));
+    let mut w = World::new(WorldConfig::default());
+    let mut fleet = VehicleWorld::new();
+    let mut d = VehicleDesc::car();
+    d.chassis.colliders.clear();
+    d.chassis.inertia = None;
+    assert_eq!(
+        fleet.spawn(&mut w, &d, Transform3::IDENTITY),
+        Err(E::InvalidChassis)
+    );
+    d.chassis.colliders.push(ColliderDesc::plane());
+    let err = fleet.spawn(&mut w, &d, Transform3::IDENTITY).unwrap_err();
+    assert!(matches!(err, E::Rigid(_)));
+    assert!(err.to_string().contains("collider"));
+    assert!(fleet.is_empty());
+}
+
+#[test]
+fn changing_wheel_count_and_resetting_a_manual_gearbox() {
+    let mut d = VehicleDesc::car();
+    d.gearbox.mode = ShiftMode::Manual;
+    let mut sim = Sim::flat(&d);
+    let h = sim.chassis_handle();
+    let car = sim.vehicles.vehicle_mut(sim.car).unwrap();
+    assert_eq!(car.wheel_count(), 4);
+    assert!(car.wheel_transform(&sim.world, 4).is_none());
+    assert!(car.set_gear(3));
+    assert!(!car.set_gear(-2));
+    assert!(car.match_speed(&sim.world));
+    assert_eq!(car.gear(), 3);
+    d.gearbox.ratios.truncate(1);
+    d.axles.truncate(1);
+    d.wheels.truncate(2);
+    d.axles[0].drive_share = Fixed::ZERO;
+    d.set_brakes(Fixed::TWO, Fixed::ZERO, Fixed::ONE);
+    assert_eq!(d.axles[0].brake_torque, Fixed::ONE);
+    car.set_desc(&d).unwrap();
+    assert_eq!(car.gear(), 1);
+    assert_eq!(car.wheel_count(), 2);
+    car.reset();
+    assert_eq!(car.gear(), 0);
+    let wheel = car.wheel_transform(&sim.world, 0).unwrap();
+    let expected = d.wheels[0].attachment - Vec3::Y * d.wheels[0].suspension.max_length;
+    assert_eq!(
+        wheel.translation,
+        sim.world.body(h).unwrap().transform().apply(expected)
+    );
+    sim.world.remove_body(h);
+    assert!(!car.match_speed(&sim.world));
+    assert!(car.wheel_transform(&sim.world, 0).is_none());
+    let before = sim.vehicles.digest();
+    sim.vehicles.update(&mut sim.world, Fixed::ZERO);
+    sim.vehicles.update(&mut sim.world, dt());
+    assert_eq!(sim.vehicles.digest(), before);
+}
+
+#[test]
+fn pending_driver_commands_change_the_state_before_the_next_tick() {
+    let mut sim = Sim::flat(&VehicleDesc::car());
+    let mut states = std::collections::BTreeSet::new();
+    for shift in [
+        ShiftRequest::Up,
+        ShiftRequest::Down,
+        ShiftRequest::Park,
+        ShiftRequest::Gear(-1),
+        ShiftRequest::Gear(1),
+        ShiftRequest::None,
+    ] {
+        assert!(sim.vehicles.set_input(
+            sim.car,
+            DriverInput {
+                shift,
+                ..Default::default()
+            }
+        ));
+        assert!(states.insert(sim.vehicles.digest()));
+    }
+}
+
+#[test]
+fn all_wheel_drive_and_unpowered_struts_respect_a_binary_skid_threshold() {
+    use renew_vehicle::DifferentialKind;
+    for (diff, threshold, expected) in [
+        (DifferentialKind::Locked, -Fixed::ONE, Fixed::ONE),
+        (DifferentialKind::Open, Fixed::ONE, Fixed::ZERO),
+    ] {
+        let mut d = VehicleDesc::car();
+        d.center_differential = diff;
+        d.skid_start = threshold;
+        d.skid_full = threshold;
+        for axle in &mut d.axles {
+            axle.drive_share = Fixed::HALF;
+            axle.anti_roll = Fixed::ZERO;
+        }
+        for wheel in &mut d.wheels {
+            let s = &mut wheel.suspension;
+            s.stiffness = Fixed::ZERO;
+            s.bump_damping = Fixed::ZERO;
+            s.rebound_damping = Fixed::ZERO;
+            s.bump_stop_stiffness = Fixed::ZERO;
+        }
+        let mut sim = Sim::flat(&d);
+        sim.step(DriverInput::default());
+        let wheels = &sim.vehicles.vehicle(sim.car).unwrap().telemetry().wheels;
+        assert!(wheels.iter().all(|w| w.skid == expected));
+    }
+}
+
+#[test]
+fn degenerate_curves_have_defined_limits() {
+    use renew_vehicle::{MagicFormula, SteeringDesc, SuspensionDesc, TyreDesc};
+    let s = SteeringDesc {
+        fade_speed: Fixed::ZERO,
+        ..Default::default()
+    };
+    assert_eq!(s.limit_at(fx(200.0)), s.max_angle);
+    let mut curve = MagicFormula::default();
+    assert_eq!(curve, MagicFormula::longitudinal_default());
+    curve.c = Fixed::ONE;
+    assert!(curve.peak_slip() > Fixed::ZERO);
+    curve.b = Fixed::ZERO;
+    assert_eq!(curve.peak_slip(), Fixed::ZERO);
+    let tyre = TyreDesc {
+        nominal_load: Fixed::ZERO,
+        ..Default::default()
+    };
+    assert_eq!(tyre.load_factor(Fixed::TWO), Fixed::ONE);
+    let spring = SuspensionDesc::default();
+    assert_eq!(spring.damper_force(Fixed::ONE), spring.bump_damping);
+    assert_eq!(spring.force(spring.max_length, -fx(100.0)), Fixed::ZERO);
+}
+
+#[test]
+fn locked_axes_and_non_dynamic_chassis_ignore_acceleration() {
+    let mut sim = Sim::flat(&VehicleDesc::car());
+    let h = sim.chassis_handle();
+    sim.world.set_locks(h, AxisLocks::ALL_LINEAR);
+    sim.step(DriverInput {
+        throttle: Fixed::ONE,
+        ..Default::default()
+    });
+    assert_eq!(sim.chassis().linear_velocity(), Vec3::ZERO);
+    sim.world.set_body_kind(h, renew_rigid::BodyKind::Static);
+    let digest = sim.vehicles.digest();
+    sim.vehicles.update(&mut sim.world, dt());
+    assert_eq!(digest, sim.vehicles.digest());
+}
+
+#[test]
+fn shifts_on_a_single_wheel_axle() {
+    let mut d = VehicleDesc::car();
+    d.axles[0].right = d.axles[0].left;
+    d.gearbox.mode = ShiftMode::Manual;
+    d.clutch.engage_time = Fixed::ZERO;
+    let mut sim = Sim::flat(&d);
+    sim.step(DriverInput {
+        shift: ShiftRequest::Down,
+        ..Default::default()
+    });
+    assert_eq!(sim.vehicles.vehicle(sim.car).unwrap().gear(), -1);
+}

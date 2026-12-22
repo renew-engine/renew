@@ -720,41 +720,38 @@ impl BehaviorTree {
         for (i, o) in order.iter_mut().enumerate() {
             *o = i as u16;
         }
-        match n.kind {
-            Kind::RandomSelector | Kind::RandomSequence => {
-                // Fisher-Yates, from the back.
-                for i in (1..count).rev() {
-                    let j = NonZeroU32::new(i as u32 + 1).map_or(0, |b| ctx.rng.below_u32(b));
-                    order.swap(i, j as usize);
-                }
-            }
-            Kind::WeightedSelector { start: w, .. } => {
-                let weights = &self.weights[w as usize..w as usize + count];
-                // Sampling without replacement: each draw picks among the children not yet
-                // placed in proportion to weight. Zero-weight children go last, in order.
-                for placed in 0..count {
-                    let total: i64 = order[placed..]
-                        .iter()
-                        .map(|&c| weights[usize::from(c)].to_bits())
-                        .sum();
-                    let Some(total) = NonZeroU64::new(total.max(0) as u64) else {
+        // Both callers check is_shuffled. Only weighted selectors have a
+        // weight table, random selectors and sequences use Fisher-Yates.
+        if let Kind::WeightedSelector { start: w, .. } = n.kind {
+            let weights = &self.weights[w as usize..w as usize + count];
+            // Sampling without replacement: each draw picks among the children not yet
+            // placed in proportion to weight. Zero-weight children go last, in order.
+            for placed in 0..count {
+                let total: i64 = order[placed..]
+                    .iter()
+                    .map(|&c| weights[usize::from(c)].to_bits())
+                    .sum();
+                let Some(total) = NonZeroU64::new(total.max(0) as u64) else {
+                    break;
+                };
+                let mut r = i64::try_from(ctx.rng.below_u64(total)).unwrap_or(0);
+                let mut pick = placed;
+                for (k, &c) in order.iter().enumerate().skip(placed) {
+                    let w = weights[usize::from(c)].to_bits();
+                    if r < w {
+                        pick = k;
                         break;
-                    };
-                    let mut r = i64::try_from(ctx.rng.below_u64(total)).unwrap_or(0);
-                    let mut pick = placed;
-                    for (k, &c) in order.iter().enumerate().skip(placed) {
-                        let w = weights[usize::from(c)].to_bits();
-                        if r < w {
-                            pick = k;
-                            break;
-                        }
-                        r -= w;
                     }
-                    // Keep the rest in authored order: rotate the pick to the front.
-                    order[placed..=pick].rotate_right(1);
+                    r -= w;
                 }
+                // Keep the rest in authored order: rotate the pick to the front.
+                order[placed..=pick].rotate_right(1);
             }
-            _ => {}
+        } else {
+            for i in (1..count).rev() {
+                let j = NonZeroU32::new(i as u32 + 1).map_or(0, |b| ctx.rng.below_u32(b));
+                order.swap(i, j as usize);
+            }
         }
     }
 
@@ -1176,9 +1173,7 @@ impl TreeBuilder {
         let parent = self.open.last().copied().unwrap_or(NO_PARENT);
         if parent != NO_PARENT {
             let p = &mut self.nodes[usize::from(parent)];
-            if p.children == u16::MAX {
-                return self.fail(AiError::TooLarge);
-            }
+            // The total node limit above also bounds every child count.
             p.children += 1;
         }
         self.nodes.push(BuildNode {
@@ -1432,9 +1427,8 @@ impl TreeBuilder {
 
     /// Insert a copy of `tree` here, as if its nodes had been added one by one.
     pub fn subtree(&mut self, tree: &BehaviorTree) -> &mut Self {
-        if !tree.nodes.is_empty() {
-            self.inline(tree, 0);
-        }
+        // A built tree always has a root.
+        self.inline(tree, 0);
         self
     }
 
@@ -1481,7 +1475,8 @@ impl TreeBuilder {
     /// nodes still open; [`AiError::InvalidParameter`] for a simple parallel without exactly two
     /// children, a weight list that does not match the children, or a parallel policy above
     /// the child count; [`AiError::InvalidAbort`] for a lower-priority abort whose branch is not
-    /// a child of a selector; [`AiError::TooLarge`] past 256 levels of nesting.
+    /// a child of a selector. [`AiError::TooLarge`] past 256 levels of nesting or 65535
+    /// services on a single composite.
     #[allow(clippy::too_many_lines)]
     pub fn build(&self) -> Result<BehaviorTree, AiError> {
         if let Some(e) = self.error {
@@ -1581,7 +1576,8 @@ impl TreeBuilder {
                 child_count: b.children,
                 order_start: order_start as u32,
                 service_start: service_start as u32,
-                service_count: (service_at - service_start) as u16,
+                service_count: u16::try_from(service_at - service_start)
+                    .map_err(|_| AiError::TooLarge)?,
                 name_start: b.name_start,
                 name_len: b.name_len,
             });
@@ -2363,5 +2359,284 @@ mod tests {
         w.boards.set(w.agent, flag2, true);
         w.tick(&tree, &mut inst, &mut game);
         assert!(events(&game).iter().all(|e| e.1 == 2 && e.0 != "abort"));
+    }
+
+    #[test]
+    fn copied_subtrees_preserve_weights_services_and_debug_names() {
+        let subtree = TreeBuilder::new()
+            .weighted_selector(&[Fixed::ONE, Fixed::ZERO])
+            .service(ServiceId(0), 3, 0, true)
+            .succeed()
+            .name("chosen")
+            .fail_leaf()
+            .end()
+            .build()
+            .unwrap();
+        let tree = TreeBuilder::new()
+            .sequence()
+            .subtree(&subtree)
+            .random_sequence()
+            .succeed()
+            .succeed()
+            .end()
+            .parallel(ParallelPolicy::All, ParallelPolicy::One)
+            .succeed()
+            .succeed()
+            .end()
+            .wait(5, 0)
+            .random_selector()
+            .set_key(0, Value::Bool(true))
+            .end()
+            .guard(
+                Condition::Game(ConditionId(0)),
+                AbortMode::None,
+                Notify::ResultChange,
+            )
+            .timeout(2)
+            .cooldown(1, AbortMode::None)
+            .repeat(1)
+            .retry(1)
+            .inverter()
+            .force_success()
+            .force_failure()
+            .simple_parallel(false)
+            .succeed()
+            .succeed()
+            .end()
+            .end()
+            .build()
+            .unwrap();
+        assert_eq!(tree.children(NodeId(1)), &[2, 3]);
+        assert_eq!(tree.parent(NodeId(2)), Some(NodeId(1)));
+        assert_eq!(tree.parent(NodeId(0)), None);
+        assert_eq!(tree.children(NodeId(u16::MAX)), []);
+        assert_eq!(tree.name(NodeId(u16::MAX)), "");
+        let mut inst = subtree.instance();
+        let mut game = Game::default();
+        let mut w = World::new();
+        assert_eq!(w.tick(&tree, &mut inst, &mut game), Status::Running);
+        assert_eq!(inst.status(), Some(Status::Running));
+        assert_eq!(inst.last_result(NodeId(2)), Some(Status::Success));
+        assert_eq!(game.services, vec![(0, 1)]);
+        let mut debug = DebugSnapshot::new();
+        tree.inspect(&inst, 1, &mut debug);
+        assert_eq!(debug.len(), tree.node_count());
+        assert_eq!(debug.name(&debug.lines()[2]), "chosen");
+        assert_eq!(debug.lines()[2].value, Fixed::ONE);
+        assert_eq!(debug.lines()[3].value, Fixed::ZERO);
+        assert_eq!(
+            result_of(result_code(Status::Running)),
+            Some(Status::Running)
+        );
+    }
+
+    #[test]
+    fn decorators_pass_running_and_transform_terminal_statuses() {
+        let mut w = World::new();
+        let mut game = Game::default();
+        for (tree, end, want) in [
+            (
+                TreeBuilder::new().inverter().task(TaskId(1)).build(),
+                Status::Success,
+                Status::Failure,
+            ),
+            (
+                TreeBuilder::new().inverter().task(TaskId(1)).build(),
+                Status::Failure,
+                Status::Success,
+            ),
+            (
+                TreeBuilder::new().force_success().task(TaskId(1)).build(),
+                Status::Failure,
+                Status::Success,
+            ),
+            (
+                TreeBuilder::new().force_failure().task(TaskId(1)).build(),
+                Status::Success,
+                Status::Failure,
+            ),
+            (
+                TreeBuilder::new().retry(3).task(TaskId(1)).build(),
+                Status::Success,
+                Status::Success,
+            ),
+            (
+                TreeBuilder::new().repeat(3).task(TaskId(1)).build(),
+                Status::Failure,
+                Status::Failure,
+            ),
+        ] {
+            let tree = tree.unwrap();
+            let mut inst = tree.instance();
+            game.status[1] = None;
+            assert_eq!(w.tick(&tree, &mut inst, &mut game), Status::Running);
+            game.status[1] = Some(end);
+            assert_eq!(w.tick(&tree, &mut inst, &mut game), want);
+        }
+    }
+
+    #[test]
+    fn background_finishes_after_main_and_abort_resets_instances() {
+        let mut w = World::new();
+        let tree = TreeBuilder::new()
+            .simple_parallel(true)
+            .task(TaskId(1))
+            .task(TaskId(2))
+            .end()
+            .build()
+            .unwrap();
+        let mut inst = tree.instance();
+        let mut game = Game::default();
+        assert_eq!(w.tick(&tree, &mut inst, &mut game), Status::Running);
+        game.status[1] = Some(Status::Success);
+        assert_eq!(w.tick(&tree, &mut inst, &mut game), Status::Running);
+        game.status[2] = Some(Status::Failure);
+        assert_eq!(w.tick(&tree, &mut inst, &mut game), Status::Success);
+        assert_eq!(game.log.iter().filter(|e| e.1 == 1).count(), 2);
+        game.status[1] = None;
+        assert_eq!(w.tick(&tree, &mut inst, &mut game), Status::Running);
+        let mut ctx = Context::new(&mut w.boards, w.agent, &mut w.rng, w.tick);
+        tree.abort(&mut inst, &mut game, &mut ctx);
+        assert!(!inst.is_running(NodeId(0)));
+        assert!(game.log.iter().any(|e| e.0 == "abort" && e.1 == 1));
+        let other = TreeBuilder::new()
+            .selector()
+            .fail_leaf()
+            .fail_leaf()
+            .fail_leaf()
+            .end()
+            .build()
+            .unwrap();
+        other.abort(&mut inst, &mut game, &mut ctx);
+        assert_eq!(inst.status(), None);
+        assert!(!other.can_start(0, &mut inst, &mut game, &mut ctx));
+        assert_eq!(other.tick(&mut inst, &mut game, &mut ctx), Status::Failure);
+    }
+
+    #[test]
+    fn builder_limits_and_early_errors_are_sticky() {
+        use AiError::{InvalidAbort, InvalidParameter, MissingChild, TooLarge, Unbalanced};
+        let check = |b: &TreeBuilder, err| assert_eq!(b.build().unwrap_err(), err);
+        check(&TreeBuilder::new(), Unbalanced);
+        check(
+            TreeBuilder::new()
+                .end()
+                .cooldown(1, AbortMode::Both)
+                .service(ServiceId(1), 0, 1, true)
+                .name("ignored"),
+            Unbalanced,
+        );
+        check(
+            TreeBuilder::new().name("before root").inverter(),
+            MissingChild { node: 0 },
+        );
+        check(TreeBuilder::new().timeout(0), InvalidParameter);
+        check(
+            TreeBuilder::new().cooldown(1, AbortMode::SelfBranch),
+            InvalidAbort { node: 0 },
+        );
+        check(
+            TreeBuilder::new().service(ServiceId(0), 0, 0, false),
+            InvalidParameter,
+        );
+        check(
+            TreeBuilder::new().service(ServiceId(0), 1, 0, false),
+            Unbalanced,
+        );
+        check(
+            TreeBuilder::new().simple_parallel(true).succeed().end(),
+            InvalidParameter,
+        );
+        let leaf = TreeBuilder::new().succeed().build().unwrap();
+        check(TreeBuilder::new().succeed().subtree(&leaf), Unbalanced);
+        check(
+            TreeBuilder::new().weighted_selector(&vec![Fixed::ONE; 65536]),
+            TooLarge,
+        );
+        let mut b = TreeBuilder::new();
+        for _ in 0..=MAX_DEPTH {
+            b.inverter();
+        }
+        check(b.succeed(), TooLarge);
+        let mut b = TreeBuilder::new();
+        b.sequence();
+        for _ in 0..u16::MAX {
+            b.succeed();
+        }
+        check(&b, TooLarge);
+    }
+
+    #[test]
+    fn secondary_guard_prevents_reentry_when_the_observer_turns_true() {
+        let tree = TreeBuilder::new()
+            .selector()
+            .guard(
+                Condition::Game(ConditionId(0)),
+                AbortMode::LowerPriority,
+                Notify::ResultChange,
+            )
+            .guard(
+                Condition::Game(ConditionId(1)),
+                AbortMode::None,
+                Notify::ResultChange,
+            )
+            .task(TaskId(1))
+            .task(TaskId(2))
+            .end()
+            .build()
+            .unwrap();
+        let mut world = World::new();
+        let mut game = Game::default();
+        let mut inst = tree.instance();
+        let mut ctx = Context::new(&mut world.boards, world.agent, &mut world.rng, 1);
+        assert_eq!(tree.tick(&mut inst, &mut game, &mut ctx), Status::Running);
+        game.conditions[0] = true;
+        ctx.tick = 2;
+        for _ in 0..2 {
+            assert_eq!(tree.tick(&mut inst, &mut game, &mut ctx), Status::Running);
+        }
+        assert_eq!(events(&game), vec![("start", 2), ("run", 2), ("run", 2)]);
+        game.conditions[1] = true;
+        ctx.tick = 3;
+        assert_eq!(tree.tick(&mut inst, &mut game, &mut ctx), Status::Running);
+        assert_eq!(game.log.last(), Some(&("start", 1, 3)));
+    }
+
+    #[test]
+    fn excessive_services_on_one_composite_do_not_wrap_its_count() {
+        let mut b = TreeBuilder::new();
+        b.sequence();
+        for _ in 0..=u16::MAX {
+            b.service(ServiceId(0), 1, 0, false);
+        }
+        let result = b.succeed().end().build();
+        assert_eq!(result.err(), Some(AiError::TooLarge));
+    }
+
+    #[test]
+    fn a_blocked_observer_waits_for_the_inner_cooldown() {
+        let mut w = World::new();
+        let mut game = Game::default();
+        let tree = TreeBuilder::new()
+            .selector()
+            .guard(
+                Condition::Game(ConditionId(0)),
+                AbortMode::LowerPriority,
+                Notify::ResultChange,
+            )
+            .cooldown(5, AbortMode::LowerPriority)
+            .succeed()
+            .task(TaskId(1))
+            .end()
+            .build()
+            .unwrap();
+        let mut inst = tree.instance();
+        game.conditions[0] = true;
+        assert_eq!(w.tick(&tree, &mut inst, &mut game), Status::Success);
+        game.conditions[0] = false;
+        assert_eq!(w.tick(&tree, &mut inst, &mut game), Status::Running);
+        game.conditions[0] = true;
+        assert_eq!(w.tick(&tree, &mut inst, &mut game), Status::Running);
+        assert!(game.log.iter().all(|e| e.0 != "abort"));
     }
 }

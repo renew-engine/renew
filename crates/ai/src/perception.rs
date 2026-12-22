@@ -738,16 +738,13 @@ impl Perception {
 
         let view = View::new(s, observer);
         self.candidates.clear();
-        for (index, t) in targets.iter().enumerate() {
+        for (index, t) in (0..=u32::MAX).zip(targets) {
             if t.id == observer.id
                 || cfg.perceive_teams & team_bit(t.team) == 0
                 || t.visibility <= Fixed::ZERO
             {
                 continue;
             }
-            let Ok(index) = u32::try_from(index) else {
-                break;
-            };
             let previous = self.get(t.id);
             let was_visible = previous.is_some_and(|p| p.visible);
             let to = centre(t) - observer.eye;
@@ -790,9 +787,8 @@ impl Perception {
         self.next_checked.clear();
         for k in 0..self.candidates.len() {
             let c = self.candidates[k];
-            let Some(t) = targets.get(c.index as usize) else {
-                continue;
-            };
+            // Each candidate was built from this same immutable target slice.
+            let t = &targets[c.index as usize];
             let (fraction, confirmed) = if self.auto_success(s, t, tick) {
                 self.next_checked.push(c.track);
                 (Fixed::ONE, false)
@@ -1664,6 +1660,10 @@ mod tests {
         assert_eq!(heard.strength, Fixed::HALF);
         assert_eq!(heard.awareness, Fixed::HALF * c.hearing.awareness_gain);
         assert_eq!(heard.last_heard, Some(1));
+        assert_eq!(heard.predicted(2, 10), heard.position);
+        let mut out = DebugSnapshot::new();
+        p.inspect(&mut out);
+        assert!(out.to_string().contains("heard"));
         assert_eq!(heard.noise_kind, 7);
         assert_eq!(heard.position.z, -f(5));
         assert!(heard.sensed_by(Sense::Hearing) && !heard.sensed_by(Sense::Sight));
@@ -1971,5 +1971,35 @@ mod tests {
         p.touch(&c, ME, EntityId(6), Vec3::ZERO, 2, Fixed::ZERO, 1);
         let picked = p.select_target(Vec3::ZERO, &w, None, 1);
         assert_eq!(picked.map(|x| x.0), Some(EntityId(6)));
+    }
+
+    #[test]
+    fn touch_with_zero_scales_and_wide_cones() {
+        let c = cfg();
+        let mut p = Perception::new(&c).unwrap();
+        p.touch(&c, ME, EntityId(2), Vec3::X, 1, Fixed::ONE, 1);
+        p.touch(&c, ME, EntityId(3), Vec3::Z, 1, Fixed::ZERO, 1);
+        let weights = ThreatWeights {
+            range: Fixed::ZERO,
+            max_age: 0,
+            damage_scale: Fixed::ZERO,
+            ..ThreatWeights::default()
+        };
+        let hurt = p
+            .threat_of(EntityId(2), Vec3::ZERO, &weights, None, 1)
+            .unwrap();
+        let older = p
+            .threat_of(EntityId(3), Vec3::ZERO, &weights, None, 2)
+            .unwrap();
+        assert!(hurt > older);
+        let mut out = DebugSnapshot::new();
+        p.inspect(&mut out);
+        assert!(out.to_string().contains("touched"));
+        p.clear();
+        assert!(p.last_hurt().is_none());
+        assert!(p.get(EntityId(2)).is_none());
+        let cone = Cone::new(Angle::from_degrees(135));
+        assert!(cone.contains(-Fixed::HALF, Fixed::ONE));
+        assert!(!cone.contains(-Fixed::ONE, Fixed::ONE));
     }
 }

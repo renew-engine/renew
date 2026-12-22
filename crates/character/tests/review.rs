@@ -721,3 +721,170 @@ fn m11_minor_fits_is_a_shared_query() {
         ShapeAnchor::Feet
     ));
 }
+
+#[test]
+fn proxies_are_optional_and_removed_explicitly() {
+    use renew_character::{CharacterError, ProxyDesc};
+    let mut w = world_with_floor();
+    let invalid = CharacterShape::sphere(Fixed::ZERO);
+    let fail = |w: &mut World, desc: CharacterDesc| {
+        assert!(matches!(
+            Character::new(w, &desc),
+            Err(CharacterError::InvalidShape)
+        ));
+    };
+    fail(&mut w, CharacterDesc::new(invalid, Vec3::ZERO));
+    fail(
+        &mut w,
+        CharacterDesc::new(capsule(), Vec3::ZERO).with_proxy(Some(ProxyDesc {
+            inset: Fixed::ONE,
+            ..Default::default()
+        })),
+    );
+    let c = spawn(&mut w, capsule(), Vec3::ZERO);
+    let body = c.proxy_body().unwrap();
+    c.remove(&mut w);
+    assert!(w.body(body).is_none());
+    let angle = Angle::from_degrees(90);
+    let mut c = Character::new(
+        &mut w,
+        &CharacterDesc::new(capsule(), Vec3::ZERO)
+            .with_proxy(None)
+            .with_facing(angle),
+    )
+    .unwrap();
+    assert!(c.proxy_body().is_none());
+    assert_eq!(c.facing(), angle);
+    assert!(c.forward().x > mm(999));
+    assert_eq!(c.pose(), Transform3::new(c.center(), c.rotation()));
+    assert!(!c.fits(&w, invalid, ShapeAnchor::Feet));
+    assert_eq!(c.shape().inner_radius(), mm(300));
+    let sphere = CharacterShape::sphere(mm(300));
+    let block = CharacterShape::cuboid(v3(200, 300, 400));
+    for shape in [sphere, block] {
+        let old = c.digest();
+        c.try_set_shape(&mut w, shape, ShapeAnchor::Feet).unwrap();
+        assert_ne!(old, c.digest());
+        assert_eq!(shape.height(), mm(300) * Fixed::TWO);
+    }
+    assert_eq!(block.inner_radius(), mm(200));
+    let pos = c.position();
+    c.move_and_slide(&mut w, Vec3::X, Fixed::ZERO);
+    assert_eq!(pos, c.position());
+    c.move_and_slide(&mut w, Vec3::X, DT);
+    assert!(c.position().x > pos.x);
+    c.set_velocity(Vec3::Y * Fixed::from_int(5000));
+    assert_eq!(c.velocity(), Vec3::Y * Fixed::from_int(1000));
+    c.set_up(Vec3::Z);
+    c.set_up(Vec3::ZERO);
+    assert_eq!(c.up(), Vec3::Z);
+    c.remove(&mut w);
+}
+
+#[test]
+fn changing_shape_on_a_deck_reanchors_and_removing_the_deck_drops_support() {
+    use renew_character::{CharacterError, PlatformLeave};
+    let mut w = World::new(WorldConfig::default());
+    let deck = kinematic_box(&mut w, v3(0, -500, 0), v3(1000, 500, 1000));
+    let mut c = spawn(&mut w, capsule(), Vec3::ZERO);
+    assert!(c.is_grounded());
+    c.try_set_shape(&mut w, CharacterShape::sphere(mm(300)), ShapeAnchor::Center)
+        .unwrap();
+    let old = c.digest();
+    let mut config = *c.config();
+    config.rotate_with_platform = false;
+    config.platform_leave = PlatformLeave::AddUpwardVelocity;
+    c.set_config(config);
+    assert_ne!(old, c.digest());
+    let new = c.digest();
+    config.platform_leave = PlatformLeave::Ignore;
+    c.set_config(config);
+    assert_ne!(new, c.digest());
+    c.move_and_slide(&mut w, Vec3::ZERO, DT);
+    assert_eq!(c.last_report().carried, Vec3::ZERO);
+    c.teleport(&mut w, Vec3::ZERO);
+    w.remove_body(deck);
+    c.move_and_slide(&mut w, Vec3::ZERO, DT);
+    assert!(!c.is_grounded());
+    w.remove_body(c.proxy_body().unwrap());
+    let err = c
+        .try_set_shape(&mut w, capsule(), ShapeAnchor::Feet)
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        CharacterError::Rigid(renew_rigid::RigidError::StaleBody)
+    ));
+    assert!(err.to_string().contains("rigid world refused"));
+    assert!(CharacterError::Blocked.to_string().contains("does not fit"));
+    assert!(
+        CharacterError::InvalidShape
+            .to_string()
+            .contains("not valid")
+    );
+}
+
+#[test]
+fn crouch_shape_and_anchor_affect_future_motion_even_while_standing() {
+    let mut w = world_with_floor();
+    let mut c = spawn(&mut w, capsule(), Vec3::ZERO);
+    let mut m = Movement::new(MovementSettings {
+        crouch_shape: None,
+        surface_friction: Fixed::ONE,
+        ..Default::default()
+    });
+    let input = MovementInput {
+        crouch: true,
+        direction: Vec3::X,
+        ..Default::default()
+    };
+    let first = m.digest();
+    assert_eq!(
+        m.update(&mut c, &mut w, &input, Fixed::ZERO),
+        MovementEvents::default()
+    );
+    assert_eq!(first, m.digest());
+    assert!(!m.update(&mut c, &mut w, &input, DT).crouched);
+    assert!(c.velocity().x > Fixed::ZERO);
+    assert_eq!(m.air_jumps_used(), 0);
+    assert!(!m.is_jumping());
+    m.settings_mut().crouch_anchor_in_air = ShapeAnchor::Feet;
+    m.settings_mut().crouch_shape = Some(CharacterShape::sphere(mm(200)));
+    let sphere = m.digest();
+    m.settings_mut().crouch_shape = Some(CharacterShape::cuboid(v3(200, 200, 200)));
+    assert_ne!(sphere, m.digest());
+    let feet = m.digest();
+    m.settings_mut().crouch_anchor_in_air = ShapeAnchor::Center;
+    assert_ne!(feet, m.digest());
+    m.settings_mut().crouch_shape = Some(CharacterShape::sphere(Fixed::ZERO));
+    assert!(!m.update(&mut c, &mut w, &input, DT).crouched);
+    assert_eq!(c.shape(), capsule());
+}
+
+#[test]
+fn impacts_from_a_row_of_boxes_reach_a_proxy_created_first() {
+    let mut w = world_with_floor();
+    let mut c = spawn(
+        &mut w,
+        CharacterShape::cuboid(v3(5000, 900, 300)),
+        Vec3::ZERO,
+    );
+    for i in -4..=4 {
+        let body = w.create_body(
+            &BodyDesc::dynamic()
+                .at(v3(i * 1000, 500, 700))
+                .with_velocity(-Vec3::Z * Fixed::from_int(6), Vec3::ZERO),
+        );
+        w.create_collider(
+            body,
+            &ColliderDesc::cuboid(v3(300, 500, 350)).with_mass(Fixed::ONE),
+        )
+        .unwrap();
+    }
+    let mut knock = Fixed::ZERO;
+    for _ in 0..4 {
+        w.step(DT);
+        let v = c.velocity();
+        knock += c.move_and_slide(&mut w, v, DT).knocked.z;
+    }
+    assert!(knock < Fixed::ZERO);
+}

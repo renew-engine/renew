@@ -669,9 +669,7 @@ impl SlotRing {
             if self.owners[usize::from(slot)].is_some() {
                 continue;
             }
-            let Some(at) = self.position(slot, centre) else {
-                continue;
-            };
+            let at = self.position(slot, centre)?;
             let dist = (at - from).length_squared_wide();
             if best.is_none_or(|(d, _)| dist < d) {
                 best = Some((dist, slot));
@@ -1032,5 +1030,59 @@ mod tests {
         assert_eq!(ring.claim(e(2), Vec2::ZERO, centre, 5), Some(1));
         assert_eq!(ring.claim(e(3), Vec2::new(f(5), f(0)), centre, 6), Some(0));
         assert_eq!(ring.owner(0), Some(e(3)));
+    }
+
+    #[test]
+    fn expanding_capacity_and_canceling_requests_preserve_exclusivity() {
+        let config = TokenConfig {
+            cooldown: 5,
+            ..cfg(1)
+        };
+        let mut pool = TokenPool::new(config);
+        pool.request(e(1), f(1), 0);
+        pool.update(0);
+        assert!(pool.release(e(1), 1));
+        let before = pool.digest();
+        pool.request(e(2), f(2), 1);
+        assert_ne!(before, pool.digest());
+        let mut out = DebugSnapshot::new();
+        pool.inspect(&mut out);
+        assert!(out.to_string().contains("pending"));
+        assert!(out.to_string().contains("cooldown"));
+        assert!(!pool.release(e(2), 1));
+        assert_eq!(before, pool.digest());
+        pool.request(e(3), f(3), 1);
+        assert!(!pool.remove(e(3)));
+        assert!(!pool.remove(e(1)));
+        assert_eq!(pool.cooldowns.len(), 0);
+        pool.set_config(cfg(8));
+        assert_eq!(pool.config().capacity, 8);
+        pool.request(e(1), f(1), 2);
+        pool.update(2);
+        assert_eq!(agents(&pool), vec![1]);
+        assert!(!Tokens::new().remove_target(e(0)));
+        assert_eq!(SlotRing::new(4, f(5), Angle::ZERO).unwrap().radius(), f(5));
+    }
+    #[test]
+    fn renewing_a_cooldown_does_not_shorten_it() {
+        let mut blocked = Vec::new();
+        start_cooldown(&mut blocked, e(1), 1, 10);
+        start_cooldown(&mut blocked, e(1), 2, 1);
+        assert_eq!(blocked.len(), 1);
+        assert_eq!(blocked[0].until, 11);
+    }
+
+    #[test]
+    fn regranting_a_held_token_does_not_restart_the_lease() {
+        let mut pool = TokenPool::new(cfg(1));
+        let req = Request {
+            agent: e(1),
+            priority: f(1),
+            tick: 1,
+        };
+        pool.grant(req, 1);
+        pool.grant(req, 2);
+        assert_eq!(pool.holders().len(), 1);
+        assert_eq!(pool.holders()[0].since, 1);
     }
 }

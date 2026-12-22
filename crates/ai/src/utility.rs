@@ -993,4 +993,92 @@ mod tests {
             vec![a, a, a, a, a, other, other, other, other, other, a, a]
         );
     }
+
+    #[test]
+    fn aggregation_is_observable_and_a_different_set_replaces_old_state() {
+        let (mut boards, a, _, mut rng) = env();
+        let mut ctx = Context::new(&mut boards, a, &mut rng, 0);
+        let mut game = Game { values: vec![] };
+        assert_eq!(
+            weighted_pick([Fixed::ZERO, Fixed::ZERO].into_iter(), &mut ctx),
+            0
+        );
+        for (aggregation, expected) in [
+            (Aggregation::Product, f(125)),
+            (Aggregation::Minimum, f(250)),
+            (Aggregation::Average, f(375)),
+        ] {
+            let mut b = UtilitySetBuilder::new(UtilityConfig {
+                aggregation,
+                ..Default::default()
+            });
+            let mut st = b.build().unwrap().state();
+            let seek = b.option("seek", TaskId(1), Fixed::ONE, true);
+            let off = b.option("off", TaskId(2), Fixed::ZERO, false);
+            b.consider(seek, linear(Input::Constant(Fixed::HALF)));
+            b.consider(seek, linear(Input::Constant(f(250))));
+            b.consider(off, linear(Input::Constant(Fixed::ONE)));
+            let set = b.build().unwrap();
+            assert_eq!(set.config().aggregation, aggregation);
+            assert_eq!(set.options().len(), 2);
+            assert_eq!(set.considerations(seek).len(), 2);
+            assert_eq!(set.score(&st, 99, None, &mut game, &mut ctx), Fixed::ZERO);
+            assert_eq!(set.score(&st, off, None, &mut game, &mut ctx), Fixed::ZERO);
+            let choice = set
+                .decide(&mut st, &[EntityId(5)], &mut game, &mut ctx)
+                .unwrap();
+            assert_eq!(st.current(), Some(choice));
+            assert_eq!(st.score(seek), expected);
+            let mut out = DebugSnapshot::new();
+            set.inspect(&st, &mut out);
+            assert_eq!(out.len(), 3);
+            assert_eq!(out.lines()[1].id, 5);
+            st.clear();
+            assert!(st.current().is_none());
+        }
+    }
+
+    #[test]
+    fn utility_builder_rejects_bad_options_and_inputs() {
+        let setup = || UtilitySetBuilder::new(UtilityConfig::default());
+        let input = Input::Constant(Fixed::ZERO);
+        let mut b = setup();
+        b.option("negative", TaskId(1), -Fixed::ONE, false);
+        assert_eq!(b.build().unwrap_err(), AiError::InvalidParameter);
+        let mut b = setup();
+        b.consider(0, linear(input));
+        assert_eq!(b.build().unwrap_err(), AiError::InvalidHandle);
+        let mut b = setup();
+        let key = b.option("flat", TaskId(1), Fixed::ONE, false);
+        let flat = Consideration::new(input, Fixed::ONE, Fixed::ONE, Curve::linear());
+        assert_eq!(flat.score(Fixed::ONE), Fixed::ZERO);
+        b.consider(key, flat);
+        assert_eq!(b.build().unwrap_err(), AiError::InvalidParameter);
+        let mut b = setup();
+        let key = b.option("bell", TaskId(1), Fixed::ONE, false);
+        b.consider(
+            key,
+            Consideration::new(
+                input,
+                Fixed::ZERO,
+                Fixed::ONE,
+                Curve::Bell {
+                    mean: Fixed::ZERO,
+                    width: Fixed::ZERO,
+                },
+            ),
+        );
+        assert_eq!(b.build().unwrap_err(), AiError::InvalidCurve);
+        let b = UtilitySetBuilder::new(UtilityConfig {
+            momentum: -Fixed::ONE,
+            ..Default::default()
+        });
+        assert_eq!(b.build().unwrap_err(), AiError::InvalidParameter);
+        let mut b = setup();
+        for _ in 0..u16::MAX {
+            b.option("", TaskId(1), Fixed::ONE, false);
+        }
+        assert_eq!(b.option("excess", TaskId(1), Fixed::ONE, false), u16::MAX);
+        assert_eq!(b.build().unwrap_err(), AiError::TooLarge);
+    }
 }

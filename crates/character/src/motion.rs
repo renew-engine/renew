@@ -623,6 +623,11 @@ impl Character {
         let slot = self.pushed[..self.pushed_len]
             .iter()
             .position(|(b, _)| *b == hit.body);
+        // Never push a ninth body without a slot to charge its impulse against.
+        let index = slot.unwrap_or(self.pushed_len);
+        if index == MAX_PUSHED {
+            return (Vec3::ZERO, theirs);
+        }
         let used = slot.map_or(Fixed::ZERO, |i| self.pushed[i].1);
         let impulse = (closing * mass).min(budget - used);
         if impulse <= Fixed::ZERO {
@@ -631,14 +636,8 @@ impl Character {
         let lift = (com - hit.point).dot(self.up) * self.config.push_height;
         let point = hit.point + self.up * lift;
         world.apply_impulse_at_point(hit.body, dir * impulse, point);
-        match slot {
-            Some(i) => self.pushed[i].1 = used + impulse,
-            None if self.pushed_len < MAX_PUSHED => {
-                self.pushed[self.pushed_len] = (hit.body, impulse);
-                self.pushed_len += 1;
-            }
-            None => {}
-        }
+        self.pushed[index] = (hit.body, used + impulse);
+        self.pushed_len = self.pushed_len.max(index + 1);
         (dir * impulse, theirs + impulse.div_or_zero(mass))
     }
 
@@ -809,15 +808,15 @@ impl Character {
             if support.state == GroundState::Sliding {
                 steep = true;
                 normal = support.normal;
-                if let Some(wall) = horizontal(normal, up).unit() {
-                    let into = left.dot(wall);
-                    if into < Fixed::ZERO {
-                        left -= wall * into;
-                    }
-                    let v_into = self.velocity.dot(wall);
-                    if v_into < Fixed::ZERO {
-                        self.velocity -= wall * v_into;
-                    }
+                // A zero projection leaves both vectors unchanged.
+                let wall = horizontal(normal, up).unit_or(Vec3::ZERO);
+                let into = left.dot(wall);
+                if into < Fixed::ZERO {
+                    left -= wall * into;
+                }
+                let v_into = self.velocity.dot(wall);
+                if v_into < Fixed::ZERO {
+                    self.velocity -= wall * v_into;
                 }
             }
         }
@@ -1272,5 +1271,327 @@ impl Character {
             let pose = renew_fixed::Transform3::new(self.center(), self.shape_rotation);
             world.set_kinematic_target(p.body, pose);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CharacterDesc, CharacterShape};
+    use renew_rigid::{BodyDesc, ColliderDesc, WorldConfig};
+
+    fn setup() -> (World, Character) {
+        let mut world = World::new(WorldConfig::default());
+        let c = Character::new(
+            &mut world,
+            &CharacterDesc::new(CharacterShape::sphere(Fixed::HALF), Vec3::ZERO),
+        )
+        .expect("valid character");
+        (world, c)
+    }
+
+    #[test]
+    fn slope_and_leave_policies_preserve_the_requested_components() {
+        let (_, mut c) = setup();
+        c.config.platform_leave = PlatformLeave::AddUpwardVelocity;
+        assert_eq!(c.leave_bonus(Vec3::X - Vec3::Y), Vec3::X);
+        assert_eq!(c.leave_bonus(Vec3::X + Vec3::Y), Vec3::X + Vec3::Y);
+        c.config.platform_leave = PlatformLeave::Ignore;
+        assert_eq!(c.leave_bonus(Vec3::X), Vec3::ZERO);
+        c.config.constant_slope_speed = true;
+        let n = (Vec3::Y - Vec3::X).unit_or(Vec3::Y);
+        let uphill = c.along_ground(Vec3::X, n);
+        assert!(uphill.y > Fixed::ZERO);
+        assert!(uphill.dot(n).abs() < Fixed::from_bits(4));
+        assert!((uphill.length() - Fixed::ONE).abs() < Fixed::from_bits(4));
+        assert_eq!(c.along_ground(Vec3::ZERO, n), Vec3::ZERO);
+        assert_eq!(c.along_ground(Vec3::Z, Vec3::X), Vec3::Z);
+        assert_eq!(c.rest_gap(Vec3::X, Fixed::HALF), Fixed::HALF);
+    }
+
+    #[test]
+    fn repeated_contacts_share_the_impulse_budget_and_stop_at_capacity() {
+        let (mut w, mut c) = setup();
+        let body = w.create_body(&BodyDesc::dynamic());
+        let collider = w
+            .create_collider(
+                body,
+                &ColliderDesc::cuboid(Vec3::new(Fixed::ONE, Fixed::ONE, Fixed::ONE))
+                    .with_mass(Fixed::ONE),
+            )
+            .unwrap();
+        let hit = ShapeHit {
+            body,
+            collider,
+            normal: -Vec3::X,
+            point: Vec3::ZERO,
+            fraction: Fixed::HALF,
+        };
+        c.config.push_force = Fixed::TWO;
+        for speed in [1, 3, 4] {
+            c.set_velocity(Vec3::X * Fixed::from_int(speed));
+            let (impulse, _) = c.push(&mut w, &hit, Vec3::X, Fixed::ONE);
+            assert_eq!(impulse, if speed == 4 { Vec3::ZERO } else { Vec3::X });
+        }
+        assert_eq!(
+            w.body(body).unwrap().linear_velocity(),
+            Vec3::X * Fixed::TWO
+        );
+        let mut slide = Slide {
+            motion: Vec3::X,
+            walking: true,
+            ground_normal: Vec3::Y,
+            normals: [Vec3::ZERO; MAX_PLANES],
+            count: 0,
+            steps: 0,
+        };
+        for _ in 0..=MAX_HITS {
+            c.record(&hit, HitKind::Wall, Fixed::ONE, Vec3::ZERO);
+            slide.add_plane(hit.normal);
+        }
+        assert_eq!(slide.planes(), &[-Vec3::X; MAX_PLANES]);
+        assert_eq!(c.hits().len(), MAX_HITS);
+        for i in 1..=MAX_PUSHED {
+            let other = w.create_body(&BodyDesc::dynamic());
+            let collider = w
+                .create_collider(
+                    other,
+                    &ColliderDesc::cuboid(Vec3::new(Fixed::ONE, Fixed::ONE, Fixed::ONE))
+                        .with_mass(Fixed::ONE),
+                )
+                .unwrap();
+            let next = ShapeHit {
+                body: other,
+                collider,
+                ..hit
+            };
+            let (impulse, _) = c.push(&mut w, &next, Vec3::X, Fixed::ONE);
+            assert_eq!(
+                impulse,
+                if i == MAX_PUSHED {
+                    Vec3::ZERO
+                } else {
+                    Vec3::X * Fixed::TWO
+                }
+            );
+        }
+        w.remove_body(body);
+        assert_eq!(
+            c.push(&mut w, &hit, Vec3::X, Fixed::ONE),
+            (Vec3::ZERO, Fixed::ZERO)
+        );
+    }
+
+    #[test]
+    fn steps_need_a_landing_above_the_floor_and_room_overhead() {
+        let (mut w, mut c) = setup();
+        let floor = w.create_body(&BodyDesc::fixed());
+        w.create_collider(floor, &ColliderDesc::plane()).unwrap();
+        c.teleport(&mut w, Vec3::Y * c.config.skin_width);
+        assert!(c.step_up(&w, Vec3::X).is_none());
+        let ceiling = w.create_body(&BodyDesc::fixed().at(Vec3::Y * Fixed::from_milli(1520)));
+        w.create_collider(
+            ceiling,
+            &ColliderDesc::cuboid(Vec3::new(Fixed::TWO, Fixed::HALF, Fixed::TWO)),
+        )
+        .unwrap();
+        assert!(c.step_up(&w, Vec3::X).is_none());
+        let (pos, hit, done) = c.advance(&w, c.position(), Vec3::ZERO);
+        assert_eq!((pos, hit, done), (c.position(), None, Fixed::ONE));
+    }
+
+    #[test]
+    fn grazing_a_wall_does_not_spend_the_clearance() {
+        let (mut w, mut c) = setup();
+        let body = w.create_body(&BodyDesc::fixed().at(Vec3::X * Fixed::from_milli(1005)));
+        w.create_collider(
+            body,
+            &ColliderDesc::cuboid(Vec3::new(Fixed::HALF, Fixed::ONE, Fixed::from_int(10))),
+        )
+        .unwrap();
+        let (feet, hit, _) = c.advance(&w, Vec3::ZERO, Vec3::X * Fixed::from_milli(10) + Vec3::Z);
+        assert!(hit.is_some());
+        assert_eq!(feet, Vec3::ZERO);
+    }
+
+    #[test]
+    fn walking_up_into_a_ceiling_cannot_redirect_into_a_wall() {
+        let (mut w, mut c) = setup();
+        let ceiling = w.create_body(&BodyDesc::fixed().at(Vec3::Y * Fixed::from_milli(1600)));
+        w.create_collider(
+            ceiling,
+            &ColliderDesc::cuboid(Vec3::new(Fixed::TWO, Fixed::HALF, Fixed::TWO)),
+        )
+        .unwrap();
+        let walked = c.slide(&mut w, Vec3::Y + Vec3::X, true, Fixed::ONE);
+        assert!(walked);
+        assert!(c.position().y < Fixed::from_milli(100));
+        assert_eq!(c.hits()[0].kind, HitKind::Ceiling);
+    }
+
+    #[test]
+    fn switching_support_discards_a_stale_platform_anchor() {
+        let (mut w, mut c) = setup();
+        let body = w.create_body(&BodyDesc::kinematic().at(Vec3::X));
+        c.anchor = Some(Anchor {
+            body,
+            local: Vec3::ZERO,
+            rotation: renew_fixed::Quat::IDENTITY,
+        });
+        c.ride_ground(&w, Fixed::ONE);
+        assert!(c.anchor.is_none());
+        assert_eq!(c.position(), Vec3::ZERO);
+    }
+
+    #[test]
+    fn a_sliding_contact_without_a_horizontal_normal_still_clips_the_vertical_speed() {
+        let (mut w, mut c) = setup();
+        let ground = Ground::airborne(Vec3::Y);
+        let mut ledge = ground;
+        ledge.state = GroundState::Sliding;
+        ledge.on_edge = true;
+        ledge.normal = Vec3::Y;
+        c.set_velocity(-Vec3::Y);
+        c.change_ground(ground, ledge);
+        assert_eq!(c.velocity(), Vec3::ZERO);
+        let mut s = Slide {
+            motion: -Vec3::Y,
+            walking: false,
+            ground_normal: Vec3::Y,
+            normals: [Vec3::ZERO; MAX_PLANES],
+            count: 0,
+            steps: 0,
+        };
+        let contact = Contact {
+            hit: ShapeHit {
+                body: ground.body,
+                collider: ground.collider,
+                normal: Vec3::Y,
+                point: Vec3::ZERO,
+                fraction: Fixed::HALF,
+            },
+            left: s.motion,
+            feet: c.position(),
+            kind: HitKind::Ground,
+            body_kind: BodyKind::Static,
+            frame: Vec3::ZERO,
+            theirs: Vec3::ZERO,
+            closing: Fixed::ONE,
+        };
+        c.slide_off_edge(&mut w, &mut s, &contact, &ledge, Fixed::ONE);
+        assert_eq!(s.motion, Vec3::ZERO);
+        let mut m = crate::Movement::new(crate::MovementSettings::default());
+        let events = m.update(
+            &mut c,
+            &mut w,
+            &crate::MovementInput::default(),
+            Fixed::from_ratio(1, 64),
+        );
+        assert!(events.moved.displacement.y < Fixed::ZERO);
+    }
+
+    #[test]
+    fn releasing_jump_after_a_downward_impulse_does_not_brake_the_fall() {
+        let (mut w, mut c) = setup();
+        let mut m = crate::Movement::new(crate::MovementSettings {
+            air_jumps: 1,
+            ..Default::default()
+        });
+        let dt = Fixed::from_ratio(1, 64);
+        m.update(
+            &mut c,
+            &mut w,
+            &crate::MovementInput {
+                jump: true,
+                ..Default::default()
+            },
+            dt,
+        );
+        assert!(m.is_jumping());
+        c.set_velocity(-Vec3::Y);
+        m.update(&mut c, &mut w, &crate::MovementInput::default(), dt);
+        assert!(c.velocity().y <= -Fixed::ONE);
+        assert!(!m.is_jumping());
+    }
+
+    #[test]
+    fn steep_contacts_do_not_convert_horizontal_speed_to_lift_even_with_rounding() {
+        let (mut world, mut character) = setup();
+        let before = Ground::airborne(Vec3::Y);
+        for heading in 0..90 {
+            let (x, z) = Angle::from_degrees(heading).sin_cos();
+            let horizontal = Vec3::new(x, Fixed::ZERO, z);
+            let normal = (horizontal * Fixed::TWO + Vec3::Y).unit_or(Vec3::X);
+            let velocity = -horizontal * Fixed::from_int(100);
+            let mut slide = Slide {
+                motion: velocity,
+                walking: false,
+                ground_normal: Vec3::Y,
+                normals: [Vec3::ZERO; MAX_PLANES],
+                count: 0,
+                steps: 0,
+            };
+            let contact = Contact {
+                hit: ShapeHit {
+                    body: before.body,
+                    collider: before.collider,
+                    normal,
+                    point: Vec3::ZERO,
+                    fraction: Fixed::HALF,
+                },
+                left: slide.motion,
+                feet: character.position(),
+                kind: HitKind::Slope,
+                body_kind: BodyKind::Static,
+                frame: Vec3::ZERO,
+                theirs: Vec3::ZERO,
+                closing: Fixed::ONE,
+            };
+            character.set_velocity(velocity);
+            character.falling_hit(&mut world, &mut slide, &contact, Fixed::ONE);
+            assert!(character.velocity().y <= Fixed::ZERO);
+            character.set_velocity(velocity);
+            character.change_ground(
+                before,
+                Ground {
+                    state: GroundState::Sliding,
+                    normal,
+                    ..before
+                },
+            );
+            assert!(character.velocity().y <= Fixed::ZERO);
+        }
+    }
+
+    #[test]
+    fn duplicate_slopes_and_an_adjacent_wall_do_not_distort_a_crevice() {
+        use renew_fixed::Quat;
+        let (mut w, mut c) = setup();
+        for tilt in [60, -60, -60, 90] {
+            let rotation = Quat::from_axis_angle(Vec3::Z, Angle::from_degrees(tilt));
+            let origin = c.center() - rotation.rotate(Vec3::Y) * Fixed::HALF;
+            let body = w.create_body(&BodyDesc::fixed().at(origin).rotated(rotation));
+            w.create_collider(body, &ColliderDesc::plane()).unwrap();
+        }
+        let support = c.crevice(&w).unwrap();
+        assert!(support.y > Fixed::from_milli(999));
+    }
+
+    #[test]
+    fn freezing_a_dynamic_body_before_the_update_cancels_the_impact() {
+        let (mut w, mut c) = setup();
+        let other = w.create_body(
+            &BodyDesc::dynamic()
+                .at(Vec3::new(Fixed::from_milli(790), Fixed::HALF, Fixed::ZERO))
+                .with_velocity(-Vec3::X, Vec3::ZERO),
+        );
+        let side = Fixed::from_milli(300);
+        w.create_collider(other, &ColliderDesc::cuboid(Vec3::new(side, side, side)))
+            .unwrap();
+        w.step(Fixed::from_ratio(1, 64));
+        assert_eq!(w.body_contacts(c.proxy_body().unwrap()).count(), 1);
+        assert!(w.set_body_kind(other, BodyKind::Static));
+        c.absorb_impacts(&mut w);
+        assert_eq!(c.velocity(), Vec3::ZERO);
     }
 }
