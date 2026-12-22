@@ -33,6 +33,17 @@ pub(crate) struct WheelContact {
     pub(crate) skid: f32,
 }
 
+impl WheelContact {
+    /// An airborne wheel can spin at any speed without making tyre smoke.
+    fn smoke_rate(self) -> f32 {
+        if !self.grounded {
+            return 0.0;
+        }
+        let strength = ((self.skid - 0.12) / 0.55).clamp(0.0, 1.0);
+        strength * strength
+    }
+}
+
 /// Seconds a mark lasts in a still shot that loops.
 const FLEETING_MARK: f32 = 1.4;
 
@@ -177,14 +188,9 @@ impl TyreEffects {
             }
         }
         for (index, wheel) in wheels.iter().enumerate() {
-            let strength = if wheel.grounded {
-                ((wheel.skid - 0.12) / 0.55).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
             if let Some(instance) = effects.instances.get_mut(active + index) {
                 instance.set_transform(wheel.point, Quat::IDENTITY);
-                instance.set_emission_scale(strength * strength);
+                instance.set_emission_scale(wheel.smoke_rate());
             }
             if let Some(ribbon) = effects.ribbons.get_mut(index) {
                 if wheel.grounded && wheel.skid > MARK_FROM {
@@ -205,4 +211,19 @@ impl TyreEffects {
             },
         );
     }
+}
+
+#[test]
+fn the_road_must_be_in_contact_to_make_smoke() {
+    let mut wheel = WheelContact {
+        skid: 1.0,
+        ..WheelContact::default()
+    };
+    assert!(wheel.smoke_rate().abs() < f32::EPSILON);
+    wheel.grounded = true;
+    assert!((wheel.smoke_rate() - 1.0).abs() < f32::EPSILON);
+    wheel.skid = 0.395;
+    assert!((wheel.smoke_rate() - 0.25).abs() < 1e-5);
+    wheel.skid = 0.05;
+    assert!(wheel.smoke_rate().abs() < f32::EPSILON);
 }

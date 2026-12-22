@@ -167,9 +167,8 @@ impl Pixmap {
                     }
                 }
                 let t = nearest as f32 / reach as f32;
-                if let Some(i) = self.index(x, y) {
-                    add[i] = amount * (1.0 - (1.0 - t) * (1.0 - t));
-                }
+                let i = y as usize * self.width as usize + x as usize;
+                add[i] = amount * (1.0 - (1.0 - t) * (1.0 - t));
             }
         }
         for (b, a) in self.bump.iter_mut().zip(add) {

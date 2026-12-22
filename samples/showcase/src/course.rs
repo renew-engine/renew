@@ -218,9 +218,7 @@ impl Visuals {
                     .context("figure piece")?,
             );
         }
-        let pieces: [MeshHandle; PIECES.len()] = meshes
-            .try_into()
-            .map_err(|_| AppError::msg("figure pieces"))?;
+        let pieces: [MeshHandle; PIECES.len()] = meshes.try_into().ok().context("figure pieces")?;
         let floor_pixels = layout::floor_pixels();
         let floor_texture = renderer
             .create_texture(&TextureDesc::srgb(1024, 1024, &floor_pixels))
@@ -295,8 +293,7 @@ impl Course {
     /// Builds the course. `--loop` does not apply: this is a simulation,
     /// and a run plays the circuit once from the start.
     pub(crate) fn new(ctx: &mut Context, _period: f32) -> Result<Self, AppError> {
-        let (mut world, bodies) =
-            layout::build_world().map_err(|error| AppError::game("building the course", error))?;
+        let (mut world, bodies) = layout::build_world().context("building the course")?;
         let shape = CharacterShape::capsule(mm(RADIUS), mm(HEIGHT));
         let config = CharacterConfig {
             push_force: Fixed::from_int(520),
@@ -305,8 +302,7 @@ impl Course {
         let desc = CharacterDesc::new(shape, at(START[0], 0, START[1]))
             .with_config(config)
             .with_facing(Angle::QUARTER);
-        let character = Character::new(&mut world, &desc)
-            .map_err(|error| AppError::game("placing the figure", error))?;
+        let character = Character::new(&mut world, &desc).context("placing the figure")?;
         let movement = Movement::new(MovementSettings {
             walk_speed: Fixed::from_milli(3000),
             air_speed: Fixed::from_milli(3200),
@@ -388,9 +384,7 @@ impl Course {
 
     /// Draws the scene as it stands `seconds` into the run.
     pub(crate) fn render(&mut self, ctx: &mut Context, seconds: f32) -> Result<(), AppError> {
-        let Some(visuals) = &self.visuals else {
-            return Ok(());
-        };
+        let visuals = self.visuals.as_ref().context("scene visuals")?;
         let aspect = ctx.gpu.as_ref().map_or(16.0 / 9.0, Gpu::aspect);
         let frame = ctx.resources.require_mut::<Frame>()?;
 
@@ -426,13 +420,17 @@ impl Course {
                 )
             })
         };
-        if let Some(transform) = pose_of(self.bodies.shuttle) {
-            frame.draw(visuals.shuttle, visuals.painted, transform);
-        }
+        frame.draw(
+            visuals.shuttle,
+            visuals.painted,
+            pose_of(self.bodies.shuttle).context("shuttle body")?,
+        );
         for body in self.bodies.crates {
-            if let Some(transform) = pose_of(body) {
-                frame.draw(visuals.crate_mesh, visuals.timber, transform);
-            }
+            frame.draw(
+                visuals.crate_mesh,
+                visuals.timber,
+                pose_of(body).context("crate body")?,
+            );
         }
 
         let input = PoseInput::new(&self.character, &self.gait, seconds);

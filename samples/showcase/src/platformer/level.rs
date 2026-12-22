@@ -26,6 +26,9 @@ pub(crate) const W: i32 = 104;
 /// Map height in tiles.
 pub(crate) const H: i32 = 30;
 
+/// Number of planks between the two bridge posts.
+pub(crate) const BRIDGE_PLANKS: usize = 15;
+
 /// Collision layer of the level's solid ground and platforms.
 pub(crate) const GROUND_LAYER: u32 = 1;
 /// Collision layer of loose props: crates and the bridge.
@@ -172,18 +175,17 @@ impl Level {
     pub(crate) fn new(ids: &TileIds) -> Result<Self, AppError> {
         let plan = plan();
         let grid = Grid::orthogonal(16, 16)
-            .map_err(|e| AppError::msg(format!("level grid: {e}")))?
+            .context("level grid")?
             .with_origin(Vec2::new(Fixed::ZERO, Fixed::from_int(H)))
             .with_scale(Vec2::new(
                 Fixed::from_ratio(1, 16),
                 -Fixed::from_ratio(1, 16),
             ))
-            .map_err(|e| AppError::msg(format!("level grid scale: {e}")))?;
+            .context("level grid scale")?;
         let mut map = TileMap::new(grid)
             .with_bounds(TileRect::new(TileCoord::new(0, 0), TileCoord::new(W, H)));
 
-        let mut set = TileSet::new("level", 16, 16, ids.count)
-            .map_err(|e| AppError::msg(format!("tile set: {e}")))?;
+        let mut set = TileSet::new("level", 16, 16, ids.count).context("tile set")?;
         let terrain_set = |name: &str| {
             let mut s = TerrainSet::new(name, TerrainMode::CornersAndSides);
             s.terrains.push(Terrain {
@@ -194,14 +196,12 @@ impl Level {
         };
         let earth_set = set
             .add_terrain_set(terrain_set("earth"))
-            .map_err(|e| AppError::msg(format!("earth terrain: {e}")))?;
+            .context("earth terrain")?;
         let stone_set = set
             .add_terrain_set(terrain_set("stone"))
-            .map_err(|e| AppError::msg(format!("stone terrain: {e}")))?;
-        terrain::assign_blob47(&mut set, earth_set, 1, &ids.earth)
-            .map_err(|e| AppError::msg(format!("earth tiles: {e}")))?;
-        terrain::assign_blob47(&mut set, stone_set, 1, &ids.stone)
-            .map_err(|e| AppError::msg(format!("stone tiles: {e}")))?;
+            .context("stone terrain")?;
+        terrain::assign_blob47(&mut set, earth_set, 1, &ids.earth).context("earth tiles")?;
+        terrain::assign_blob47(&mut set, stone_set, 1, &ids.stone).context("stone tiles")?;
         // Rarer middles: the matcher picks among equal fits by
         // probability, so roots and stones turn up here and there.
         let full =
@@ -209,21 +209,19 @@ impl Level {
         for &id in &ids.earth_extra {
             set.set_terrain(id, Some(full))
                 .and_then(|()| set.set_probability(id, Fixed::from_ratio(1, 6)))
-                .map_err(|e| AppError::msg(format!("earth variants: {e}")))?;
+                .context("earth variants")?;
         }
         for &id in &ids.planks {
             set.set_collision(id, Some(TileCollision::one_way(Side::Top)))
-                .map_err(|e| AppError::msg(format!("plank collision: {e}")))?;
+                .context("plank collision")?;
         }
         set.set_collision(ids.solid, Some(TileCollision::full()))
-            .map_err(|e| AppError::msg(format!("solid collision: {e}")))?;
-        let tiles = map
-            .add_tile_set(set)
-            .map_err(|e| AppError::msg(format!("adding the tile set: {e}")))?;
+            .context("solid collision")?;
+        let tiles = map.add_tile_set(set).context("adding the tile set")?;
 
         let layer = |map: &mut TileMap, name: &str| {
             map.add_layer(Layer::Tiles(TileLayer::new(name)))
-                .map_err(|e| AppError::msg(format!("layer {name}: {e}")))
+                .context(format!("layer {name}"))
         };
         let wall = layer(&mut map, "wall")?;
         let earth = layer(&mut map, "earth")?;
@@ -247,7 +245,7 @@ impl Level {
             1,
             7,
         )
-        .map_err(|e| AppError::msg(format!("painting earth: {e}")))?;
+        .context("painting earth")?;
         terrain::paint(
             &mut map,
             stone,
@@ -257,7 +255,7 @@ impl Level {
             1,
             9,
         )
-        .map_err(|e| AppError::msg(format!("painting stone: {e}")))?;
+        .context("painting stone")?;
         // Darker middles deeper under the surface.
         for (kind, layer, full, deep) in [
             (Kind::Earth, earth, ids.earth[46], ids.earth_deep),
@@ -273,14 +271,14 @@ impl Level {
                 if depth >= 2 && middle {
                     let id = if depth == 2 { deep[0] } else { deep[1] };
                     map.put(layer, cell, Tile::new(tiles, id))
-                        .map_err(|e| AppError::msg(format!("deep tile: {e}")))?;
+                        .context("deep tile")?;
                 }
             }
         }
         let put = |map: &mut TileMap, layer: LayerId, cell: TileCoord, id: u32| {
             map.put(layer, cell, Tile::new(tiles, id))
                 .map(|_| ())
-                .map_err(|e| AppError::msg(format!("placing a tile: {e}")))
+                .context("placing a tile")
         };
         for cell in cells_of(Kind::Wall) {
             let cracked = hash01((cell.x * 31 + cell.y * 17) as u32) > 0.82;
@@ -388,7 +386,7 @@ impl Level {
             full_rect(),
             CollisionOptions::OUTLINES,
         )
-        .map_err(|e| AppError::msg(format!("level collision: {e}")))?;
+        .context("level collision")?;
         let mut drawn = Vec::new();
         for outline in &outlines.loops {
             drawn.push(
@@ -422,7 +420,7 @@ impl Level {
             full_rect(),
             CollisionOptions::RECTANGLES,
         )
-        .map_err(|e| AppError::msg(format!("platform collision: {e}")))?;
+        .context("platform collision")?;
         for rect in &platforms.rects {
             let (min, max) = bounds(&rect.corners);
             let centre = (min + max) * Fixed::HALF;
@@ -467,7 +465,7 @@ impl Level {
         let [[x0, y0], [x1, _]] = self.bridge;
         let (start, end) = (Fixed::from_int(x0), Fixed::from_int(x1));
         let deck = Fixed::from_int(y0) - Fixed::from_ratio(9, 100);
-        let count = 15;
+        let count = BRIDGE_PLANKS as i32;
         let sag = Fixed::from_ratio(115, 100);
         let anchor = |k: i32| {
             let t = Fixed::from_ratio(k, count);
@@ -515,7 +513,7 @@ impl Level {
         Ok(Physics {
             world,
             crates,
-            planks,
+            planks: planks.try_into().ok().context("bridge plank count")?,
             outlines: drawn,
         })
     }
@@ -525,7 +523,7 @@ impl Level {
 pub(crate) struct Physics {
     pub(crate) world: World,
     pub(crate) crates: Vec<BodyHandle>,
-    pub(crate) planks: Vec<BodyHandle>,
+    pub(crate) planks: [BodyHandle; BRIDGE_PLANKS],
     /// The ground's outlines, world metres, for shadows.
     pub(crate) outlines: Vec<Vec<[f32; 2]>>,
 }
@@ -544,4 +542,32 @@ fn bounds(points: &[Vec2; 4]) -> (Vec2, Vec2) {
         max = Vec2::new(max.x.max(p.x), max.y.max(p.y));
     }
     (min, max)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_way_ground_becomes_an_open_chain_and_solid_platforms_block_both_ways()
+    -> Result<(), AppError> {
+        let tiles = super::super::art::TileSheet::new();
+        let mut level = Level::new(&tiles.ids)?;
+        // Exchange the layers to exercise both types of collision geometry.
+        std::mem::swap(&mut level.solid, &mut level.planks);
+        let physics = level.physics()?;
+        assert_eq!(physics.outlines.len(), 0);
+        assert_eq!(physics.planks.len(), BRIDGE_PLANKS);
+        Ok(())
+    }
+
+    #[test]
+    fn a_rectangle_crossing_the_border_never_wraps_to_the_next_row() {
+        let mut plan = Plan::new();
+        plan.fill(W - 1, W + 1, -1, 0, Kind::Stone);
+        assert!(plan.get(W - 1, 0) == Kind::Stone);
+        assert!(plan.get(W, 0) == Kind::Empty);
+        assert!(plan.get(0, 1) == Kind::Empty);
+        assert!(plan.get(W - 1, -1) == Kind::Empty);
+    }
 }

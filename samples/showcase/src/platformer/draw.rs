@@ -9,7 +9,7 @@ use renew_app::rhi::{
     BufferWrite, Color as RhiColor, ColorTarget, DrawList, Extent, Filter, Frame, FramePass, Image,
     ImageDesc, Target,
 };
-use renew_app::{AppError, Gpu};
+use renew_app::{AppError, ErrorContext, Gpu};
 use renew_math::{Color, Rect, Vec2};
 use renew_render2d::{
     BlendMode, Camera2d, FitMode, LayerSort, Light2d, Lighting2d, LightingDesc, OccluderCasting,
@@ -45,10 +45,6 @@ fn region(cell: Cell) -> Region {
         width: cell.w,
         height: cell.h,
     }
-}
-
-fn err(what: &'static str) -> impl FnOnce(renew_render2d::Render2dError) -> AppError {
-    move |error| AppError::game(what, error)
 }
 
 /// A backdrop strip: its texture, size, scroll rate and where its top
@@ -94,7 +90,7 @@ impl Draw2d {
     ) -> Result<Self, AppError> {
         let device = &gpu.device;
         let format = gpu.surface_format();
-        let mut renderer = Renderer2d::new(device, format).map_err(err("the 2D renderer"))?;
+        let mut renderer = Renderer2d::new(device, format).context("the 2D renderer")?;
         let extent = |p: &Pixmap| Extent {
             width: p.width,
             height: p.height,
@@ -112,12 +108,11 @@ impl Draw2d {
             renderer.add_texture(device, &TextureSource::new(extent(p), &rgba))
         };
         let tile_texture =
-            lit_texture(&mut renderer, &tiles.pixels, 1.0).map_err(err("the tile sheet"))?;
+            lit_texture(&mut renderer, &tiles.pixels, 1.0).context("the tile sheet")?;
         let sheets = SpriteSheets::new();
-        let sprites =
-            lit_texture(&mut renderer, &sheets.lit, 1.2).map_err(err("the sprite sheet"))?;
-        let glows = flat_texture(&mut renderer, &sheets.glow).map_err(err("the glow sheet"))?;
-        let sky = flat_texture(&mut renderer, &art::sky(401, 226)).map_err(err("the sky"))?;
+        let sprites = lit_texture(&mut renderer, &sheets.lit, 1.2).context("the sprite sheet")?;
+        let glows = flat_texture(&mut renderer, &sheets.glow).context("the glow sheet")?;
+        let sky = flat_texture(&mut renderer, &art::sky(401, 226)).context("the sky")?;
         let mut backdrops = Vec::new();
         for (picture, factor, top) in [
             (art::mountains(384, 120), [0.1, 0.08], REFERENCE_Y - 80.0),
@@ -134,7 +129,7 @@ impl Draw2d {
             ),
         ] {
             backdrops.push(Backdrop {
-                texture: flat_texture(&mut renderer, &picture).map_err(err("a backdrop"))?,
+                texture: flat_texture(&mut renderer, &picture).context("a backdrop")?,
                 size: [picture.width as f32, picture.height as f32],
                 factor,
                 top,
@@ -152,21 +147,18 @@ impl Draw2d {
                 atlas.clone(),
                 TileLayerDesc::new(Vec2::new(TILE as f32, TILE as f32)),
             )
-            .map_err(err("a tile layer"))?;
+            .context("a tile layer")?;
             layer.set_lit(true);
             layer.set_rebuild_budget(None);
-            let tiles = level
-                .map
-                .tile_layer(id)
-                .map_err(|e| AppError::msg(format!("level layer: {e}")))?;
+            let tiles = level.map.tile_layer(id).context("level layer")?;
             for (cell, tile) in tiles.cells() {
                 let t = tile.transform();
-                if let Some(value) = TileCell::new(tile.id()) {
-                    layer.set_cell(
-                        [cell.x, cell.y],
-                        value.flipped(t.flip_h(), t.flip_v(), t.flip_d()),
-                    );
-                }
+                let value =
+                    TileCell::new(tile.id()).context("tile id exceeds the renderer's range")?;
+                layer.set_cell(
+                    [cell.x, cell.y],
+                    value.flipped(t.flip_h(), t.flip_v(), t.flip_d()),
+                );
             }
             if id == level.wall {
                 layer.set_tint([0.62, 0.62, 0.7, 1.0]);
@@ -179,19 +171,19 @@ impl Draw2d {
             atlas,
             TileLayerDesc::new(Vec2::new(TILE as f32, TILE as f32)),
         )
-        .map_err(err("the decoration layer"))?;
+        .context("the decoration layer")?;
         decor.set_lit(true);
         decor.set_rebuild_budget(None);
         for d in &level.decor {
-            if let Some(value) = TileCell::new(d.tile) {
-                decor.set_cell(d.cell, value);
-            }
+            let value =
+                TileCell::new(d.tile).context("decoration id exceeds the renderer's range")?;
+            decor.set_cell(d.cell, value);
         }
         layers.push(decor);
 
-        let mut back = SpriteScene::new(device).map_err(err("the backdrop scene"))?;
+        let mut back = SpriteScene::new(device).context("the backdrop scene")?;
         back.set_pixel_snap(true);
-        let mut front = SpriteScene::new(device).map_err(err("the sprite scene"))?;
+        let mut front = SpriteScene::new(device).context("the sprite scene")?;
         front.set_pixel_snap(true);
         front.set_layer_sort(2, LayerSort::Order);
         let lighting = Lighting2d::new(
@@ -199,14 +191,14 @@ impl Draw2d {
             &renderer,
             &LightingDesc::new(LOW).shadow_resolution(1024),
         )
-        .map_err(err("the 2D lighting"))?;
+        .context("the 2D lighting")?;
         let low = device
             .create_image(&ImageDesc::render_target(format, LOW))
-            .map_err(|e| AppError::game("the low-resolution target", e))?;
-        let upscaler = ScreenPass::upscaler(device, format).map_err(err("the upscaler"))?;
+            .context("the low-resolution target")?;
+        let upscaler = ScreenPass::upscaler(device, format).context("the upscaler")?;
         let source = upscaler
             .source(device, &low, Filter::Nearest)
-            .map_err(err("the upscaler's source"))?;
+            .context("the upscaler's source")?;
         Ok(Self {
             renderer,
             sprites,
@@ -243,10 +235,10 @@ impl Draw2d {
             &Light2d::directional(Vec2::new(-0.45, 1.0), 2.0, Color::rgb(0.45, 0.54, 0.9))
                 .intensity(0.4),
         );
-        self.record_backdrop(&snapped, low_size);
+        self.record_backdrop(&snapped, low_size)?;
         self.front.begin(&snapped, low_size);
         self.record_lights(snap, seconds);
-        self.record_props(snap);
+        self.record_props(snap)?;
         self.record_actors(snap, seconds);
         for outline in &self.outlines {
             self.lighting
@@ -264,17 +256,17 @@ impl Draw2d {
                     seconds,
                     Some(&self.lighting),
                 )
-                .map_err(err("preparing a tile layer"))?;
+                .context("preparing a tile layer")?;
         }
         self.back
             .prepare(&device, &self.renderer, None)
-            .map_err(err("preparing the backdrop"))?;
+            .context("preparing the backdrop")?;
         self.front
             .prepare(&device, &self.renderer, Some(&self.lighting))
-            .map_err(err("preparing the sprites"))?;
+            .context("preparing the sprites")?;
         self.lighting
             .prepare(&device, &snapped, low_size)
-            .map_err(err("preparing the lights"))?;
+            .context("preparing the lights")?;
         let extent = gpu.extent();
         let window = Vec2::new(extent.width as f32, extent.height as f32);
         let fit = fit_screen(Vec2::new(VIRTUAL[0], VIRTUAL[1]), window, FitMode::Integer);
@@ -349,12 +341,10 @@ impl Draw2d {
 
     /// The sky fixed to the screen, the moon, and the four parallax
     /// strips, each repeated sideways as far as the view reaches.
-    fn record_backdrop(&mut self, camera: &Camera2d, viewport: Vec2) {
+    fn record_backdrop(&mut self, camera: &Camera2d, viewport: Vec2) -> Result<(), AppError> {
         self.back.begin(camera, viewport);
         let screen = Camera2d::new(viewport * 0.5);
-        let Some(fixed) = self.back.add_view(&screen) else {
-            return;
-        };
+        let fixed = self.back.add_view(&screen).context("sky view")?;
         let sky = SpriteDraw::new(self.sky).layer(-20).view(fixed);
         self.back.push(
             &sky,
@@ -389,9 +379,7 @@ impl Draw2d {
                 .with_origin(Vec2::new(0.0, REFERENCE_Y))
                 .with_repeat(Vec2::new(strip.size[0], 0.0));
             let view_camera = layer.camera(camera);
-            let Some(view) = self.back.add_view(&view_camera) else {
-                continue;
-            };
+            let view = self.back.add_view(&view_camera).context("parallax view")?;
             let content = Rect::from_xywh(0.0, strip.top, strip.size[0], strip.size[1] + 400.0);
             let (xs, _) = layer.repeat_range(&view_camera, viewport, content);
             let draw = SpriteDraw::new(strip.texture)
@@ -419,6 +407,7 @@ impl Draw2d {
                 );
             }
         }
+        Ok(())
     }
 
     /// The level's light sources: their sprites, glows and lights.
@@ -589,13 +578,11 @@ impl Draw2d {
     }
 
     /// Crates and the bridge: planks on their joints, posts, and rope.
-    fn record_props(&mut self, snap: &Snapshot<'_>) {
+    fn record_props(&mut self, snap: &Snapshot<'_>) -> Result<(), AppError> {
         let lit = SpriteDraw::new(self.sprites).layer(1).lit(true);
         let crate_cell = self.lit.crate_box;
         for body in &snap.physics.crates {
-            let Some(b) = snap.physics.world.body(*body) else {
-                continue;
-            };
+            let b = snap.physics.world.body(*body).context("platformer prop")?;
             let p = b.position();
             let c = px(p.x.to_f32(), p.y.to_f32());
             let angle = b.angle().to_radians_f32();
@@ -615,11 +602,10 @@ impl Draw2d {
                 .push_occluder(&quad, true, OccluderCasting::BackEdges);
         }
         let plank_cell = self.lit.plank;
-        let mut ends = Vec::with_capacity(snap.physics.planks.len() + 1);
+        // Both the physics construction and the draw buffer use the same plank count.
+        let mut ends = [Vec2::ZERO; super::level::BRIDGE_PLANKS + 1];
         for (k, body) in snap.physics.planks.iter().enumerate() {
-            let Some(b) = snap.physics.world.body(*body) else {
-                continue;
-            };
+            let b = snap.physics.world.body(*body).context("platformer prop")?;
             let p = b.position();
             let c = px(p.x.to_f32(), p.y.to_f32());
             let angle = b.angle().to_radians_f32();
@@ -630,9 +616,9 @@ impl Draw2d {
             let (s, co) = angle.sin_cos();
             let along = Vec2::new(co, -s) * 7.5;
             if k == 0 {
-                ends.push(c - along);
+                ends[0] = c - along;
             }
-            ends.push(c + along);
+            ends[k + 1] = c + along;
             let across = Vec2::new(-s, -co) * 2.0;
             let quad = [
                 c - along - across,
@@ -645,40 +631,37 @@ impl Draw2d {
         }
         // Hand ropes from post top to post top, through points a little
         // above every joint, and the hangers down to the deck.
-        if ends.len() >= 2 {
-            let rope = SpriteDraw::new(self.sprites).layer(0).lit(true);
-            let near = SpriteDraw::new(self.sprites).layer(4).lit(true);
-            let [first, .., last] = ends.as_slice() else {
-                return;
-            };
-            let posts = [
-                *first + Vec2::new(-6.0, -27.0),
-                *last + Vec2::new(6.0, -27.0),
-            ];
-            let count = ends.len();
-            let hand = |k: usize| -> Vec2 {
-                if k == 0 {
-                    posts[0]
-                } else if k == count - 1 {
-                    posts[1]
-                } else {
-                    ends[k] + Vec2::new(0.0, -15.0)
-                }
-            };
-            for k in 0..count - 1 {
-                for (draw, lift) in [(&rope, 0.0), (&near, 3.0)] {
-                    let a = hand(k) + Vec2::new(0.0, lift);
-                    let b = hand(k + 1) + Vec2::new(0.0, lift);
-                    self.segment(draw, a, b);
-                }
-                if let Some(&end) = ends.get(k)
-                    && k > 0
-                    && k % 2 == 0
-                {
-                    self.segment(&near, end, hand(k) + Vec2::new(0.0, 3.0));
-                }
+        let [first, .., last] = &ends;
+        let rope = SpriteDraw::new(self.sprites).layer(0).lit(true);
+        let near = SpriteDraw::new(self.sprites).layer(4).lit(true);
+        let posts = [
+            *first + Vec2::new(-6.0, -27.0),
+            *last + Vec2::new(6.0, -27.0),
+        ];
+        let count = ends.len();
+        let hand = |k: usize| -> Vec2 {
+            if k == 0 {
+                posts[0]
+            } else if k == count - 1 {
+                posts[1]
+            } else {
+                ends[k] + Vec2::new(0.0, -15.0)
+            }
+        };
+        for k in 0..count - 1 {
+            for (draw, lift) in [(&rope, 0.0), (&near, 3.0)] {
+                let a = hand(k) + Vec2::new(0.0, lift);
+                let b = hand(k + 1) + Vec2::new(0.0, lift);
+                self.segment(draw, a, b);
+            }
+            if let Some(&end) = ends.get(k)
+                && k > 0
+                && k % 2 == 0
+            {
+                self.segment(&near, end, hand(k) + Vec2::new(0.0, 3.0));
             }
         }
+        Ok(())
     }
 
     /// A rope from `a` to `b`, one texel thick.
@@ -700,21 +683,7 @@ impl Draw2d {
         let runner = snap.runner;
         let p = runner.position();
         let feet = px(p.x.to_f32(), p.y.to_f32());
-        let speed = runner.velocity.x.to_f32().abs();
-        let stride = runner.stride.to_f32();
-        let cell = if runner.pushing {
-            self.lit.runner_push[((stride / 0.35) as usize) % 2]
-        } else if !runner.grounded {
-            if runner.velocity.y.to_f32() > 1.5 {
-                self.lit.runner_jump
-            } else {
-                self.lit.runner_fall
-            }
-        } else if speed > 0.6 {
-            self.lit.runner_run[((stride / 0.4) as usize) % 6]
-        } else {
-            self.lit.runner_idle[((seconds * 2.0) as usize) % 2]
-        };
+        let cell = runner_cell(&self.lit, runner, seconds);
         let lit = SpriteDraw::new(self.sprites).lit(true);
         self.front.push(
             &lit.layer(3),
@@ -817,4 +786,52 @@ pub(crate) fn outline_pixels(loops: &[Vec<[f32; 2]>]) -> Vec<Vec<Vec2>> {
         .iter()
         .map(|l| l.iter().map(|p| px(p[0], p[1])).collect())
         .collect()
+}
+
+/// Choose a pose after motion has resolved contacts for this tick.
+fn runner_cell(ids: &SpriteIds, runner: &super::actors::Runner, seconds: f32) -> Cell {
+    let speed = runner.velocity.x.to_f32().abs();
+    let stride = runner.stride.to_f32();
+    if runner.pushing {
+        ids.runner_push[((stride / 0.35) as usize) % 2]
+    } else if !runner.grounded {
+        if runner.velocity.y.to_f32() > 1.5 {
+            ids.runner_jump
+        } else {
+            ids.runner_fall
+        }
+    } else if speed > 0.6 {
+        ids.runner_run[((stride / 0.4) as usize) % 6]
+    } else {
+        ids.runner_idle[((seconds * 2.0) as usize) % 2]
+    }
+}
+
+#[test]
+fn the_runner_pushes_a_crate_and_shows_the_push_pose() -> Result<(), AppError> {
+    use renew_fixed::{Fixed, Vec2 as SimVec2};
+    let mut physics = Level::new(&TileSheet::new().ids)?.physics()?;
+    let dt = Fixed::from_ratio(1, 60);
+    for _ in 0..super::SETTLE_TICKS {
+        physics.world.step(dt);
+    }
+    let mut runner = super::actors::Runner::new(SimVec2::new(
+        Fixed::from_int(3),
+        Fixed::from_int(super::top_of_row(22)),
+    ));
+    let mut tick = 0;
+    while tick < 740 && !runner.pushing {
+        runner.tick(&mut physics.world, tick, dt);
+        physics.world.step(dt);
+        tick += 1;
+    }
+    assert!(runner.pushing, "the scripted run never reached a crate");
+    let ids = SpriteSheets::new().lit_ids;
+    let pose = runner_cell(&ids, &runner, tick as f32 / 60.0);
+    assert!(
+        ids.runner_push
+            .iter()
+            .any(|c| (c.x, c.y) == (pose.x, pose.y))
+    );
+    Ok(())
 }

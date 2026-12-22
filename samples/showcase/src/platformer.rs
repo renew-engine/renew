@@ -21,7 +21,7 @@ mod draw;
 mod level;
 
 use renew_app::plugins::CanvasLayer;
-use renew_app::{AppError, Context};
+use renew_app::{AppError, Context, ErrorContext};
 use renew_fixed::{Digest, Fixed, Vec2 as SimVec2};
 use renew_math::{Rect, Vec2};
 use renew_render2d::{Camera2d, CameraFollow};
@@ -155,9 +155,8 @@ impl Platformer {
     }
 
     pub(crate) fn render(&mut self, ctx: &mut Context, seconds: f32) -> Result<(), AppError> {
-        let (Some(draw), Some(gpu)) = (self.draw.as_mut(), ctx.gpu.as_mut()) else {
-            return Ok(());
-        };
+        let draw = self.draw.as_mut().context("platformer renderer")?;
+        let gpu = ctx.gpu.as_mut().context("platformer GPU")?;
         let snap = Snapshot {
             runner: &self.runner,
             creatures: &self.creatures,
