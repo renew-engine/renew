@@ -1,0 +1,28 @@
+[package]
+name = "renew-sample-gameplay"
+description = "Fixed-tick gameplay scenarios with one digest per subsystem"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[package.metadata.renew]
+purpose = "Run the same driving, walking, falling and tile editing scripts on every simulation target."
+maturity = "bootstrap"
+core = false
+simulation = false
+extension_points = []
+
+[dependencies]
+renew-ai = { path = "../../crates/ai" }
+renew-character = { path = "../../crates/character" }
+renew-fixed = { path = "../../crates/fixed" }
+renew-rigid = { path = "../../crates/rigid" }
+renew-rigid2d = { path = "../../crates/rigid2d" }
+renew-tilemap = { path = "../../crates/tilemap" }
+renew-vehicle = { path = "../../crates/vehicle" }
+
+[lints]
+workspace = true

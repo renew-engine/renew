@@ -63,12 +63,23 @@ a day and night cycle and a physics demo through the engine.
 - The window path is verified on Windows; Android and iOS are not verified for the new crates.
 - No editor, scene file format or profiler UI yet.
 
-## 0.3.0: gameplay (plan)
+## 0.3.0 gameplay
 
-Physics hardening first (ropes at default settings, sparse solve for large groups, edge contacts),
-then a character controller, vehicles, 2D physics and tile maps, decision-making AI, networking
-beyond lockstep, and Ogg Vorbis and MP3 decoding. The determinism suite gains the new simulation
-crates.
+Eight new optional crates bring the engine to 57 crates. All eight are at bootstrap maturity.
+
+| Area | Crates | Changes |
+|---|---|---|
+| 3D physics | [rigid](crates/rigid) | Groups of unbreakable welds move as one body. Sparse joint solves, mesh seam handling and reusable query storage improve large scenes. |
+| Movement | [character](crates/character), [vehicle](crates/vehicle) | A character controller for steps, slopes and moving platforms, and wheeled vehicles with suspension, tyres, a gearbox and differentials. Both use the public rigid-body API. |
+| 2D worlds | [rigid2d](crates/rigid2d), [tilemap](crates/tilemap), [tilemap-import](crates/tilemap-import) | Fixed-point bodies, joints and continuous collision, tile editing and collision geometry, Tiled and LDtk readers. |
+| Decisions | [ai](crates/ai) | Behaviour trees, utility selection, state machines, goal planning, perception and group tactics. |
+| 2D graphics | [render2d](crates/render2d) | Layered sprites, tiles, normal maps, lights, shadows and parallax. |
+| Multiplayer | [net](crates/net) | Client and server connections, delta replication, prediction, reconciliation and rollback alongside lockstep. |
+| Audio | [audio](crates/audio), [vorbis](crates/vorbis), [mp3](crates/mp3) | Decoding for Ogg Vorbis and MP3. Matches on `AudioError` now need a wildcard arm. |
+
+The [showcase](samples/showcase) adds a platformer, a driving scene and a character course.
+The [gameplay sample](samples/gameplay) reports six state histories for the five-target
+determinism comparison. It runs without a GPU or external assets.
 
 ## 0.4.0: tools (plan)
 

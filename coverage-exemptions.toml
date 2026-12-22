@@ -396,7 +396,7 @@ reason = "The stand-in direction for a frame with no sun: the effects scene is t
 
 [[exempt]]
 file = "samples/showcase/src/landscape.rs"
-lines = [508]
+lines = [645]
 reason = "The day-cycle look finding no renderer while drawing: a scene draws only in a run with a GPU, where the render plugin has created one."
 
 [[exempt]]
@@ -406,7 +406,7 @@ reason = "The physics scene drawing without its visuals: they are built whenever
 
 [[exempt]]
 file = "samples/showcase/src/physics.rs"
-lines = [346, 378]
+lines = [353, 385]
 reason = "A brick or the ball missing from the world while drawing: the scenes add every body once and never remove one."
 
 [[exempt]]

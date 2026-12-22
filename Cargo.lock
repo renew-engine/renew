@@ -2082,6 +2082,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "renew-sample-gameplay"
+version = "0.3.0"
+dependencies = [
+ "renew-ai",
+ "renew-character",
+ "renew-fixed",
+ "renew-rigid",
+ "renew-rigid2d",
+ "renew-tilemap",
+ "renew-vehicle",
+]
+
+[[package]]
 name = "renew-sample-glide"
 version = "0.3.0"
 dependencies = [

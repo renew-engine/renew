@@ -221,7 +221,7 @@ jobs:
       # makes an exclude list stop being upward-closed if it is forgotten.
       - name: Build and test without the generator
         run: |
-          sel="--workspace --exclude renew-rng --exclude renew-particles --exclude renew-sample-glide-world --exclude renew-sample-glide --exclude renew-bench --exclude renew-nav --exclude renew-world --exclude renew-app --exclude renew-sample-cube --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp"
+          sel="--workspace --exclude renew-rng --exclude renew-particles --exclude renew-sample-glide-world --exclude renew-sample-glide --exclude renew-bench --exclude renew-nav --exclude renew-world --exclude renew-app --exclude renew-sample-cube --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp --exclude renew-ai --exclude renew-sample-gameplay"
           bash "$RUNNER_TEMP/absent-from-graph.sh" renew-rng $sel
           cargo build $sel
           cargo test $sel
@@ -289,7 +289,7 @@ jobs:
       # turns forgetting that into a red cell rather than a green one.
       - name: Build and test without the entity storage
         run: |
-          sel="--workspace --exclude renew-ecs --exclude renew-scene --exclude renew-physics2d --exclude renew-physics3d --exclude renew-sample-cube --exclude renew-sample-cube-world --exclude renew-sample-leap --exclude renew-sample-leap-world --exclude renew-sample-glide-world --exclude renew-sample-glide --exclude renew-bench --exclude renew-rigid --exclude renew-volume --exclude renew-world --exclude renew-app --exclude renew-sample-showcase"
+          sel="--workspace --exclude renew-ecs --exclude renew-scene --exclude renew-physics2d --exclude renew-physics3d --exclude renew-sample-cube --exclude renew-sample-cube-world --exclude renew-sample-leap --exclude renew-sample-leap-world --exclude renew-sample-glide-world --exclude renew-sample-glide --exclude renew-bench --exclude renew-rigid --exclude renew-volume --exclude renew-world --exclude renew-app --exclude renew-sample-showcase --exclude renew-character --exclude renew-sample-gameplay --exclude renew-vehicle"
           bash "$RUNNER_TEMP/absent-from-graph.sh" renew-ecs $sel
           cargo build $sel
           cargo test $sel
@@ -422,7 +422,7 @@ jobs:
       # the exclusion look unnecessary is probed directly below.
       - name: Build and test without the image encoder
         run: |
-          sel="--workspace --exclude renew-png --exclude renew-sample-cube --exclude renew-sample-hello-triangle --exclude renew-sample-glide --exclude renew-bench --exclude renew-canvas --exclude renew-font --exclude renew-image --exclude renew-ui-render --exclude renew-render --exclude renew-post --exclude renew-geom --exclude renew-app --exclude renew-model --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp"
+          sel="--workspace --exclude renew-png --exclude renew-sample-cube --exclude renew-sample-hello-triangle --exclude renew-sample-glide --exclude renew-bench --exclude renew-canvas --exclude renew-font --exclude renew-image --exclude renew-ui-render --exclude renew-render --exclude renew-post --exclude renew-geom --exclude renew-app --exclude renew-model --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp --exclude renew-render2d --exclude renew-tilemap-import"
           bash "$RUNNER_TEMP/absent-from-graph.sh" renew-png $sel
           cargo build $sel
           cargo test $sel
@@ -440,7 +440,7 @@ jobs:
       # cell below, which has now caught three dependents in turn.
       - name: Build and test without the JSON reader
         run: |
-          sel="--workspace --exclude renew-json --exclude renew-mesh --exclude renew-cli --exclude renew-render --exclude renew-geom --exclude renew-save --exclude renew-l10n --exclude renew-app --exclude renew-model --exclude renew-sample-showcase --exclude renew-mcp"
+          sel="--workspace --exclude renew-json --exclude renew-mesh --exclude renew-cli --exclude renew-render --exclude renew-geom --exclude renew-save --exclude renew-l10n --exclude renew-app --exclude renew-model --exclude renew-sample-showcase --exclude renew-mcp --exclude renew-tilemap-import"
           bash "$RUNNER_TEMP/absent-from-graph.sh" renew-json $sel
           cargo build $sel
           cargo test $sel
@@ -468,7 +468,7 @@ jobs:
       # a ray, and neither is expressible without the fixed-point type.
       - name: Build and test without fixed-point arithmetic
         run: |
-          sel="--workspace --exclude renew-fixed --exclude renew-volume --exclude renew-scene --exclude renew-physics2d --exclude renew-physics3d --exclude renew-ui --exclude renew-ui-render --exclude renew-sample-glide --exclude renew-sample-cube --exclude renew-sample-cube-world --exclude renew-sample-leap --exclude renew-sample-leap-world --exclude renew-bench --exclude renew-cli --exclude renew-anim --exclude renew-nav --exclude renew-rigid --exclude renew-world --exclude renew-app --exclude renew-model --exclude renew-sample-showcase --exclude renew-mcp"
+          sel="--workspace --exclude renew-fixed --exclude renew-volume --exclude renew-scene --exclude renew-physics2d --exclude renew-physics3d --exclude renew-ui --exclude renew-ui-render --exclude renew-sample-glide --exclude renew-sample-cube --exclude renew-sample-cube-world --exclude renew-sample-leap --exclude renew-sample-leap-world --exclude renew-bench --exclude renew-cli --exclude renew-anim --exclude renew-nav --exclude renew-rigid --exclude renew-world --exclude renew-app --exclude renew-model --exclude renew-sample-showcase --exclude renew-mcp --exclude renew-ai --exclude renew-character --exclude renew-net --exclude renew-rigid2d --exclude renew-sample-gameplay --exclude renew-tilemap --exclude renew-tilemap-import --exclude renew-vehicle"
           bash "$RUNNER_TEMP/absent-from-graph.sh" renew-fixed $sel
           cargo build $sel
           cargo test $sel
@@ -490,7 +490,7 @@ jobs:
       # does take is why it is on this list.
       - name: Build and test without three-dimensional collision
         run: |
-          sel="--workspace --exclude renew-physics3d --exclude renew-volume --exclude renew-sample-cube --exclude renew-sample-cube-world --exclude renew-bench --exclude renew-rigid --exclude renew-sample-showcase"
+          sel="--workspace --exclude renew-physics3d --exclude renew-volume --exclude renew-sample-cube --exclude renew-sample-cube-world --exclude renew-bench --exclude renew-rigid --exclude renew-sample-showcase --exclude renew-character --exclude renew-sample-gameplay --exclude renew-vehicle"
           bash "$RUNNER_TEMP/absent-from-graph.sh" renew-physics3d $sel
           cargo build $sel
           cargo test $sel
@@ -527,8 +527,56 @@ jobs:
           cargo test $sel
       - name: Build and test without rigid-body dynamics
         run: |
-          sel="--workspace --exclude renew-rigid --exclude renew-bench --exclude renew-sample-showcase"
+          sel="--workspace --exclude renew-rigid --exclude renew-bench --exclude renew-sample-showcase --exclude renew-character --exclude renew-sample-gameplay --exclude renew-vehicle"
           bash "$RUNNER_TEMP/absent-from-graph.sh" renew-rigid $sel
+          cargo build $sel
+          cargo test $sel
+      - name: Build and test without character movement
+        run: |
+          sel="--workspace --exclude renew-character --exclude renew-sample-gameplay --exclude renew-sample-showcase"
+          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-character $sel
+          cargo build $sel
+          cargo test $sel
+      - name: Build and test without vehicles
+        run: |
+          sel="--workspace --exclude renew-vehicle --exclude renew-sample-gameplay --exclude renew-sample-showcase"
+          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-vehicle $sel
+          cargo build $sel
+          cargo test $sel
+      - name: Build and test without 2D rigid-body dynamics
+        run: |
+          sel="--workspace --exclude renew-rigid2d --exclude renew-sample-gameplay --exclude renew-sample-showcase"
+          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-rigid2d $sel
+          cargo build $sel
+          cargo test $sel
+      - name: Build and test without decision making
+        run: |
+          sel="--workspace --exclude renew-ai --exclude renew-sample-gameplay --exclude renew-sample-showcase"
+          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-ai $sel
+          cargo build $sel
+          cargo test $sel
+      - name: Build and test without tile maps
+        run: |
+          sel="--workspace --exclude renew-tilemap --exclude renew-sample-gameplay --exclude renew-sample-showcase --exclude renew-tilemap-import"
+          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-tilemap $sel
+          cargo build $sel
+          cargo test $sel
+      - name: Build and test without tile map import
+        run: |
+          sel="--workspace --exclude renew-tilemap-import"
+          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-tilemap-import $sel
+          cargo build $sel
+          cargo test $sel
+      - name: Build and test without Vorbis decoding
+        run: |
+          sel="--workspace --exclude renew-vorbis --exclude renew-app --exclude renew-audio --exclude renew-bench --exclude renew-cli --exclude renew-mcp --exclude renew-sample-glide --exclude renew-sample-showcase"
+          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-vorbis $sel
+          cargo build $sel
+          cargo test $sel
+      - name: Build and test without MP3 decoding
+        run: |
+          sel="--workspace --exclude renew-mp3 --exclude renew-app --exclude renew-audio --exclude renew-bench --exclude renew-cli --exclude renew-mcp --exclude renew-sample-glide --exclude renew-sample-showcase"
+          bash "$RUNNER_TEMP/absent-from-graph.sh" renew-mp3 $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without skeletal animation
@@ -539,7 +587,7 @@ jobs:
           cargo test $sel
       - name: Build and test without navigation
         run: |
-          sel="--workspace --exclude renew-nav --exclude renew-bench --exclude renew-cli --exclude renew-mcp"
+          sel="--workspace --exclude renew-nav --exclude renew-bench --exclude renew-cli --exclude renew-mcp --exclude renew-ai --exclude renew-sample-gameplay --exclude renew-sample-showcase"
           bash "$RUNNER_TEMP/absent-from-graph.sh" renew-nav $sel
           cargo build $sel
           cargo test $sel
@@ -581,13 +629,13 @@ jobs:
           cargo test $sel
       - name: Build and test without the image pipeline
         run: |
-          sel="--workspace --exclude renew-image --exclude renew-bench --exclude renew-model --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp"
+          sel="--workspace --exclude renew-image --exclude renew-bench --exclude renew-model --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp --exclude renew-app --exclude renew-render2d --exclude renew-sample-glide --exclude renew-ui-render"
           bash "$RUNNER_TEMP/absent-from-graph.sh" renew-image $sel
           cargo build $sel
           cargo test $sel
       - name: Build and test without the JPEG decoder
         run: |
-          sel="--workspace --exclude renew-jpeg --exclude renew-bench --exclude renew-image --exclude renew-model --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp"
+          sel="--workspace --exclude renew-jpeg --exclude renew-bench --exclude renew-image --exclude renew-model --exclude renew-sample-showcase --exclude renew-cli --exclude renew-mcp --exclude renew-app --exclude renew-render2d --exclude renew-sample-glide --exclude renew-ui-render"
           bash "$RUNNER_TEMP/absent-from-graph.sh" renew-jpeg $sel
           cargo build $sel
           cargo test $sel
@@ -651,7 +699,7 @@ jobs:
       - name: Build and test the minimal core alone
         run: |
           sel="-p renew-platform -p renew-diag -p renew-event -p renew-memory -p renew-math"
-          for optional in renew-world renew-rigid renew-anim renew-nav renew-render renew-post renew-font renew-canvas renew-geom renew-curve renew-image renew-jpeg renew-assets renew-save renew-csv renew-l10n renew-app renew-model renew-rhi renew-render2d renew-render3d renew-camera renew-particles renew-png renew-json renew-mesh renew-jobs renew-frame renew-rng renew-trace renew-asset renew-ecs renew-input renew-replay renew-audio renew-fixed renew-physics2d renew-physics3d renew-ui renew-ui-render renew-snapshot renew-scene renew-volume renew-net; do
+          for optional in renew-character renew-vehicle renew-rigid2d renew-ai renew-tilemap renew-tilemap-import renew-vorbis renew-mp3 renew-world renew-rigid renew-anim renew-nav renew-render renew-post renew-font renew-canvas renew-geom renew-curve renew-image renew-jpeg renew-assets renew-save renew-csv renew-l10n renew-app renew-model renew-rhi renew-render2d renew-render3d renew-camera renew-particles renew-png renew-json renew-mesh renew-jobs renew-frame renew-rng renew-trace renew-asset renew-ecs renew-input renew-replay renew-audio renew-fixed renew-physics2d renew-physics3d renew-ui renew-ui-render renew-snapshot renew-scene renew-volume renew-net; do
             bash "$RUNNER_TEMP/absent-from-graph.sh" "$optional" $sel
           done
           cargo build $sel
@@ -1245,6 +1293,7 @@ jobs:
           # arms are exempted by name on the same grounds — an exiting
           # process does not reliably flush its counters.
           cargo llvm-cov --no-report run -p renew-net
+          cargo llvm-cov --no-report run -p renew-sample-gameplay
           cargo llvm-cov --no-report test -p renew-sample-glide --features window
           cargo llvm-cov --no-report test -p renew-sample-cube --features window
           # The voxel game's three views, one run each. The line above
@@ -1355,6 +1404,39 @@ jobs:
               exit 1
             fi
           }
+          for s in platformer drive character; do
+            # The same ticks with and without a renderer must give the same digest.
+            headless=$($showcase -- --headless --ticks 200 -- --scene "$s")
+            capture=$($showcase -- --shot "$RUNNER_TEMP/$s.png" --ticks 200 --size 320x180 -- --scene "$s")
+            test -s "$RUNNER_TEMP/$s.png"
+            echo "$headless"
+            echo "$capture"
+            [[ "$headless" =~ digest=[[:xdigit:]]{16}$ ]]
+            test "${headless##*digest=}" = "${capture##*digest=}"
+          done
+          # Complete the shuttle circuit and the road course. Sample the jump,
+          # chase, crate push and drifting effects at intervals along the way.
+          $showcase -- --headless --ticks 1664 -- --scene character
+          $showcase -- --headless --ticks 2048 -- --scene drive
+          $showcase -- --shot "$RUNNER_TEMP/jump.png" --ticks 740 --shot-every 20 --size 400x225 --tick-rate 60 -- --scene platformer
+          $showcase -- --shot "$RUNNER_TEMP/cross.png" --ticks 1000 --shot-every 64 --size 160x90 -- --scene character
+          $showcase -- --shot "$RUNNER_TEMP/skid.png" --ticks 960 --shot-every 64 --size 160x90 -- --scene drive
+          # The skid pad: the simulation alone, then a capture long enough for the
+          # smoke emitters to take turns once (a lap is 5.08 s), and the sweeping camera.
+          $showcase -- --headless --ticks 200 -- --scene drive --pad
+          $showcase -- --shot "$RUNNER_TEMP/drive-pad.png" --ticks 400 --size 320x180 -- --scene drive --pad
+          $showcase -- --shot "$RUNNER_TEMP/drive-sweep.png" --ticks 120 --size 320x180 -- --scene drive --pad --camera sweep
+          # Alternate views, and a sequence of pictures.
+          $showcase -- --shot "$RUNNER_TEMP/drive-bend.png" --ticks 120 --size 320x180 -- --scene drive --camera bend
+          $showcase -- --shot "$RUNNER_TEMP/drive-cut.png" --ticks 320 --size 320x180 -- --scene drive --camera cut
+          $showcase -- --shot "$RUNNER_TEMP/stairs.png" --ticks 60 --size 320x180 -- --scene character --camera stairs
+          $showcase -- --shot "$RUNNER_TEMP/pf.png" --tick-rate 60 --ticks 9 --shot-every 3 --size 400x225 -- --scene platformer
+          # The physics scene with its camera held still (the wrecking GIF).
+          $showcase -- --shot "$RUNNER_TEMP/wrecking-steady.png" --ticks 64 --size 320x180 -- --scene wrecking --steady
+          # Refused: an unknown camera, and a road camera on the pad.
+          refused $showcase -- --shot "$RUNNER_TEMP/x.png" --ticks 2 --size 320x180 -- --scene drive --camera bogus
+          refused $showcase -- --shot "$RUNNER_TEMP/x.png" --ticks 2 --size 320x180 -- --scene drive --pad --camera bend
+          refused $showcase -- --shot "$RUNNER_TEMP/x.png" --ticks 2 --size 320x180 -- --scene character --camera bogus
           $showcase -- --headless --ticks 192 -- --scene physics
           $showcase -- --headless --ticks 256 -- --scene wrecking
           for scene in hero toon showroom effects day night hud physics wrecking; do
@@ -1571,7 +1653,10 @@ jobs:
           export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:?the runner image provided no NDK}}"
           cargo ndk -t x86_64 -o samples/input_echo/android/app/src/main/jniLibs             build -p renew-sample-input-echo --release
       - name: Package the APK
-        run: samples/input_echo/android/gradlew -p samples/input_echo/android assembleDebug
+        run: |
+          # Gradle 8.12 cannot read class files from the runner's default JDK 25.
+          export JAVA_HOME="${JAVA_HOME_17_X64:?the runner is missing JDK 17}"
+          samples/input_echo/android/gradlew -p samples/input_echo/android assembleDebug
       - name: Allow the runner to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"'             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
