@@ -6,7 +6,7 @@
 # a window on iOS.** The platform code revokes the surface on suspend
 # only under `cfg!(target_os = "android")`, on the argument that iOS
 # keeps it. That was reasoned about long before it was watched: the
-# determinism lane cannot watch it, because eleven headless
+# determinism lane cannot watch it, because twelve headless
 # command-line simulations never open a window or enter an event loop,
 # so no suspend event reaches the handler at all.
 #
