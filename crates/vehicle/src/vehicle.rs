@@ -242,6 +242,11 @@ impl Vehicle {
     /// Builds the vehicle state for `chassis` (already in the world).
     pub(crate) fn new(chassis: BodyHandle, desc: &VehicleDesc) -> Result<Self, VehicleError> {
         desc.validate()?;
+        Ok(Self::from_validated(chassis, desc))
+    }
+
+    /// Build derived state once the wheel and axle references have been validated.
+    pub(crate) fn from_validated(chassis: BodyHandle, desc: &VehicleDesc) -> Self {
         let mut axle_of = vec![None; desc.wheels.len()];
         for (a, axle) in desc.axles.iter().enumerate() {
             for w in axle.wheels() {
@@ -287,7 +292,7 @@ impl Vehicle {
             })
             .collect();
         let start_gear = i32::from(desc.gearbox.mode == ShiftMode::Automatic);
-        Ok(Self {
+        Self {
             chassis,
             desc_digest: desc.digest(),
             peaks: desc.wheels.iter().map(|w| w.tyre.peaks()).collect(),
@@ -318,7 +323,7 @@ impl Vehicle {
                 ..Telemetry::default()
             },
             desc: desc.clone(),
-        })
+        }
     }
 
     /// Creates the chassis body and its colliders at `pose`, with the description's mass,
@@ -1236,10 +1241,13 @@ impl Vehicle {
         let mut center_rows: [Option<u16>; MAX_AXLES] = [None; MAX_AXLES];
         if scratch.driven.len() >= 2 {
             let first = scratch.driven[0].0;
-            for (j, &(k, _)) in scratch.driven.iter().enumerate().skip(1) {
-                if j >= center_rows.len() {
-                    break;
-                }
+            for (j, &(k, _)) in scratch
+                .driven
+                .iter()
+                .take(center_rows.len())
+                .enumerate()
+                .skip(1)
+            {
                 let carrier = |axle: usize| -> Fixed {
                     let a = &self.desc.axles[axle];
                     let n = Fixed::from_int(i32::try_from(axle_wheel_count(a)).unwrap_or(1));
@@ -1644,5 +1652,59 @@ fn digest_input(d: &mut Digest, input: &DriverInput) {
             d.write_i32(i32::from(g));
         }
         ShiftRequest::Park => d.write_u8(4),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use renew_rigid::{BodyDesc, ColliderDesc, WorldConfig};
+
+    #[test]
+    fn oversized_bodies_use_real_mass_for_wheel_forces() {
+        let mut world = World::new(WorldConfig::default());
+        let h = world.create_body(&BodyDesc::dynamic());
+        let side = Fixed::from_int(30);
+        world
+            .create_collider(
+                h,
+                &ColliderDesc::cuboid(Vec3::new(side, side, side))
+                    .with_mass(Fixed::from_int(10_000_000)),
+            )
+            .unwrap();
+        let body = world.body(h).unwrap();
+        assert_ne!(body.mass(), body.mass_fine().to_fixed());
+        let (mass, _) = solver_inverse(body);
+        assert!(mass.x < body.inverse_mass_fine());
+        assert_eq!(mass.x, mass.y);
+        assert_eq!(mass.y, mass.z);
+    }
+
+    #[test]
+    fn selecting_drive_preserves_forward_gear_and_obeys_reverse_lockout() {
+        let mut d = VehicleDesc::car();
+        d.gearbox.brake_reverses = true;
+        let mut car = Vehicle::new(BodyHandle::INVALID, &d).unwrap();
+        let drive = DriverInput {
+            shift: ShiftRequest::Gear(1),
+            ..Default::default()
+        };
+        let dt = Fixed::from_ratio(1, 64);
+        car.controls(&drive, Fixed::ZERO, dt);
+        assert_eq!(car.gear(), 1);
+        assert!(car.set_gear(-1));
+        car.controls(&drive, -Fixed::from_int(20), dt);
+        assert_eq!(car.gear(), -1);
+        assert_eq!(car.gearbox.pending(), PendingShift::Gear(1));
+        assert!(car.set_gear(-1));
+        car.controls(
+            &DriverInput {
+                throttle: Fixed::ONE,
+                ..Default::default()
+            },
+            Fixed::ZERO,
+            dt,
+        );
+        assert_eq!(car.gear(), 1);
     }
 }

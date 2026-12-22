@@ -269,3 +269,75 @@ impl std::error::Error for AiError {}
 pub(crate) fn unit(x: Fixed) -> Fixed {
     x.clamp(Fixed::ZERO, Fixed::ONE)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use renew_rng::{Seed, StreamId};
+    struct Game;
+    impl Conditions for Game {
+        fn condition(&mut self, condition: ConditionId, _: &mut Context<'_>) -> bool {
+            condition == ConditionId(1)
+        }
+    }
+    impl StateHooks for Game {}
+    impl Tasks for Game {
+        fn run(&mut self, _: TaskId, _: &mut TaskCall, _: &mut Context<'_>) -> Status {
+            Status::Success
+        }
+    }
+    #[test]
+    fn default_hooks_do_not_change_board_or_task_memory() {
+        let mut schema = BlackboardSchema::new();
+        let a = schema
+            .add_with_default("left", Scope::Agent, 1_i64)
+            .unwrap();
+        let b = schema
+            .add_with_default("right", Scope::Agent, 2_i64)
+            .unwrap();
+        let mut boards = Blackboards::new(schema);
+        let id = boards.add_agent();
+        let mut rng = Rng::new(Seed::from_u64(7), StreamId::from_name("hooks"));
+        let mut ctx = Context::new(&mut boards, id, &mut rng, 0);
+        let before = ctx.boards.digest();
+        let mut call = TaskCall::default();
+        call.memory[0] = 4;
+        Game.enter(StateId(1), &mut ctx);
+        Game.service(ServiceId(0), &mut ctx);
+        Game.transition(TaskId(1), &mut ctx);
+        assert_eq!(Game.run(TaskId(1), &mut call, &mut ctx), Status::Success);
+        Game.abort(TaskId(1), &mut call, &mut ctx);
+        assert_eq!(call.memory[0], 4);
+        assert_eq!(before, ctx.boards.digest());
+        assert!(Condition::NotGame(ConditionId(0)).evaluate(&mut Game, &mut ctx));
+        assert!(KeyCondition::equals(a, 1).evaluate(ctx.boards, id));
+        let pair = Condition::KeyPair(KeyPairCondition::new(a, Compare::Less, b));
+        let epoch = ctx.boards.epoch();
+        assert!(pair.evaluate(&mut Game, &mut ctx));
+        assert!(!pair.may_have_changed(&ctx, epoch));
+        ctx.boards.set(id, b, 0);
+        assert!(pair.may_have_changed(&ctx, epoch));
+        assert!(!pair.evaluate(&mut Game, &mut ctx));
+    }
+
+    #[test]
+    fn build_errors_name_the_affected_part() {
+        use AiError::*;
+        for (err, label) in [
+            (TooManyKeys, "key"),
+            (KeyMismatch, "schema"),
+            (InvalidHandle, "handle"),
+            (EmptyComposite { node: 3 }, "node 3"),
+            (MissingChild { node: 7 }, "node 7"),
+            (Unbalanced, "balance"),
+            (TooLarge, "index"),
+            (InvalidAbort { node: 2 }, "node 2"),
+            (InvalidParameter, "parameter"),
+            (InvalidCurve, "curve"),
+            (InvalidMachine, "state"),
+            (TooManyFacts, "fact"),
+        ] {
+            assert!(err.to_string().contains(label));
+        }
+    }
+}

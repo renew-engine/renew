@@ -938,6 +938,17 @@ mod tests {
         let cost = world.path_cost(v(7, 2), v(2, 7)).unwrap();
         let straight = v(7, 2).distance(v(2, 7));
         assert!(cost > straight);
+        let mut blocked = AreaFilter::new();
+        blocked.set_walkable(1, false);
+        let mut world = NavMeshWorld::new(
+            &mesh,
+            &blocked,
+            &mut search,
+            &mut path,
+            Fixed::ONE,
+            Fixed::ZERO,
+        );
+        assert!(world.path_cost(v(7, 2), v(2, 7)).is_none());
     }
 
     #[test]
@@ -1032,5 +1043,136 @@ mod tests {
             ),
             Err(AiError::InvalidParameter)
         );
+    }
+
+    #[test]
+    fn donut_radii_include_endpoints_or_midpoint_and_require_the_target() {
+        struct OffMesh;
+        impl QueryWorld for OffMesh {
+            fn project(&mut self, _: Vec3) -> Option<Vec3> {
+                None
+            }
+        }
+        let around = QueryContext::Target;
+        let donut = |rings, per_ring| Generator::Donut {
+            around,
+            inner: Fixed::ONE,
+            outer: Fixed::from_int(3),
+            rings,
+            per_ring,
+        };
+        let run = |generator| EnvQuery::new(generator, vec![], QueryPick::Best);
+        let ring = |count| Generator::Ring {
+            around,
+            radius: Fixed::ONE,
+            count,
+        };
+        let grid = |spacing| Generator::Grid {
+            around,
+            half_extent: Fixed::ONE,
+            spacing,
+        };
+        assert_eq!(run(donut(0, 5)), Err(AiError::InvalidParameter));
+        assert_eq!(run(donut(255, 255)), Err(AiError::TooLarge));
+        assert_eq!(run(ring(0)), Err(AiError::InvalidParameter));
+        assert_eq!(run(grid(Fixed::ZERO)), Err(AiError::InvalidParameter));
+        let mut input = QueryInput {
+            querier: Vec3::ZERO,
+            forward: Vec3::Z,
+            target: None,
+            items: &[],
+        };
+        let mut scratch = QueryScratch::new();
+        for generator in [donut(1, 3), ring(3), grid(Fixed::ONE)] {
+            assert!(
+                run(generator)
+                    .unwrap()
+                    .run(&input, &mut QueryWorldDefault, &mut scratch, &mut rng())
+                    .is_none()
+            );
+            assert!(scratch.is_empty());
+        }
+        input.target = Some(Vec3::ZERO);
+        for (rings, radii) in [(1, &[2][..]), (2, &[1, 3][..])] {
+            let q = run(donut(rings, 4)).unwrap();
+            assert!(
+                q.run(&input, &mut QueryWorldDefault, &mut scratch, &mut rng())
+                    .is_some()
+            );
+            assert_eq!(scratch.len(), 4 * radii.len());
+            for (i, (item, _)) in scratch.results().enumerate() {
+                assert!(
+                    (item.position.length() - Fixed::from_int(radii[i / 4])).abs()
+                        < Fixed::from_milli(2)
+                );
+            }
+        }
+        assert!(
+            run(ring(2))
+                .unwrap()
+                .run(&input, &mut OffMesh, &mut scratch, &mut rng())
+                .is_none()
+        );
+        assert_eq!(scratch.generated(), 0);
+    }
+
+    #[test]
+    fn equal_path_costs_preserve_input_order_and_inspection_labels() {
+        let items = [
+            QueryItem {
+                position: Vec3::Y,
+                entity: Some(EntityId(3)),
+            },
+            QueryItem {
+                position: -Vec3::Y,
+                entity: None,
+            },
+        ];
+        let input = QueryInput {
+            querier: Vec3::ZERO,
+            forward: Vec3::Z,
+            target: Some(Vec3::Y),
+            items: &items,
+        };
+        let from = QueryContext::Querier;
+        let test = QueryTest::score(TestKind::PathCost { from }, Curve::linear(), Fixed::ONE);
+        let query = |tests| EnvQuery::new(Generator::Items, tests, QueryPick::Best);
+        assert_eq!(query(vec![test.clone(); 65536]), Err(AiError::TooLarge));
+        let mut invalid = test.clone();
+        invalid.score.as_mut().unwrap().range = Some((Fixed::ONE, Fixed::ONE));
+        assert_eq!(query(vec![invalid]), Err(AiError::InvalidParameter));
+        let extra = QueryTest::score(TestKind::Game(InputId(0)), Curve::linear(), Fixed::ZERO);
+        let q = query(vec![test.clone(), extra.clone()]).unwrap();
+        assert_eq!(q.tests(), &[test, extra]);
+        let mut scratch = QueryScratch::new();
+        let mut world = QueryWorldDefault;
+        assert_eq!(
+            q.run(&input, &mut world, &mut scratch, &mut rng()),
+            Some(items[0])
+        );
+        let mut debug = DebugSnapshot::new();
+        scratch.inspect(&mut debug);
+        assert_eq!(debug.name(&debug.lines()[0]), "entity");
+        assert_eq!(debug.name(&debug.lines()[1]), "point");
+        for (direction, x) in [
+            (Direction::TowardTarget, Fixed::ONE),
+            (Direction::FromTarget, -Fixed::ONE),
+        ] {
+            assert_eq!(
+                measure(
+                    &TestKind::Dot {
+                        direction,
+                        from,
+                        planar: false
+                    },
+                    &input,
+                    &items[0],
+                    &mut world
+                ),
+                Some(x)
+            );
+        }
+        assert!(world.clear(Vec3::ZERO, Vec3::Y));
+        assert_eq!(world.value(InputId(0), &items[0]), Fixed::ZERO);
     }
 }

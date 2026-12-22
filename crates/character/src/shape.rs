@@ -172,16 +172,10 @@ mod tests {
         let c = CharacterShape::capsule(Fixed::from_milli(300), Fixed::from_milli(1800));
         assert!(c.is_valid());
         assert!(near(c.half_height(), Fixed::from_milli(900)));
-        match c.to_rigid() {
-            Shape::Capsule {
-                half_height,
-                radius,
-            } => {
-                assert!(near(half_height, Fixed::from_milli(600)));
-                assert_eq!(radius, Fixed::from_milli(300));
-            }
-            other => panic!("unexpected {other:?}"),
-        }
+        assert!(
+            matches!(c.to_rigid(), Shape::Capsule { half_height, radius }
+            if near(half_height, Fixed::from_milli(600)) && radius == Fixed::from_milli(300))
+        );
     }
 
     #[test]

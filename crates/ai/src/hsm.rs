@@ -322,9 +322,7 @@ impl MachineBuilder {
         let mut stack: Vec<u16> = tops.iter().rev().copied().collect();
         while let Some(s) = stack.pop() {
             order.push(s);
-            if let Some(list) = children.get(usize::from(s)) {
-                stack.extend(list.iter().rev().copied());
-            }
+            stack.extend(children[usize::from(s)].iter().rev().copied());
         }
         let max_depth = nodes.iter().map(|n| n.depth).max().unwrap_or(0);
 
@@ -655,9 +653,7 @@ impl StateMachine {
     /// active as of the instance's latest call.
     pub fn inspect(&self, inst: &MachineInstance, out: &mut DebugSnapshot) {
         for &s in &self.order {
-            let Some(node) = self.node(s) else {
-                continue;
-            };
+            let node = &self.nodes[usize::from(s)];
             let active = inst.active.get(usize::from(node.depth)) == Some(&StateId(s));
             let value = if active {
                 let entered = inst.entered_at.get(usize::from(s)).copied().unwrap_or(0);
@@ -693,7 +689,20 @@ impl StateMachine {
 
     /// Whether `inst` was made by a machine of this shape.
     fn fits(&self, inst: &MachineInstance) -> bool {
-        inst.entered_at.len() == self.nodes.len() && inst.history.len() == self.nodes.len()
+        if inst.entered_at.len() != self.nodes.len() || inst.history.len() != self.nodes.len() {
+            return false;
+        }
+        // A definition can change its hierarchy without changing its size.
+        // Never keep a path that skips an ancestor in the new definition.
+        let mut parent = NONE;
+        for &StateId(state) in &inst.active {
+            if self.parent_of(state) != parent {
+                return false;
+            }
+            parent = state;
+        }
+        // A running path must still end at a leaf.
+        !self.is_composite(StateId(parent))
     }
 
     /// How many active states a transition from `from` to `to` keeps: everything down to the
@@ -722,26 +731,23 @@ impl StateMachine {
         event: Option<EventId>,
         hooks: &mut H,
         ctx: &mut Context<'_>,
-    ) -> Option<usize> {
+    ) -> Option<&Transition> {
         for &state in inst.active.iter().rev() {
-            let Some(node) = self.node(state.0) else {
-                continue;
-            };
+            let node = &self.nodes[usize::from(state.0)];
             let entered = inst
                 .entered_at
                 .get(usize::from(state.0))
                 .copied()
                 .unwrap_or(0);
             let since = ctx.tick.saturating_sub(entered);
-            for i in node.first_transition as usize..node.end_transition as usize {
-                let Some(t) = self.transitions.get(i) else {
-                    break;
-                };
+            // The builder partitions this immutable table by source state.
+            let range = node.first_transition as usize..node.end_transition as usize;
+            for t in &self.transitions[range] {
                 if t.event != event || since < u64::from(t.after) {
                     continue;
                 }
                 if t.guard.is_none_or(|g| g.evaluate(hooks, ctx)) {
-                    return Some(i);
+                    return Some(t);
                 }
             }
         }
@@ -768,13 +774,11 @@ impl StateMachine {
     fn fire<H: StateHooks>(
         &self,
         inst: &mut MachineInstance,
-        transition: usize,
+        t: &Transition,
         hooks: &mut H,
         ctx: &mut Context<'_>,
     ) {
-        if let Some(t) = self.transitions.get(transition) {
-            self.transfer(inst, t.from.0, t.to.0, t.action, hooks, ctx);
-        }
+        self.transfer(inst, t.from.0, t.to.0, t.action, hooks, ctx);
     }
 
     /// Leave, run the action, enter: the body of every transition.
@@ -816,14 +820,10 @@ impl StateMachine {
                 Some(History::Deep) => leaf,
                 _ => continue,
             };
-            if let Some(slot) = inst.history.get_mut(usize::from(state)) {
-                *slot = record;
-            }
+            inst.history[usize::from(state)] = record;
         }
-        while inst.active.len() > keep {
-            if let Some(state) = inst.active.pop() {
-                hooks.exit(state, ctx);
-            }
+        for state in inst.active.drain(keep..).rev() {
+            hooks.exit(state, ctx);
         }
     }
 
@@ -836,14 +836,10 @@ impl StateMachine {
         hooks: &mut H,
         ctx: &mut Context<'_>,
     ) {
-        let Some(node) = self.node(target) else {
-            return;
-        };
+        // The builder validates initial children and transitions. force checks
+        // its target and descend only restores history below the active leaf.
         let start = inst.active.len();
-        let end = usize::from(node.depth) + 1;
-        if end <= start {
-            return;
-        }
+        let end = usize::from(self.nodes[usize::from(target)].depth) + 1;
         inst.active.resize(end, StateId(NONE));
         let mut cur = target;
         while let Some(n) = self.node(cur) {
@@ -856,9 +852,7 @@ impl StateMachine {
         }
         for depth in start..end {
             let state = inst.active[depth];
-            if let Some(at) = inst.entered_at.get_mut(usize::from(state.0)) {
-                *at = ctx.tick;
-            }
+            inst.entered_at[usize::from(state.0)] = ctx.tick;
             hooks.enter(state, ctx);
         }
     }
@@ -872,22 +866,23 @@ impl StateMachine {
         ctx: &mut Context<'_>,
     ) {
         while let Some(&StateId(cur)) = inst.active.last() {
-            let Some(node) = self.node(cur) else {
-                return;
-            };
+            let node = &self.nodes[usize::from(cur)];
             if node.initial == NONE {
                 return;
             }
-            let record = inst.history.get(usize::from(cur)).copied().unwrap_or(NONE);
-            let next = match node.history {
-                History::Shallow | History::Deep if record != NONE => record,
-                _ => node.initial,
-            };
-            let before = inst.active.len();
-            self.enter_chain(inst, next, hooks, ctx);
-            if inst.active.len() == before {
-                return;
+            let record = inst.history[usize::from(cur)];
+            // A reloaded hierarchy may have moved the remembered state.
+            let mut next = node.initial;
+            if record != NONE && node.history != History::None {
+                let mut ancestor = self.parent_of(record);
+                while node.history == History::Deep && ancestor != NONE && ancestor != cur {
+                    ancestor = self.parent_of(ancestor);
+                }
+                if ancestor == cur {
+                    next = record;
+                }
             }
+            self.enter_chain(inst, next, hooks, ctx);
         }
     }
 }
@@ -1345,5 +1340,113 @@ mod tests {
         assert_eq!(m.tick(&mut inst, &mut log, &mut world.ctx(1)), 3);
         assert_eq!(inst.leaf(), Some(d));
         assert_eq!(inst.pending(), &[] as &[EventId]);
+    }
+
+    #[test]
+    fn forcing_starting_and_stopping_keep_the_chain_and_queue_coherent() {
+        let mut b = MachineBuilder::default();
+        let root = b.state("root", None);
+        let leaf = b.state("child", Some(root));
+        let m = b.event_capacity(2).build().unwrap();
+        assert_eq!(m.transition_count(), 0);
+        assert_eq!(m.depth(root), Some(0));
+        assert_eq!(m.depth(leaf), Some(1));
+        let mut w = World::new();
+        let mut log = Log::default();
+        let mut inst = m.instance();
+        assert!(!inst.is_started());
+        m.force(&mut inst, leaf, &mut log, &mut w.ctx(0)).unwrap();
+        assert!(inst.is_started());
+        assert_eq!(inst.active(), &[root, leaf]);
+        let before = inst.digest();
+        inst.post(GO);
+        assert_ne!(before, inst.digest());
+        inst.clear_events();
+        assert_eq!(before, inst.digest());
+        m.start(&mut inst, &mut log, &mut w.ctx(1));
+        assert_eq!(ids(&log.take()), "+0 +1 -1 -0 +0 +1 ");
+        m.stop(&mut inst, &mut log, &mut w.ctx(2));
+        assert!(!inst.is_started());
+        assert_eq!(inst.active(), []);
+        let mut small = MachineBuilder::new();
+        small.state("one", None);
+        let other = small.build().unwrap();
+        other.start(&mut inst, &mut log, &mut w.ctx(3));
+        assert_eq!(inst.active(), &[root]);
+        m.stop(&mut inst, &mut log, &mut w.ctx(4));
+        assert_eq!(inst.active(), []);
+        other.tick(&mut inst, &mut log, &mut w.ctx(5));
+        assert_eq!(inst.active(), &[root]);
+    }
+    #[test]
+    fn builder_rejects_bad_history_and_exhausted_ids() {
+        let mut b = MachineBuilder::default();
+        b.state("root", None);
+        b.history(StateId(1), History::Deep);
+        assert_eq!(b.build().unwrap_err(), AiError::InvalidMachine);
+        let mut b = MachineBuilder::default();
+        for _ in 0..NONE {
+            b.state("", None);
+        }
+        assert_eq!(b.state("over", None), StateId(NONE));
+        assert_eq!(b.state("still over", None), StateId(NONE));
+        assert_eq!(b.build().unwrap_err(), AiError::TooLarge);
+    }
+
+    #[test]
+    fn stopping_twice_and_forcing_a_parent_only_exit_live_states() {
+        let mut b = MachineBuilder::new();
+        let root = b.state("root", None);
+        let child = b.state("child", Some(root));
+        let m = b.build().unwrap();
+        let mut inst = m.instance();
+        let mut w = World::new();
+        let mut log = Log::default();
+        m.start(&mut inst, &mut log, &mut w.ctx(0));
+        m.force(&mut inst, root, &mut log, &mut w.ctx(1)).unwrap();
+        assert_eq!(inst.active(), &[root, child]);
+        assert_eq!(ids(&log.take()), "+0 +1 -1 -0 +0 +1 ");
+        m.stop(&mut inst, &mut log, &mut w.ctx(2));
+        m.stop(&mut inst, &mut log, &mut w.ctx(3));
+        assert_eq!(ids(&log.take()), "-1 -0 ");
+    }
+
+    #[test]
+    fn history_for_an_unrelated_state_cannot_redirect_a_new_hierarchy() {
+        let mut b = MachineBuilder::new();
+        let root = b.state("root", None);
+        b.state("old", Some(root));
+        b.state("outside", None);
+        b.history(root, History::Deep);
+        let old = b.build().unwrap();
+        let mut inst = old.instance();
+        let mut world = World::new();
+        let mut log = Log::default();
+        old.start(&mut inst, &mut log, &mut world.ctx(1));
+        let mut running = inst.clone();
+        old.stop(&mut inst, &mut log, &mut world.ctx(2));
+
+        let mut b = MachineBuilder::new();
+        let root = b.state("root", None);
+        b.state("outside", None);
+        let child = b.state("new", Some(root));
+        b.history(root, History::Deep);
+        let new = b.build().unwrap();
+        new.start(&mut inst, &mut log, &mut world.ctx(3));
+        assert_eq!(inst.active(), &[root, child]);
+        new.tick(&mut running, &mut log, &mut world.ctx(4));
+        assert_eq!(running.active(), &[root, child]);
+
+        // Keeping both ancestors but giving the old leaf a child also
+        // invalidates the path, even though its entire prefix still fits.
+        let mut b = MachineBuilder::new();
+        let root = b.state("root", None);
+        let branch = b.state("old", Some(root));
+        let leaf = b.state("new", Some(branch));
+        let expanded = b.build().unwrap();
+        old.start(&mut running, &mut log, &mut world.ctx(5));
+        assert_eq!(running.active(), &[root, branch]);
+        expanded.tick(&mut running, &mut log, &mut world.ctx(6));
+        assert_eq!(running.active(), &[root, branch, leaf]);
     }
 }

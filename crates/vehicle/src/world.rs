@@ -96,13 +96,8 @@ impl VehicleWorld {
         pose: Transform3,
     ) -> Result<VehicleHandle, VehicleError> {
         let body = Vehicle::create_chassis(world, desc, pose)?;
-        match Vehicle::new(body, desc) {
-            Ok(vehicle) => Ok(self.insert(vehicle)),
-            Err(e) => {
-                world.remove_body(body);
-                Err(e)
-            }
-        }
+        // create_chassis validated this same immutable description.
+        Ok(self.insert(Vehicle::from_validated(body, desc)))
     }
 
     /// Makes a vehicle of an existing dynamic body, which keeps its own colliders and mass

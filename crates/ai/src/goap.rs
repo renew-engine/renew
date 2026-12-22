@@ -683,16 +683,13 @@ impl Planner {
 
     /// Continue the search for at most `budget` expansions and return where it stands. Once the
     /// search has finished this returns its final status without doing anything.
+    /// Pass the same domain as to [`Self::begin`]. If its action count changes during
+    /// the search, the planner stops with [`PlanStatus::NoPlan`].
     pub fn advance(&mut self, domain: &Domain, budget: u32) -> PlanStatus {
         if self.status != PlanStatus::Searching {
             return self.status;
         }
-        let same = domain.actions.len() == self.costs.len();
-        debug_assert!(
-            same,
-            "planner advanced with another domain than it began with"
-        );
-        if !same {
+        if domain.actions.len() != self.costs.len() {
             self.status = PlanStatus::NoPlan;
             return self.status;
         }
@@ -1059,7 +1056,8 @@ impl PlanRunner {
     }
 
     /// Decide and act for one tick (see [`PlanRunner`] for the order of things). `world` is the
-    /// agent's view of the facts now.
+    /// agent's view of the facts now. Pass the same domain as to [`Self::new`].
+    /// If its action or goal count differs, returns [`Status::Failure`] without running a task.
     pub fn tick<G: Tasks + PlannerHooks>(
         &mut self,
         domain: &Domain,
@@ -1174,10 +1172,8 @@ impl PlanRunner {
 
     /// Whether this runner was made for a domain of this shape.
     fn fits(&self, domain: &Domain) -> bool {
-        let ok = self.cooldown_until.len() == domain.actions.len()
-            && self.retry_at.len() == domain.goals.len();
-        debug_assert!(ok, "plan runner used with another domain");
-        ok
+        self.cooldown_until.len() == domain.actions.len()
+            && self.retry_at.len() == domain.goals.len()
     }
 
     /// Whether the world still matches what the plan expects before the current step.
@@ -1195,9 +1191,8 @@ impl PlanRunner {
         ) else {
             return false;
         };
-        let Some(action) = domain.action(action) else {
-            return false;
-        };
+        // The plan holds indices from this domain and tick checked the action count.
+        let action = &domain.actions[usize::from(action)];
         let mut mask = needed;
         if self.running {
             mask &= !action.effects.mask;
@@ -1264,9 +1259,7 @@ impl PlanRunner {
 
         let mut prepared = false;
         for k in 0..self.order.len() {
-            let Some(&id) = self.order.get(k) else {
-                break;
-            };
+            let id = self.order[k];
             let i = usize::from(id);
             if current == Some(id) {
                 self.priority = self.priorities[i];
@@ -1296,9 +1289,8 @@ impl PlanRunner {
             }
             self.retry_at[i] = now.saturating_add(u64::from(self.config.retry_interval));
         }
-        if current.is_none() {
-            self.goal = None;
-        }
+        // Any current goal is included in order and returns inside the loop.
+        self.goal = None;
     }
 
     /// Fill the usable mask and the cost table for this round of planning.
@@ -1376,11 +1368,9 @@ impl PlanRunner {
             }
             Status::Failure => {
                 self.running = false;
-                if let Some(until) = self.cooldown_until.get_mut(usize::from(action)) {
-                    *until = ctx
-                        .tick
-                        .saturating_add(u64::from(self.config.fail_cooldown));
-                }
+                self.cooldown_until[usize::from(action)] = ctx
+                    .tick
+                    .saturating_add(u64::from(self.config.fail_cooldown));
                 self.release();
                 Status::Failure
             }
@@ -1711,7 +1701,7 @@ mod tests {
             let mut p = Planner::new();
             let mut out = Vec::new();
             let (status, cost) = p.plan(&d, start, goal, &[], &[], 10_000, &mut out);
-            let reference = brute(&d, start, goal, 4);
+            let reference = brute(&d, start, goal, out.len().max(4) as u32);
             if status == PlanStatus::Found {
                 found += 1;
                 // The plan is valid and costs what it says.
@@ -1725,9 +1715,7 @@ mod tests {
                 }
                 assert!(goal.satisfied_by(state), "seed {seed}");
                 assert_eq!(total, cost, "seed {seed}");
-                if out.len() <= 4 {
-                    assert_eq!(reference, Some(cost), "seed {seed}");
-                }
+                assert_eq!(reference, Some(cost), "seed {seed}");
             } else {
                 assert_eq!(status, PlanStatus::NoPlan, "seed {seed}");
             }
@@ -1994,5 +1982,104 @@ mod tests {
         );
         assert_eq!((s, c, out.len()), (PlanStatus::Found, int(16), 16));
         assert!(p.expanded() <= 32, "expanded {}", p.expanded());
+    }
+
+    #[test]
+    fn the_last_fact_bit_and_the_action_and_goal_limits_are_independent() {
+        let mut b = DomainBuilder::new();
+        for i in 0..MAX_FACTS {
+            b.fact(&format!("f{i}")).unwrap();
+        }
+        let top = Fact(63);
+        let action = GoapAction::new("", TaskId(0), int(1)).causes(top, true);
+        let goal = Goal::new("", FactSet::new().with(top, true), int(1));
+        b.action(action.clone()).unwrap();
+        b.goal(goal.clone()).unwrap();
+        let domain = b.build().unwrap();
+        assert_eq!(domain.goals(), core::slice::from_ref(&goal));
+        for _ in 1..NO_ACTION {
+            b.action(action.clone()).unwrap();
+        }
+        for _ in 1..NO_GOAL {
+            b.goal(goal.clone()).unwrap();
+        }
+        assert_eq!(b.action(action), Err(AiError::TooLarge));
+        assert_eq!(b.goal(goal), Err(AiError::TooLarge));
+    }
+
+    #[test]
+    fn a_tiny_planner_grows_and_reuses_its_table_after_stamp_wrap() {
+        use PlanStatus::{Found, Idle, NoPlan, OutOfBudget, Searching};
+        let d = woodland();
+        let mut p = Planner::with_capacity(1);
+        let mut out = Vec::new();
+        assert_eq!(Planner::default().advance(&d, 1), PlanStatus::Idle);
+        insert_slot(&mut [], 1, 2, 3);
+        assert_eq!(find_slot(&[], 1, 2), None);
+        p.pop_open();
+        assert_eq!(p.open.len(), 0);
+        p.stamp = u32::MAX;
+        let result = p.plan(
+            &d,
+            WorldState(0),
+            d.goals()[0].condition,
+            &[],
+            &[],
+            100,
+            &mut out,
+        );
+        assert_eq!(result, (PlanStatus::Found, int(5)));
+        assert_eq!(out, [0, 1]);
+        assert_eq!(p.stamp, 1);
+        assert!(p.table.len() > 2);
+        for (i, node) in p.nodes.iter().enumerate() {
+            assert_eq!(find_slot(&p.table, p.stamp, node.state.0), Some(i as u32));
+        }
+        assert_eq!(
+            [Idle, Searching, Found, NoPlan, OutOfBudget].map(PlanStatus::code),
+            [0, 1, 2, 3, 4]
+        );
+    }
+
+    #[test]
+    fn inspection_shows_finished_and_upcoming_actions_and_abort_is_idempotent() {
+        let domain = woodland();
+        let cfg = RunnerConfig::default();
+        let (mut r, mut p, mut w, mut g) = runner(&domain, cfg);
+        assert_eq!(r.config(), cfg);
+        let mut snapshot = DebugSnapshot::new();
+        r.inspect(&domain, &mut snapshot);
+        assert!(snapshot.is_empty());
+        let mut world = WorldState(0).with(RESTED, true);
+        assert!(!r.holds(&domain, world, &mut g, &mut w.ctx(0)));
+        g.results[0] = Status::Success;
+        assert_eq!(
+            r.tick(&domain, &mut p, world, &mut g, &mut w.ctx(1)),
+            Status::Running
+        );
+        r.inspect(&domain, &mut snapshot);
+        assert_eq!(snapshot.lines()[1].status, Some(Status::Success));
+        assert_eq!(snapshot.lines()[2].status, None);
+        world.set(AXE, true);
+        r.tick(&domain, &mut p, world, &mut g, &mut w.ctx(2));
+        r.abort(&mut g, &mut w.ctx(3));
+        r.abort(&mut g, &mut w.ctx(4));
+        assert_eq!(g.last(2), ["run 1 true 1", "abort 1"]);
+        assert!(r.goal().is_none());
+    }
+
+    #[test]
+    fn changing_domain_size_during_search_refuses_to_act() {
+        let d = woodland();
+        let other = DomainBuilder::new().build().unwrap();
+        let (mut runner, mut planner, mut world, mut game) = runner(&d, RunnerConfig::default());
+        let start = WorldState(0);
+        planner.begin(&d, start, d.goals()[0].condition, &[], &[], 10);
+        assert_eq!(planner.advance(&other, 5), PlanStatus::NoPlan);
+        assert_eq!(
+            runner.tick(&other, &mut planner, start, &mut game, &mut world.ctx(1)),
+            Status::Failure
+        );
+        assert_eq!(game.log.len(), 0);
     }
 }

@@ -631,9 +631,9 @@ impl Blackboards {
         } else {
             &mut self.agent_slots
         };
-        let Some(s) = table.get_mut(at) else {
-            return false;
-        };
+        // locate checked the live entry and schema slot. Each live entry
+        // has exactly schema.len() slots, including after reuse.
+        let s = &mut table[at];
         if s.value == value {
             return false;
         }
@@ -647,6 +647,10 @@ impl Blackboards {
     #[must_use]
     pub fn get_shared<T: BlackboardType>(&self, group: GroupId, key: Key<T>) -> Option<T> {
         self.group_entry(group)?;
+        let info = self.schema.keys.get(usize::from(key.slot))?;
+        if info.scope != Scope::Group || info.kind != T::KIND {
+            return None;
+        }
         let at = group.index as usize * self.schema.len() + usize::from(key.slot);
         self.group_slots
             .get(at)
@@ -667,9 +671,7 @@ impl Blackboards {
         }
         let at = group.index as usize * self.schema.len() + usize::from(key.slot);
         let value = value.into_value();
-        let Some(s) = self.group_slots.get_mut(at) else {
-            return false;
-        };
+        let s = &mut self.group_slots[at];
         if s.value == value {
             return false;
         }
@@ -851,9 +853,13 @@ impl KeyCondition {
 /// `value op operand`. Ordered comparisons need two numeric values of the same kind.
 fn compare(op: Compare, value: Value, operand: Value) -> bool {
     let set = !matches!(value, Value::None | Value::Bool(false));
-    let ordered = |f: fn(core::cmp::Ordering) -> bool| match (value.as_fixed(), operand.as_fixed())
-    {
-        (Some(a), Some(b)) if value.kind() == operand.kind() => f(a.cmp(&b)),
+    // Converting an i64 to fixed point can saturate, losing the ordering
+    // of adjacent values near either end of the range.
+    let ordered = |f: fn(core::cmp::Ordering) -> bool| match (value, operand) {
+        (Value::Int(a), Value::Int(b)) => f(a.cmp(&b)),
+        (Value::Fixed(a), Value::Fixed(b)) => f(a.cmp(&b)),
+        (Value::Enum(a), Value::Enum(b)) => f(a.cmp(&b)),
+        (Value::Bool(a), Value::Bool(b)) => f(a.cmp(&b)),
         _ => false,
     };
     match op {
@@ -1067,5 +1073,126 @@ mod tests {
   key 2 spot = unset
 "
         );
+    }
+
+    #[test]
+    fn foreign_slots_cannot_reach_the_next_group() {
+        let mut schema = BlackboardSchema::new();
+        let k = schema.add::<i64>("target", Scope::Group).unwrap();
+        let mut boards = Blackboards::new(schema.clone());
+        let next = schema.add::<i64>("far", Scope::Group).unwrap();
+        let first = boards.add_group();
+        let second = boards.add_group();
+        assert!(boards.set_shared(second, k, 10));
+        assert!(!boards.set_shared(first, next, 3));
+        assert_eq!(boards.get_shared(first, next), None);
+        assert_eq!(boards.get_shared(second, k), Some(10));
+    }
+    #[test]
+    fn ordering_uses_the_entire_integer_range() {
+        assert!(compare(
+            Compare::Greater,
+            Value::Int(i64::MAX),
+            Value::Int(i64::MAX - 1)
+        ));
+        assert!(compare(
+            Compare::Less,
+            Value::Int(i64::MIN),
+            Value::Int(i64::MIN + 1)
+        ));
+    }
+
+    #[test]
+    fn stale_agents_and_recycled_groups_cannot_observe_or_write_each_other() {
+        let mut schema = BlackboardSchema::new();
+        assert!(schema.is_empty());
+        let target = schema.add::<bool>("target", Scope::Group).unwrap();
+        let hidden = schema
+            .add_with_default("hidden", Scope::Agent, true)
+            .unwrap();
+        assert_eq!(
+            schema.add::<bool>("target", Scope::Agent),
+            Err(AiError::TooManyKeys)
+        );
+        assert_eq!(schema.key::<bool>("target"), Some(target));
+        assert_eq!(schema.key::<i64>("target"), None);
+        assert_eq!(format!("{target:?}"), "Key(0)");
+        assert_eq!(Clone::clone(&target), target);
+        let mut b = Blackboards::new(schema);
+        let a = b.add_agent();
+        let other = b.add_agent();
+        let g = b.add_group();
+        assert_eq!(b.get_shared(g, hidden), None);
+        assert!(!b.set_shared(g, hidden, false));
+        assert!(b.set_group(a, Some(g)));
+        assert_eq!(b.group_of(a), Some(g));
+        let epoch = b.epoch();
+        assert!(b.set_group(a, Some(g)));
+        assert_eq!(epoch, b.epoch());
+        assert!(b.set_shared(g, target, true));
+        assert!(!b.set_shared(g, target, true));
+        assert!(b.is_set(a, target));
+        assert!(!b.set_value(a, u16::MAX, Value::None));
+        let before = b.digest();
+        assert!(b.remove_group(g));
+        assert_ne!(before, b.digest());
+        assert_eq!(b.group_of(a), None);
+        assert!(!b.remove_group(g));
+        assert!(!b.is_set(a, target));
+        let g2 = b.add_group();
+        assert_ne!(g, g2);
+        assert!(!b.set_group(a, Some(g)));
+        assert!(!b.set_shared(g, target, true));
+        assert!(b.remove_agent(a));
+        assert!(!b.remove_agent(a));
+        assert!(!b.set(a, hidden, false));
+        assert!(!b.set_group(a, Some(g2)));
+        assert!(b.changed_since(a, target.slot, b.epoch()));
+        let mut snapshot = DebugSnapshot::new();
+        b.inspect(a, &mut snapshot);
+        assert!(snapshot.is_empty());
+        assert_eq!(b.agent_count(), 1);
+        assert!(b.is_set(other, hidden));
+    }
+
+    #[test]
+    fn value_tags_and_numeric_conversions_remain_distinct() {
+        let mut hashes = std::collections::BTreeSet::new();
+        for (v, k) in [
+            (Value::Bool(true), ValueKind::Bool),
+            (Value::Int(1), ValueKind::Int),
+            (Value::Fixed(Fixed::ONE), ValueKind::Fixed),
+            (Value::Vec2(Vec2::ZERO), ValueKind::Vec2),
+            (Value::Vec3(Vec3::ZERO), ValueKind::Vec3),
+            (Value::Angle(Angle::ZERO), ValueKind::Angle),
+            (Value::Enum(1), ValueKind::Enum),
+        ] {
+            assert_eq!(v.kind(), Some(k));
+            let mut d = Digest::new();
+            v.write_digest(&mut d);
+            assert!(hashes.insert(d.finish()));
+            assert_ne!(v.to_string(), "");
+        }
+        assert_eq!(Value::Int(-2).as_fixed(), Some(-Fixed::TWO));
+        assert_eq!(Value::Bool(true).as_fixed(), Some(Fixed::ONE));
+        assert_eq!(Value::Bool(false).as_fixed(), Some(Fixed::ZERO));
+        assert_eq!(Value::Enum(2).as_fixed(), Some(Fixed::TWO));
+        assert!(compare(
+            Compare::GreaterOrEqual,
+            Value::Enum(3),
+            Value::Enum(3)
+        ));
+        assert!(compare(
+            Compare::Greater,
+            Value::Fixed(Fixed::ONE),
+            Value::Fixed(Fixed::ZERO)
+        ));
+        assert!(compare(
+            Compare::Less,
+            Value::Bool(false),
+            Value::Bool(true)
+        ));
+        assert!(!compare(Compare::Greater, Value::Int(9), Value::Enum(3)));
+        assert!(compare(Compare::NotEqual, Value::Int(3), Value::Enum(3)));
     }
 }

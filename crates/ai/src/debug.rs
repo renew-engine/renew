@@ -238,4 +238,25 @@ mod tests {
         s.clear();
         assert!(s.is_empty());
     }
+
+    #[test]
+    fn rounded_value_carries_into_whole_part() {
+        let mut s = DebugSnapshot::new();
+        for kind in [DebugKind::Token, DebugKind::Percept, DebugKind::Item] {
+            s.push(
+                0,
+                kind,
+                0,
+                false,
+                None,
+                Fixed::ONE - Fixed::from_bits(1),
+                "edge",
+            );
+        }
+        assert_eq!(s.len(), 3);
+        let description = s.to_string();
+        for name in ["token", "percept", "item"] {
+            assert!(description.contains(&format!("{name} 0 edge = 1.000")));
+        }
+    }
 }

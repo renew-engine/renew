@@ -213,7 +213,6 @@ pub struct MovementEvents {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Movement {
     settings: MovementSettings,
-    crouching: bool,
     standing_shape: Option<CharacterShape>,
     jump_was_held: bool,
     buffer_left: Fixed,
@@ -229,7 +228,6 @@ impl Movement {
     pub fn new(settings: MovementSettings) -> Self {
         Self {
             settings,
-            crouching: false,
             standing_shape: None,
             jump_was_held: false,
             buffer_left: Fixed::ZERO,
@@ -254,7 +252,7 @@ impl Movement {
     /// Whether the character is crouched.
     #[must_use]
     pub fn is_crouching(&self) -> bool {
-        self.crouching
+        self.standing_shape.is_some()
     }
 
     /// Whether a jump is still rising under the variable-height rules.
@@ -350,7 +348,7 @@ impl Movement {
         let up = character.up();
         let ground = *character.ground();
         let grounded = ground.state == GroundState::Grounded;
-        let top = if self.crouching {
+        let top = if self.standing_shape.is_some() {
             s.crouch_speed
         } else if grounded {
             s.walk_speed
@@ -466,28 +464,22 @@ impl Movement {
         } else {
             self.settings.crouch_anchor_in_air
         };
-        if want && !self.crouching {
+        if want && self.standing_shape.is_none() {
             let Some(crouch) = self.settings.crouch_shape else {
                 return;
             };
             let standing = character.shape();
             if character.try_set_shape(world, crouch, anchor).is_ok() {
-                self.crouching = true;
                 self.standing_shape = Some(standing);
                 events.crouched = true;
             }
-        } else if !want && self.crouching {
-            let Some(standing) = self.standing_shape else {
-                self.crouching = false;
-                return;
-            };
+        } else if !want && let Some(standing) = self.standing_shape {
             let stood = character.try_set_shape(world, standing, anchor).is_ok()
                 || (anchor != ShapeAnchor::Feet
                     && character
                         .try_set_shape(world, standing, ShapeAnchor::Feet)
                         .is_ok());
             if stood {
-                self.crouching = false;
                 self.standing_shape = None;
                 events.stood_up = true;
             } else {
@@ -536,7 +528,7 @@ impl Movement {
     pub fn digest(&self) -> u64 {
         let mut d = Digest::new();
         self.settings.write_digest(&mut d);
-        d.write_bool(self.crouching);
+        d.write_bool(self.standing_shape.is_some());
         write_shape(&mut d, self.standing_shape);
         d.write_bool(self.jump_was_held);
         d.write_fixed(self.buffer_left);

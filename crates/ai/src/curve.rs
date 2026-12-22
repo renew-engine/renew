@@ -300,4 +300,24 @@ mod tests {
         assert!(near(cubic.evaluate(f(250)), f(438)));
         assert!(near(cubic.evaluate(f(750)), f(563)));
     }
+
+    #[test]
+    fn step_includes_its_threshold_and_degenerate_curves_are_refused() {
+        let step = Curve::Step {
+            threshold: Fixed::HALF,
+            below: Fixed::ZERO,
+            above: Fixed::ONE,
+        };
+        assert_eq!(
+            step.evaluate(Fixed::HALF - Fixed::from_bits(1)),
+            Fixed::ZERO
+        );
+        assert_eq!(step.evaluate(Fixed::HALF), Fixed::ONE);
+        let flat = Curve::Bell {
+            mean: Fixed::ZERO,
+            width: Fixed::ZERO,
+        };
+        assert_eq!(flat.validate(), Err(AiError::InvalidCurve));
+        assert_eq!(piecewise(&[], Fixed::HALF), Fixed::ZERO);
+    }
 }

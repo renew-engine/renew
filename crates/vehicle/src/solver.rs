@@ -296,9 +296,8 @@ impl Solver {
             v -= body.v.dot(row.n) + body.w.dot(row.rb);
         }
         for t in self.row_terms(row) {
-            if let Some(&w) = self.spins.get(usize::from(t.dof)) {
-                v += w.scale(t.coef);
-            }
+            // term() checked the index against the matching spin_inv entry.
+            v += self.spins[usize::from(t.dof)].scale(t.coef);
         }
         v
     }
@@ -354,9 +353,7 @@ impl Solver {
         let end = start.saturating_add(usize::try_from(row.term_count).unwrap_or(0));
         for k in start..end.min(self.terms.len()) {
             let t = self.terms[k];
-            if let Some(w) = self.spins.get_mut(usize::from(t.dof)) {
-                *w += t.gain.scale(delta);
-            }
+            self.spins[usize::from(t.dof)] += t.gain.scale(delta);
         }
     }
 
@@ -516,5 +513,49 @@ mod tests {
         // Momentum about the contact: m·v·r + I·ω conserved: 10·v·0.5 + ω = 10.
         let l = Fixed::from_int(5) * v + w;
         assert!((l - Fixed::from_int(10)).abs() < Fixed::from_ratio(1, 100));
+    }
+
+    #[test]
+    fn solver_rejects_excess_slots_and_does_not_accelerate_an_immovable_row() {
+        let mut s = Solver::default();
+        let zero = FineVec3::splat(Fine::ZERO);
+        for i in 0..=NO_BODY {
+            assert_eq!(
+                s.add_body(
+                    Vec3::ZERO,
+                    Vec3::ZERO,
+                    zero,
+                    FineMat3::from_diagonal(zero),
+                    Vec3::ZERO
+                ),
+                i
+            );
+        }
+        assert_eq!(s.bodies.len(), usize::from(NO_BODY));
+        let spin = s.add_spin(Fixed::ONE, Fine::ZERO);
+        s.term(spin, Fixed::ONE);
+        s.finish_row(
+            Fixed::ONE,
+            Fine::ZERO,
+            -Fixed::ONE,
+            Fixed::ONE,
+            Bound::Fixed,
+            Fixed::ZERO,
+        );
+        assert!(s.rows.is_empty() && s.terms.is_empty());
+        s.start_row(0, 1, Vec3::ZERO, Vec3::X);
+        s.term(17, Fixed::ONE);
+        assert!(s.terms.is_empty());
+        s.finish_row(
+            Fixed::ONE,
+            Fine::ZERO,
+            -Fixed::ONE,
+            Fixed::ONE,
+            Bound::Fixed,
+            Fixed::ZERO,
+        );
+        s.solve(4);
+        assert_eq!(s.velocity(0), Fixed::ZERO);
+        assert_eq!(s.lambda(0), Fixed::ZERO);
     }
 }
