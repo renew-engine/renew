@@ -440,4 +440,21 @@ mod tests {
         assert!(s.impulse_scale > FZERO && s.impulse_scale < FONE);
         assert!((s.mass_scale + s.impulse_scale - FONE).abs() <= Fine::from_bits(2));
     }
+
+    #[test]
+    fn rounding_saturation_and_solver_defaults() {
+        assert_eq!(round_shift(-7, 0), -7);
+        assert_eq!(sat64(i128::MIN), i64::MIN);
+        assert_eq!(
+            radians_to_angle(Fine::MIN),
+            Angle::from_radians(Fine::MIN.to_fixed())
+        );
+        assert_eq!(Rot::default(), Rot::IDENTITY);
+        assert_eq!(Xf::default(), Xf::IDENTITY);
+        let v = V2::from_vec2(Vec2::Y);
+        assert_eq!((-v).to_vec2(), -Vec2::Y);
+        let none = Softness::new(Fixed::ZERO, Fixed::ONE, Fixed::HALF);
+        assert_eq!(none.mass_scale, FONE);
+        assert_eq!(none.impulse_scale, FZERO);
+    }
 }

@@ -2313,3 +2313,283 @@ reason = "TyreEffects creates four ribbons and either four smoke instances or tw
 file = "samples/showcase/src/platformer/actors.rs"
 lines = [430]
 reason = "Minds::spawn appends one tree instance and stores its index on the creature. The scene never removes or reorders instances, and ticks each creature with the same Minds that spawned it."
+
+[[exempt]]
+file = "crates/tilemap/src/collision.rs"
+lines = [391]
+reason = "The rectangle builder only invokes rect_polygon for nonempty merged rectangles on a lattice grid, exactly its success preconditions."
+
+[[exempt]]
+file = "crates/tilemap/src/collision.rs"
+lines = [524, 525, 526, 527, 528, 529, 530, 531, 532, 533]
+reason = "Every retained one-way edge has strictly positive projection along the same tangent. A closed run would have zero total projection."
+
+[[exempt]]
+file = "crates/tilemap/src/collision.rs"
+lines = [633]
+reason = "The unique candidate list is the union of live and cached chunk keys. A candidate missing from the live layer must exist in the cache."
+
+[[exempt]]
+file = "crates/tilemap/src/collision/outline.rs"
+lines = [299, 317, 318, 319, 320, 321, 322, 323]
+reason = "Link assigns at most one successor and one predecessor to each segment. The open-run pass visits all paths, leaving only cycles that first revisit their start."
+
+[[exempt]]
+file = "crates/tilemap/src/collision/outline.rs"
+lines = [313]
+reason = "Opposite edges cancel before linking and zero-length edges never enter the graph. Every closed component has at least three corners after collinear simplification."
+
+[[exempt]]
+file = "crates/tilemap/src/collision/outline.rs"
+lines = [421]
+reason = "simplify_closed returns for fewer than three corners. A minimum over the remaining nonempty index range always exists."
+
+[[exempt]]
+file = "crates/tilemap/src/collision/rects.rs"
+lines = [218]
+reason = "In the alternating traversal from unmatched horizontal chords, every newly reached vertical chord is matched by maximality and its unique horizontal partner cannot have been reached through another vertical chord."
+
+[[exempt]]
+file = "crates/tilemap/src/edit.rs"
+lines = [168]
+reason = "Stamp bounds are checked before indexing the private width-by-height buffer, which is never shortened."
+
+[[exempt]]
+file = "crates/tilemap/src/edit.rs"
+lines = [423]
+reason = "An offset exceeding the signed coordinate range requires allocating and walking more than two billion stamp cells. Ordinary signed boundary clipping is covered separately."
+
+[[exempt]]
+file = "crates/tilemap/src/edit.rs"
+lines = [495]
+reason = "Rollback revisits only changes already applied to valid tile layers. Replaying a change cannot remove or retype a layer."
+
+[[exempt]]
+file = "crates/tilemap/src/grid.rs"
+lines = [592]
+reason = "The first and last corners differ along a positive tile dimension in each layout. Consecutive duplicates of zero-length hex sides have already been suppressed."
+
+[[exempt]]
+file = "crates/tilemap/src/layer.rs"
+lines = [119]
+reason = "Dense chunks allocate one slot per local cell. Modulo chunk addressing cannot select a slot beyond that fixed buffer."
+
+[[exempt]]
+file = "crates/tilemap/src/layer.rs"
+lines = [415]
+reason = "TileLayer removes a chunk with its last cell. The bounds scan cannot encounter an empty stored chunk."
+
+[[exempt]]
+file = "crates/tilemap/src/line.rs"
+lines = [78]
+reason = "The zero-length hex stroke converts the exact axial image of a representable endpoint back into that endpoint."
+
+[[exempt]]
+file = "crates/tilemap/src/query.rs"
+lines = [339]
+reason = "The coarse border parameter uses the same nonzero denominator as the preceding successful t_at call. At an exit crossing the interpolation fraction is between zero and one."
+
+[[exempt]]
+file = "crates/tilemap/src/query.rs"
+lines = [354]
+reason = "A cell entered through the preceding chunk has a representable side neighbour on the previous side of the border."
+
+[[exempt]]
+file = "crates/tilemap/src/terrain/mask.rs"
+lines = [314]
+reason = "A tile transform is a signed permutation of the axes. All eight peering directions map back to members of that same set."
+
+[[exempt]]
+file = "crates/tilemap/src/terrain/matcher.rs"
+lines = [157]
+reason = "Tile sets are inserted only with representable set indices, and stored terrain IDs are bounded by the validated tile count."
+
+[[exempt]]
+file = "crates/tilemap/src/terrain/matcher.rs"
+lines = [362]
+reason = "The nonzero weight sum is the sum of precisely the candidates walked. The residue modulo that sum must fall in one of their intervals."
+
+[[exempt]]
+file = "crates/tilemap/src/terrain/paint.rs"
+lines = [331]
+reason = "An absent shown terrain contributes a zero vote and returns before tie resolution. A newly painted terrain also returns before this lookup."
+
+[[exempt]]
+file = "crates/tilemap/src/tile.rs"
+lines = [248]
+reason = "Replacing transform bits preserves the nonzero set field. The packed tile cannot become zero."
+
+[[exempt]]
+file = "crates/tilemap/src/tileset.rs"
+lines = [128]
+reason = "A noncollinear simple polygon has strictly positive unsigned area. Collinear and self-intersecting inputs have already been rejected before winding normalization."
+
+[[exempt]]
+file = "crates/tilemap/src/tileset.rs"
+lines = [136]
+reason = "Canonical rotation takes the minimum over a polygon already validated to have at least three distinct corners."
+
+[[exempt]]
+file = "crates/tilemap/src/tileset.rs"
+lines = [291]
+reason = "Signed permutation matrices map each cardinal normal to another cardinal normal, so the transformed side lookup always succeeds."
+
+[[exempt]]
+file = "crates/tilemap-import/src/ldtk.rs"
+lines = [370]
+reason = "Each IntGrid definition owns a fresh tile set. Installation consumes it exactly once while iterating distinct definition keys."
+
+[[exempt]]
+file = "crates/tilemap-import/src/ldtk.rs"
+lines = [558]
+reason = "The two pixel coordinates are checked against i32 limits on input. Euclidean division by a positive integral grid size cannot widen either range."
+
+[[exempt]]
+file = "crates/tilemap-import/src/ldtk.rs"
+lines = [643]
+reason = "The entity reader receives the freshly inserted object layer ID. add_object can fail only for a missing or wrong-kind layer and no layer is removed during import."
+
+[[exempt]]
+file = "crates/tilemap-import/src/tiled.rs"
+lines = [822]
+reason = "Each group level requires a JSON object and a layers array. The JSON reader caps nesting at 64 before a 33rd nested group can reach layers."
+
+[[exempt]]
+file = "crates/tilemap-import/src/tiled.rs"
+lines = [1074]
+reason = "The Tiled object reader adds objects to the same object layer it just created. No import operation removes or changes the kind of that layer."
+
+[[exempt]]
+file = "crates/tilemap-import/src/tiled.rs"
+lines = [1088]
+reason = "Successful template loading either finds or inserts the template under the exact path used for the immediate lookup. Loading errors return before the lookup."
+
+[[exempt]]
+file = "crates/rigid2d/src/hull.rs"
+lines = [35]
+reason = "compute_hull rejects inputs beyond the fixed vertex capacity. Each distinct input point can be appended at most once to each hull buffer."
+
+[[exempt]]
+file = "crates/rigid2d/src/joint/distance.rs"
+lines = [124]
+reason = "Nonrigid distance preparation always installs both distance bounds. Rigid constraints return before the optional limit row."
+
+[[exempt]]
+file = "crates/rigid2d/src/joint/target.rs"
+lines = [59]
+reason = "Target preparation always installs the angular damper, even for zero angular mass. No other joint kind enters this solver."
+
+[[exempt]]
+file = "crates/rigid2d/src/manifold.rs"
+lines = [111]
+reason = "Contact clipping emits at most two points per manifold. Local::push retains a defensive capacity guard."
+
+[[exempt]]
+file = "crates/rigid2d/src/manifold.rs"
+lines = [389, 403]
+reason = "The capsule reference face is chosen over overlapping segment projections. The nearest clipped endpoint is no farther along the face normal than the segment distance plus slop."
+
+[[exempt]]
+file = "crates/rigid2d/src/manifold.rs"
+lines = [1004]
+reason = "The chain routine either returns on a separating axis or records the incident face or deepest vertex of a nonempty polygon before clipping."
+
+[[exempt]]
+file = "crates/rigid2d/src/step.rs"
+lines = [92, 113, 119]
+reason = "Removal purges every moved proxy before freeing its slot. All surviving candidates own live bodies and the pair pass holds exclusive access to the world."
+
+[[exempt]]
+file = "crates/rigid2d/src/step.rs"
+lines = [176, 177, 181, 182]
+reason = "Shape and body removal unlink all contacts before releasing their slots. The contact walk has no world-mutating callbacks."
+
+[[exempt]]
+file = "crates/rigid2d/src/step.rs"
+lines = [412, 444, 452, 467]
+reason = "Joint deletion precedes body removal. The solve order is built from live joints and remains fixed through warm start and both solve passes."
+
+[[exempt]]
+file = "crates/rigid2d/src/step.rs"
+lines = [492, 529]
+reason = "Contact constraints and solver slots come directly from live arena entries and neither arena is structurally modified during solve."
+
+[[exempt]]
+file = "crates/rigid2d/src/step.rs"
+lines = [597, 620, 647, 656, 748]
+reason = "Continuous collision uses live solver body indices, attached shapes and registered tree leaves. Shape removal unlinks both the body list and proxy and cannot interleave with a sweep."
+
+[[exempt]]
+file = "crates/rigid2d/src/step.rs"
+lines = [768]
+reason = "The break list snapshots each live joint once. Removing one joint cannot invalidate a different handle in this list."
+
+[[exempt]]
+file = "crates/rigid2d/src/step.rs"
+lines = [800, 812, 818, 826, 830, 851, 854, 875, 892]
+reason = "Sleep traversal cannot mutate the membership of the body, contact or joint arenas. Every queued neighbour is reached from a live link whose endpoints remain registered throughout this pass."
+
+[[exempt]]
+file = "crates/rigid2d/src/step.rs"
+lines = [921, 924, 941, 952, 1013]
+reason = "Sensor and proxy indices are unregistered before shape deletion. Body deletion removes attached shapes first and none of these tables change during the sensor pass."
+
+[[exempt]]
+file = "crates/rigid2d/src/tree.rs"
+lines = [121, 122]
+reason = "Only create_proxy returns a proxy ID. The world removes each registered leaf once, and passes no internal or freed nodes to destroy_proxy."
+
+[[exempt]]
+file = "crates/rigid2d/src/tree.rs"
+lines = [351, 395]
+reason = "Traversal retains at most one pending sibling per level. A height-balanced tree with signed 32-bit node indices cannot reach the 256-entry stack limit."
+
+[[exempt]]
+file = "crates/rigid2d/src/world.rs"
+lines = [741, 748, 758, 784, 788, 808, 832, 846, 851]
+reason = "Wake traversal starts from a checked handle and follows live body links or registered shape proxies. Removal detaches links and proxies before recycling a slot and no structural mutation occurs while waking."
+
+[[exempt]]
+file = "crates/rigid2d/src/world.rs"
+lines = [893, 906, 915, 941, 974, 978, 990, 993, 1098]
+reason = "Pose, velocity, kind and force setters have already checked the target body. Waking or updating a proxy cannot free that body, its shapes or its joints."
+
+[[exempt]]
+file = "crates/rigid2d/src/world.rs"
+lines = [1168, 1240, 1243, 1246]
+reason = "Mass updates receive an existing body and its live attachment list. The mass calculation only reads those tables, so the body remains live through writeback."
+
+[[exempt]]
+file = "crates/rigid2d/src/world.rs"
+lines = [1355, 1360, 1406, 1427, 1445]
+reason = "Shape attachment starts from a checked body and a newly allocated shape. Detachment destroys contacts without deleting their shapes or sensors and removes a shape before its owner."
+
+[[exempt]]
+file = "crates/rigid2d/src/world.rs"
+lines = [1483, 1492, 1515, 1531, 1540, 1545]
+reason = "Filter and material updates walk the current contact list with live endpoints. Density rollback only recomputes mass and cannot invalidate the checked shape."
+
+[[exempt]]
+file = "crates/rigid2d/src/world.rs"
+lines = [1553, 1560]
+reason = "Bounds refresh follows a validated body index and its own shape list. Detachment removes the shape from that list before any refresh."
+
+[[exempt]]
+file = "crates/rigid2d/src/world.rs"
+lines = [1640]
+reason = "A chain is allocated immediately before its links are attached. Its slot cannot be removed on the successful insertion path."
+
+[[exempt]]
+file = "crates/rigid2d/src/world.rs"
+lines = [1684, 1687, 1705, 1713, 1723]
+reason = "Joint attachment validates both bodies and removal unlinks joints before freeing either body. The collision check also follows live shape owners."
+
+[[exempt]]
+file = "crates/rigid2d/src/world.rs"
+lines = [1750, 1801, 1804, 1812, 1818, 1819]
+reason = "Contact creation links the contact into both live owners. Destruction consumes a live contact once and removes both backlinks before either endpoint can be freed."
+
+[[exempt]]
+file = "crates/rigid2d/src/world.rs"
+lines = [1880, 1883, 1905, 1918, 1929]
+reason = "Forced sleep begins at a validated nonstatic body and only queues dynamic neighbours of live links. Membership stays fixed until all sleep flags have been written."

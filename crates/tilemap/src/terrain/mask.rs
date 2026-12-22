@@ -415,3 +415,16 @@ pub fn assign_wang_edges(
     }
     Ok(())
 }
+
+#[test]
+fn compact_masks_round_trip_by_orientation() {
+    for (i, mask) in compact_table(SIDE_BITS).into_iter().enumerate() {
+        assert_eq!(usize::from(side16_index(mask)), i);
+        assert_eq!(mask & CORNER_BITS, 0);
+    }
+    for (i, mask) in compact_table(CORNER_BITS).into_iter().enumerate() {
+        assert_eq!(usize::from(corner16_index(mask)), i);
+        assert_eq!(mask & SIDE_BITS, 0);
+    }
+    assert_eq!(direction_from_delta(0, 0), None);
+}

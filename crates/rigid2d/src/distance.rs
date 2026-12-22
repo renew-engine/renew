@@ -303,6 +303,14 @@ impl Simplex {
 /// the points lie on them; surfaces that overlap report zero distance with
 /// both points at the midpoint of the core witness points.
 pub(crate) fn shape_distance(input: &DistanceInput, cache: &mut SimplexCache) -> DistanceOutput {
+    distance_with_limit(input, cache, MAX_ITERATIONS)
+}
+
+fn distance_with_limit(
+    input: &DistanceInput,
+    cache: &mut SimplexCache,
+    max_iterations: u32,
+) -> DistanceOutput {
     let na = input.proxy_a.count.clamp(1, MAX_POLYGON_VERTICES);
     let nb = input.proxy_b.count.clamp(1, MAX_POLYGON_VERTICES);
     let a = &input.proxy_a.points[..na];
@@ -332,7 +340,7 @@ pub(crate) fn shape_distance(input: &DistanceInput, cache: &mut SimplexCache) ->
             touching = true;
             break;
         };
-        if iterations == MAX_ITERATIONS {
+        if iterations == max_iterations {
             break;
         }
         let vertex = Vertex::new(a, b, support(a, -d), support(b, d));
@@ -665,5 +673,58 @@ mod tests {
         assert_eq!(segment_to_point.fraction1, Fixed::ONE);
         let points = segment_distance(v(0, 0), v(0, 0), v(3, 4), v(3, 4));
         assert_eq!(points.distance_squared, Fixed::from_int(25));
+    }
+
+    #[test]
+    fn stale_cache_and_collapsed_simplex_do_not_invent_contacts() {
+        assert_eq!(div_round(9, 0), 0);
+        assert_eq!(unit_ratio_q32(1 << 108, 1 << 110), 1 << 30);
+        let a = [Vec2::ZERO];
+        let b = [v(-1, 1), v(1, 1), v(0, 2)];
+        let stale = SimplexCache {
+            count: 2,
+            index_a: [0, 1, 0],
+            index_b: [0, 1, 0],
+        };
+        let one = Simplex::from_cache(stale, &a, &b);
+        assert_eq!(one.count, 1);
+        assert_eq!(one.witness_points(), (a[0], b[0]));
+        let mut simplex = Simplex {
+            count: 3,
+            v: std::array::from_fn(|i| Vertex::new(&a, &b, 0, i)),
+        };
+        simplex.solve3();
+        assert_eq!(simplex.count, 2);
+        assert_eq!(simplex.witness_points(), (Vec2::ZERO, Vec2::Y));
+        let b = [v(2, -1), v(1, 0), v(2, 1)];
+        simplex = Simplex {
+            count: 3,
+            v: std::array::from_fn(|i| Vertex::new(&a, &b, 0, i)),
+        };
+        simplex.solve3();
+        assert_eq!(simplex.count, 1);
+        assert_eq!(simplex.witness_points(), (Vec2::ZERO, Vec2::X));
+        simplex.v = [simplex.v[0]; 3];
+        simplex.count = 3;
+        assert_eq!(simplex.witness_points(), (Vec2::ZERO, Vec2::X));
+    }
+
+    #[test]
+    fn early_stop_keeps_a_simplex_that_can_be_refined() {
+        let unit = Geometry::Polygon(Polygon::new_box(Fixed::HALF, Fixed::HALF));
+        let query = input(
+            &unit,
+            Xf::IDENTITY,
+            &unit,
+            Xf::new(v(3, 0), Angle::ZERO),
+            true,
+        );
+        let mut cache = SimplexCache::default();
+        let partial = distance_with_limit(&query, &mut cache, 1);
+        assert_eq!(partial.iterations, 1);
+        assert!(partial.distance >= Fixed::TWO);
+        let converged = shape_distance(&query, &mut cache);
+        assert_eq!(converged.distance, Fixed::TWO);
+        assert_eq!(converged.normal, Vec2::X);
     }
 }

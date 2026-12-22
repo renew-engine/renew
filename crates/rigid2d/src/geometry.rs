@@ -482,3 +482,9 @@ pub struct MassData {
     /// Rotational inertia about the centre of mass, kg·m².
     pub rotational_inertia: Fixed,
 }
+
+#[test]
+fn empty_or_collinear_centroids_have_a_defined_origin() {
+    assert_eq!(polygon_centroid(&[]), Vec2::ZERO);
+    assert_eq!(polygon_centroid(&[Vec2::X, Vec2::ZERO, -Vec2::X]), Vec2::X);
+}

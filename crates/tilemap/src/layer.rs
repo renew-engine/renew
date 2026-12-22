@@ -709,3 +709,15 @@ mod tests {
         assert_eq!(cells, vec![(TileCoord::new(-40, 70), t.expect("tile"))]);
     }
 }
+
+#[test]
+fn sparse_and_dense_storage_compare_by_contents() {
+    let Some(t) = Tile::new(0, 0) else { panic!() };
+    let mut small = Cells::Sparse(Vec::new());
+    let mut dense = Cells::Dense(vec![None; CHUNK_AREA].into_boxed_slice());
+    small.set(0, None, 0);
+    small.set(5, Some(t), 1);
+    dense.set(5, Some(t), 1);
+    assert_eq!(small, dense);
+    assert_ne!(small, Cells::Sparse(Vec::new()));
+}

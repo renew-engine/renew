@@ -197,14 +197,13 @@ fn read_defs(root: &Node<'_>, options: &ImportOptions) -> Result<Defs, ImportErr
             let mut defined = BTreeSet::new();
             for (value, v) in values {
                 defined.insert(value);
-                if let Some(tile) = set.tile_mut(value - 1) {
-                    tile.class = v.string_or("identifier", "")?;
-                    if let Some(color) = v.color_opt("color")? {
-                        tile.properties = Properties::from_entries(vec![(
-                            "color".to_owned(),
-                            PropertyValue::Color(color),
-                        )]);
-                    }
+                let tile = set.tile_mut(value - 1).ok_or_else(|| v.out_of_range())?;
+                tile.class = v.string_or("identifier", "")?;
+                if let Some(color) = v.color_opt("color")? {
+                    tile.properties = Properties::from_entries(vec![(
+                        "color".to_owned(),
+                        PropertyValue::Color(color),
+                    )]);
                 }
             }
             defs.int_grids.insert(
@@ -277,10 +276,9 @@ fn read_tileset(ts: &Node<'_>, options: &ImportOptions) -> Result<TileSet, Impor
             }
         }
         for (id, tags) in per_tile {
-            if let Some(t) = set.tile_mut(id) {
-                t.properties =
-                    Properties::from_entries(vec![("tags".to_owned(), PropertyValue::Array(tags))]);
-            }
+            let t = set.tile_mut(id).ok_or_else(|| ts.out_of_range())?;
+            t.properties =
+                Properties::from_entries(vec![("tags".to_owned(), PropertyValue::Array(tags))]);
         }
     }
     if let Some(custom) = ts.get("customData") {
@@ -499,18 +497,13 @@ impl LevelReader<'_, '_> {
             if value == 0 {
                 continue;
             }
-            let known = u32::try_from(value).ok().filter(|v| defined.contains(v));
-            let Some(value) = known else {
+            let known = u32::try_from(value)
+                .ok()
+                .filter(|v| defined.contains(v))
+                .and_then(|v| Tile::new(set, v - 1));
+            let Some(tile) = known else {
                 return Err(csv.err_index(i, K::UnknownIntGridValue { value }));
             };
-            let tile = Tile::new(set, value - 1).ok_or_else(|| {
-                csv.err_index(
-                    i,
-                    K::UnknownIntGridValue {
-                        value: i64::from(value),
-                    },
-                )
-            })?;
             let (x, y) = (
                 i32::try_from(cell.0).map_err(|_| csv.out_of_range())?,
                 i32::try_from(cell.1).map_err(|_| csv.out_of_range())?,

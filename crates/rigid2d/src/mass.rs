@@ -420,4 +420,16 @@ mod tests {
         let g = Geometry::Segment(Segment::new(Vec2::ZERO, Vec2::from_ints(1, 0)));
         assert_eq!(g.mass_data(Fixed::ONE), MassData::default());
     }
+
+    #[test]
+    fn empty_and_zero_density_shapes_are_massless() {
+        let edge = Geometry::Segment(Segment::new(Vec2::ZERO, Vec2::X));
+        assert_eq!(edge.mass_fine(Fixed::ONE).mass, Fine::ZERO);
+        assert_eq!(rounded_integrals(&[], Fixed::HALF, Vec2::ZERO).area, 0);
+        let circle = Geometry::Circle(Circle::new(Fixed::ONE).at(Vec2::X));
+        let light = circle.mass_fine(Fixed::ZERO);
+        assert_eq!(light.mass, Fine::ZERO);
+        assert_eq!(light.inertia, Fine::ZERO);
+        assert_eq!(light.center, Vec2::X);
+    }
 }

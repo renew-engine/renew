@@ -115,6 +115,12 @@ impl Filter {
         }
     }
 
+    /// Positive groups can admit pairs even when both masks are empty.
+    /// Only the final pair test can reject a candidate in that case.
+    pub(crate) fn candidate_mask(self) -> Option<u32> {
+        (self.group <= 0).then_some(self.mask)
+    }
+
     /// Whether shapes with these two filters may collide.
     #[must_use]
     pub const fn should_collide(self, other: Self) -> bool {

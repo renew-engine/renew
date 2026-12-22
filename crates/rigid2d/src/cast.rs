@@ -78,6 +78,10 @@ fn contact_point(pa: Vec2, pb: Vec2, normal: Vec2, ra: Fixed, rb: Fixed) -> Vec2
 /// translation when they overlap. A sweep that has not reached the target
 /// after the iteration cap (a long graze) reports no hit.
 pub(crate) fn shape_cast(input: &ShapeCastInput) -> CastOutput {
+    cast_with_limit(input, MAX_CAST_ITERATIONS)
+}
+
+fn cast_with_limit(input: &ShapeCastInput, max_iterations: u32) -> CastOutput {
     let mut output = CastOutput {
         fraction: input.max_fraction,
         ..CastOutput::default()
@@ -106,7 +110,7 @@ pub(crate) fn shape_cast(input: &ShapeCastInput) -> CastOutput {
         use_radii: false,
     };
     let mut alpha: i128 = 0;
-    for iteration in 0..MAX_CAST_ITERATIONS {
+    for iteration in 0..max_iterations {
         output.iterations += 1;
         let d = shape_distance(&query, &mut cache);
         if d.distance < target + tolerance {
@@ -345,6 +349,15 @@ impl<'a> Separation<'a> {
 /// refined further at the fraction's resolution, the last fraction known
 /// to be clear is reported as the hit.
 pub(crate) fn time_of_impact(input: &ToiInput, linear_slop: Fixed) -> ToiOutput {
+    impact_with_limits(input, linear_slop, MAX_TOI_ITERATIONS, MAX_ROOT_ITERATIONS)
+}
+
+fn impact_with_limits(
+    input: &ToiInput,
+    linear_slop: Fixed,
+    max_iterations: u32,
+    root_iterations: u32,
+) -> ToiOutput {
     let t_max = input.max_fraction;
     let na = input.proxy_a.count.clamp(1, MAX_POLYGON_VERTICES);
     let nb = input.proxy_b.count.clamp(1, MAX_POLYGON_VERTICES);
@@ -365,7 +378,7 @@ pub(crate) fn time_of_impact(input: &ToiInput, linear_slop: Fixed) -> ToiOutput 
     };
     let mut t1 = Fixed::ZERO;
     let done = |state, fraction| ToiOutput { state, fraction };
-    for _ in 0..MAX_TOI_ITERATIONS {
+    for _ in 0..max_iterations {
         query.xf_a = input.sweep_a.transform_at(t1);
         query.xf_b = input.sweep_b.transform_at(t1);
         let d = shape_distance(&query, &mut cache);
@@ -399,7 +412,7 @@ pub(crate) fn time_of_impact(input: &ToiInput, linear_slop: Fixed) -> ToiOutput 
             // s(a1) > target > s(a2): find the crossing.
             let (mut a1, mut a2, mut s1, mut s2) = (t1, t2, s1, s2);
             let mut found = false;
-            for k in 0..MAX_ROOT_ITERATIONS {
+            for k in 0..root_iterations {
                 if a2 - a1 <= Fixed::EPSILON {
                     // No fraction between the two: the last clear one is
                     // the impact.
@@ -425,7 +438,9 @@ pub(crate) fn time_of_impact(input: &ToiInput, linear_slop: Fixed) -> ToiOutput 
                 }
             }
             if !found {
-                t2 = a1;
+                // Do not treat the last clear sample on this axis as the
+                // end of the sweep: other features can still cross it.
+                return done(ToiState::Failed, t1);
             }
         }
     }
@@ -743,29 +758,144 @@ mod tests {
             let target = target_of(&a, &b);
             let at =
                 |t: Fixed| core_distance(&a, sweep_a.transform_at(t), &b, sweep_b.transform_at(t));
-            match out.state {
-                ToiState::Hit => {
-                    hits += 1;
-                    assert!(at(out.fraction) >= target - tolerance - Fixed::from_bits(4));
-                    for k in 0..16 {
-                        let t = out.fraction * Fixed::from_ratio(k, 16);
-                        assert!(at(t) > Fixed::ZERO, "overlap before the impact at {t:?}");
-                    }
+            assert_ne!(
+                out.state,
+                ToiState::Overlapped,
+                "the sweeps start six metres apart"
+            );
+            assert!(out.state != ToiState::Failed || at(out.fraction) > Fixed::ZERO);
+            if out.state == ToiState::Hit {
+                hits += 1;
+                assert!(at(out.fraction) >= target - tolerance - Fixed::from_bits(4));
+                for k in 0..16 {
+                    let t = out.fraction * Fixed::from_ratio(k, 16);
+                    assert!(at(t) > Fixed::ZERO, "overlap before the impact at {t:?}");
                 }
-                ToiState::Separated => {
-                    separated += 1;
-                    for k in 0..=32 {
-                        let t = Fixed::from_ratio(k, 32);
-                        assert!(at(t) > Fixed::ZERO, "tunnelled at {t:?}");
-                    }
+            }
+            if out.state == ToiState::Separated {
+                separated += 1;
+                for k in 0..=32 {
+                    let t = Fixed::from_ratio(k, 32);
+                    assert!(at(t) > Fixed::ZERO, "tunnelled at {t:?}");
                 }
-                ToiState::Failed => assert!(at(out.fraction) > Fixed::ZERO),
-                ToiState::Overlapped => panic!("the sweeps start six metres apart"),
             }
         }
         assert!(
             hits > 80 && separated > 30,
             "hits {hits}, separated {separated}"
         );
+    }
+
+    #[test]
+    fn overlapping_cores_and_sweeps_shorter_than_one_fraction() {
+        let body = Geometry::Polygon(Polygon::new_box(Fixed::ONE, Fixed::ONE));
+        let mut input = ToiInput {
+            proxy_a: body.proxy(),
+            proxy_b: body.proxy(),
+            sweep_a: still(Vec2::ZERO),
+            sweep_b: still(Vec2::ZERO),
+            max_fraction: Fixed::ONE,
+        };
+        let overlap = time_of_impact(&input, LINEAR_SLOP);
+        assert_eq!(overlap.state, ToiState::Overlapped);
+        assert_eq!(overlap.fraction, Fixed::ZERO);
+        input.sweep_b = still(v(4, 0));
+        input.sweep_b.c2 = v(-500_000, 0);
+        let fast = time_of_impact(&input, LINEAR_SLOP);
+        assert_eq!(fast.state, ToiState::Hit);
+        assert_eq!(fast.fraction, Fixed::ZERO);
+    }
+
+    #[test]
+    fn iteration_caps_do_not_invent_contacts_or_advance_beyond_impact() {
+        let proxy = Geometry::Circle(Circle::new(Fixed::HALF)).proxy();
+        let short = cast_with_limit(
+            &ShapeCastInput {
+                proxy_a: proxy,
+                proxy_b: proxy,
+                xf_a: Xf::IDENTITY,
+                xf_b: Xf::new(v(5, 0), Angle::ZERO),
+                translation_b: v(-6, 0),
+                max_fraction: Fixed::ONE,
+                can_encroach: false,
+            },
+            1,
+        );
+        assert!(!short.hit);
+        assert_eq!(short.iterations, 1);
+        let mut input = ToiInput {
+            proxy_a: proxy,
+            proxy_b: proxy,
+            sweep_a: still(Vec2::ZERO),
+            sweep_b: still(v(5, 0)),
+            max_fraction: Fixed::ONE,
+        };
+        input.sweep_b.c2 = v(-1, 0);
+        let exact = time_of_impact(&input, LINEAR_SLOP);
+        assert_eq!(exact.state, ToiState::Hit);
+        for roots in [1, MAX_ROOT_ITERATIONS] {
+            let early = impact_with_limits(&input, LINEAR_SLOP, 1, roots);
+            assert_eq!(early.state, ToiState::Failed);
+            assert!(early.fraction <= exact.fraction);
+        }
+    }
+
+    #[test]
+    fn rounded_projection_near_the_target_never_advances_into_overlap() {
+        // For a large radius, quantizing the unit axis by one bit can
+        // change its projection by more than the separation tolerance.
+        let mut conservative = false;
+        for i in 1..=64 {
+            let start = v(1000, i);
+            let slop = LINEAR_SLOP;
+            let radius = start.length() - slop - Fixed::from_bits(slop.to_bits() / 4);
+            let mut input = ToiInput {
+                proxy_a: Geometry::Circle(Circle::new(radius - Fixed::ONE)).proxy(),
+                proxy_b: Geometry::Circle(Circle::new(Fixed::ONE)).proxy(),
+                sweep_a: still(Vec2::ZERO),
+                sweep_b: still(start),
+                max_fraction: Fixed::ONE,
+            };
+            input.sweep_b.c2 = Vec2::ZERO;
+            let out = time_of_impact(&input, slop);
+            assert!(matches!(out.state, ToiState::Hit | ToiState::Failed));
+            assert_eq!(out.fraction, Fixed::ZERO);
+            conservative |= out.state == ToiState::Failed;
+        }
+        assert!(conservative);
+    }
+
+    #[test]
+    fn zero_length_cached_features_revert_to_a_point_axis() {
+        let origin = [Vec2::ZERO; 2];
+        for (index_a, index_b) in [([0, 0, 0], [0, 1, 0]), ([0, 1, 0], [0, 0, 0])] {
+            let cache = SimplexCache {
+                count: 2,
+                index_a,
+                index_b,
+            };
+            let sep = Separation::new(
+                cache,
+                &origin,
+                &origin,
+                still(Vec2::ZERO),
+                still(v(2, 0)),
+                Fixed::ZERO,
+            );
+            assert!(sep.kind == Axis::Points);
+            assert_eq!(sep.find_min(Fixed::ONE).2, Fixed::TWO);
+        }
+    }
+
+    #[test]
+    fn swept_disc_hits_an_offset_convex_hull() {
+        // This stream begins with a nearly collinear triangle, then
+        // yields a valid convex hull after the weld rejects that triangle.
+        let hull = Stream(35_252_356_986_977).geometry();
+        let disc = Geometry::Circle(Circle::new(Fixed::HALF));
+        let out = cast(&hull, &disc, v(-3, 0), v(6, 0), false);
+        assert!(out.hit);
+        assert!(out.normal.x < Fixed::ZERO);
+        assert!(out.fraction > Fixed::ZERO && out.fraction < Fixed::ONE);
     }
 }

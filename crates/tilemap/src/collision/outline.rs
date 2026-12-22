@@ -511,3 +511,46 @@ mod tests {
         assert_eq!(c.ghost_next, Some([2, 0]));
     }
 }
+
+#[test]
+fn joins_break_ties_by_angle_and_keep_distant_ghosts() {
+    assert!(more_left([1, 0], [-1, 0], [1, 1]));
+    assert!(more_left([1, 0], [0, 1], [1, 1]));
+    assert!(!more_left([1, 0], [1, 0], [0, 1]));
+    let mut edges = EdgeSet::default();
+    edges.push_edge([0, 0], [0, 0], true, false);
+    assert_eq!(edges.lines.len(), 0);
+    let segments = [
+        Seg {
+            a: [0, 0],
+            b: [1, 0],
+            owned: true,
+        },
+        Seg {
+            a: [1, 0],
+            b: [2, 0],
+            owned: false,
+        },
+        Seg {
+            a: [2, 0],
+            b: [3, 0],
+            owned: false,
+        },
+        Seg {
+            a: [3, 0],
+            b: [4, 0],
+            owned: true,
+        },
+    ];
+    let mut chains = Vec::new();
+    link(&segments, &mut Vec::new(), &mut chains);
+    assert_eq!(chains.len(), 2);
+    assert_eq!(chains[0].ghost_next, Some([3, 0]));
+    assert_eq!(chains[1].ghost_prev, Some([1, 0]));
+    let mut ring = vec![[1, 0], [2, 0], [0, 2], [0, 0]];
+    simplify_closed(&mut ring);
+    assert_eq!(ring, [[0, 0], [2, 0], [0, 2]]);
+    let mut short = vec![[0, 1], [0, 2]];
+    simplify_closed(&mut short);
+    assert_eq!(short.len(), 2);
+}

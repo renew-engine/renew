@@ -766,6 +766,20 @@ mod tests {
     }
 
     #[test]
+    fn overlapping_supports_depenetrate_once_then_release_at_the_ledge() {
+        let mut world = World::default();
+        slab(&mut world, -10, 0, -Fixed::from_milli(50));
+        slab(&mut world, -5, 0, Fixed::ZERO);
+        let mut mover = mover_at(milli(-1000, 500));
+        let resting = run(&mut mover, &world, Vec2::ZERO, 1);
+        assert!(near(resting.position.y, standing(), 1));
+        assert!(resting.grounded);
+        let moved = run(&mut mover, &world, v(3, 0), 1);
+        assert!(!moved.grounded);
+        assert!(near(moved.position.x, Fixed::TWO, 1));
+    }
+
+    #[test]
     fn snaps_down_a_small_step() {
         let mut world = World::new(WorldConfig::default());
         slab(&mut world, -10, 0, Fixed::ZERO);
@@ -818,6 +832,28 @@ mod tests {
     }
 
     #[test]
+    fn pushes_out_of_a_ball_and_clips_a_jump_into_a_slope() {
+        let mut world = World::default();
+        let body = world.create_body(&BodyDesc::fixed());
+        world
+            .create_shape(body, &ShapeDesc::circle(Fixed::HALF))
+            .unwrap();
+        let mut mover = mover_at(v(0, 1));
+        let mut hits = Vec::new();
+        let result = mover.move_and_slide(&world, Vec2::ZERO, &mut hits);
+        assert!(near(result.position.y, standing() + Fixed::HALF, 1));
+        assert!(result.grounded);
+
+        let mut world = World::default();
+        let slope = ramp(&mut world, 0, 10, 30);
+        let mut mover = mover_at(v(0, 2));
+        let result = mover.move_and_slide(&world, milli(5000, 100), &mut hits);
+        assert_eq!(hits[0].shape, slope);
+        assert!(result.position.x < Fixed::from_int(5));
+        assert!(result.position.y > Fixed::from_int(3));
+    }
+
+    #[test]
     fn pushes_out_of_a_floor_it_starts_inside() {
         let mut world = World::new(WorldConfig::default());
         slab(&mut world, -10, 10, Fixed::ZERO);
@@ -832,4 +868,17 @@ mod tests {
         assert!(near(r.position.y, standing(), 1));
         assert!(r.grounded);
     }
+}
+
+#[test]
+fn corner_motion_obeys_every_plane_and_evicts_the_oldest() {
+    let mut planes = Planes::new();
+    planes.push(Vec2::X);
+    planes.push(Vec2::Y);
+    assert_eq!(planes.solve(-Vec2::X - Vec2::Y), Vec2::ZERO);
+    assert_eq!(planes.solve(Vec2::X - Vec2::Y), Vec2::X);
+    for _ in 0..MAX_PLANES {
+        planes.push(Vec2::Y);
+    }
+    assert_eq!(planes.solve(-Vec2::X - Vec2::Y), -Vec2::X);
 }
