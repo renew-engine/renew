@@ -213,6 +213,10 @@ pub struct World {
     pub(crate) joints: Arena<Joint>,
     /// Live pairs, sorted by `(collider a index, collider b index)`.
     pub(crate) pairs: Vec<ContactPair>,
+    /// `(body slot, pair position)` for both bodies of every pair, sorted, so
+    /// [`World::body_contacts`] finds a body's pairs without scanning all of them. Derived
+    /// from `pairs` and rebuilt whenever that list changes; not state.
+    pub(crate) body_pairs: Vec<(u32, u32)>,
     pub(crate) tick: u64,
     /// Tree over the colliders of static bodies; rebuilt when they change.
     pub(crate) static_tree: Bvh,
@@ -262,6 +266,7 @@ impl World {
             colliders: Arena::default(),
             joints: Arena::default(),
             pairs: Vec::new(),
+            body_pairs: Vec::new(),
             tick: 0,
             static_tree: Bvh::default(),
             static_list: Vec::new(),
@@ -871,6 +876,18 @@ impl World {
                 i += 1;
             }
         }
+        self.index_body_pairs();
+    }
+
+    /// Rebuilds `body_pairs` from the pair list.
+    pub(crate) fn index_body_pairs(&mut self) {
+        self.body_pairs.clear();
+        for (i, pair) in self.pairs.iter().enumerate() {
+            let at = u32::try_from(i).unwrap_or(u32::MAX);
+            self.body_pairs.push((pair.body_a.index(), at));
+            self.body_pairs.push((pair.body_b.index(), at));
+        }
+        self.body_pairs.sort_unstable();
     }
 
     /// The collider, if the handle is live.
@@ -1253,8 +1270,12 @@ impl World {
     /// The usual way to ask what a body is standing on or pressed against. Pairs that are
     /// merely close (speculative contact points, a real gap) are not listed.
     pub fn body_contacts(&self, body: BodyHandle) -> impl Iterator<Item = &ContactPair> {
-        self.pairs
+        let slot = body.index();
+        let lo = self.body_pairs.partition_point(|e| e.0 < slot);
+        let hi = self.body_pairs.partition_point(|e| e.0 <= slot);
+        self.body_pairs[lo..hi]
             .iter()
+            .filter_map(move |&(_, i)| self.pairs.get(i as usize))
             .filter(move |p| p.contact && !p.sensor && (p.body_a == body || p.body_b == body))
     }
 

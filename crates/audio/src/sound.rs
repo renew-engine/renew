@@ -12,6 +12,37 @@ pub struct Marker {
     pub id: u32,
 }
 
+/// One frame of any channel count as a left and right sample, by the
+/// rules of [`SoundData::to_stereo`]; the channels are in the WAV order.
+pub(crate) fn stereo_fold(frame: &[f32]) -> (f32, f32) {
+    const HALF_POWER: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    match frame {
+        [] => (0.0, 0.0),
+        [mono] => (*mono, *mono),
+        [left, right] => (*left, *right),
+        [left, right, centre, lfe, back_left, back_right] => {
+            let shared = (centre + lfe) * HALF_POWER;
+            (
+                left + shared + back_left * HALF_POWER,
+                right + shared + back_right * HALF_POWER,
+            )
+        }
+        _ => {
+            let mut left = 0.0;
+            let mut right = 0.0;
+            for (index, sample) in frame.iter().enumerate() {
+                if index % 2 == 0 {
+                    left += sample;
+                } else {
+                    right += sample;
+                }
+            }
+            let scale = 2.0 / frame.len() as f32;
+            (left * scale, right * scale)
+        }
+    }
+}
+
 /// A decoded sound: interleaved samples in `[-1, 1]`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SoundData {
@@ -94,34 +125,10 @@ impl SoundData {
     /// −3 dB and the surrounds at −3 dB to their own side.
     #[must_use]
     pub fn to_stereo(&self) -> Self {
-        const HALF_POWER: f32 = std::f32::consts::FRAC_1_SQRT_2;
         let channels = usize::from(self.channels.max(1));
         let mut samples = Vec::with_capacity(self.samples.len() / channels * 2);
         for frame in self.samples.chunks_exact(channels) {
-            let (left, right) = match channels {
-                1 => (frame[0], frame[0]),
-                2 => (frame[0], frame[1]),
-                6 => {
-                    let shared = (frame[2] + frame[3]) * HALF_POWER;
-                    (
-                        frame[0] + shared + frame[4] * HALF_POWER,
-                        frame[1] + shared + frame[5] * HALF_POWER,
-                    )
-                }
-                _ => {
-                    let mut left = 0.0;
-                    let mut right = 0.0;
-                    for (index, sample) in frame.iter().enumerate() {
-                        if index % 2 == 0 {
-                            left += sample;
-                        } else {
-                            right += sample;
-                        }
-                    }
-                    let scale = 2.0 / channels as f32;
-                    (left * scale, right * scale)
-                }
-            };
+            let (left, right) = stereo_fold(frame);
             samples.push(left);
             samples.push(right);
         }

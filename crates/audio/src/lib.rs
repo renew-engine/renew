@@ -9,7 +9,9 @@
 //! them: [`effects`] for the bus chains, [`synth`] and [`generators`] for
 //! sound that is computed rather than recorded, [`Decoder`] for streams,
 //! [`music`] for tracks that change on the beat, [`wave`] for WAV files in
-//! every common flavour, and [`analysis`] for measuring what came out.
+//! every common flavour, Ogg Vorbis and MP3 loaded whole or streamed
+//! ([`decode_encoded`], [`open_stream`]), and [`analysis`] for measuring
+//! what came out.
 //!
 //! The older fixed-voice [`mixer()`] and the strict PCM16 reader
 //! [`wav::parse`] are still here, unchanged.
@@ -68,6 +70,7 @@
 )]
 
 pub mod analysis;
+mod codec;
 pub mod effects;
 mod engine;
 pub mod generators;
@@ -85,6 +88,10 @@ pub mod synth;
 pub mod wav;
 pub mod wave;
 
+pub use codec::{
+    AudioFormat, Mp3Decoder, OggVorbisDecoder, decode_encoded, decode_mp3, decode_ogg, open_stream,
+    sniff,
+};
 pub use effects::Effect;
 pub use engine::{
     AudioEngine, AudioError, AudioEvent, BLOCK_FRAMES, BusId, ContainerMode, Ducking, EngineConfig,

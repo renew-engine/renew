@@ -1585,6 +1585,7 @@ name = "renew-ai"
 version = "0.2.0"
 dependencies = [
  "renew-fixed",
+ "renew-nav",
  "renew-rng",
 ]
 
@@ -1648,7 +1649,9 @@ version = "0.2.0"
 dependencies = [
  "proptest",
  "renew-memory",
+ "renew-mp3",
  "renew-platform",
+ "renew-vorbis",
 ]
 
 [[package]]
@@ -1703,6 +1706,7 @@ name = "renew-character"
 version = "0.2.0"
 dependencies = [
  "renew-fixed",
+ "renew-memory",
  "renew-rigid",
 ]
 
@@ -1893,6 +1897,7 @@ name = "renew-net"
 version = "0.2.0"
 dependencies = [
  "proptest",
+ "renew-fixed",
  "renew-frame",
  "renew-memory",
 ]
@@ -1974,6 +1979,7 @@ name = "renew-render2d"
 version = "0.2.0"
 dependencies = [
  "proptest",
+ "renew-image",
  "renew-math",
  "renew-memory",
  "renew-rhi",
@@ -2155,10 +2161,12 @@ dependencies = [
 name = "renew-sample-showcase"
 version = "0.2.0"
 dependencies = [
+ "renew-ai",
  "renew-anim",
  "renew-app",
  "renew-camera",
  "renew-canvas",
+ "renew-character",
  "renew-curve",
  "renew-fixed",
  "renew-geom",
@@ -2168,7 +2176,12 @@ dependencies = [
  "renew-particles",
  "renew-post",
  "renew-render",
+ "renew-render2d",
  "renew-rigid",
+ "renew-rigid2d",
+ "renew-rng",
+ "renew-tilemap",
+ "renew-vehicle",
 ]
 
 [[package]]
@@ -2209,7 +2222,9 @@ dependencies = [
 name = "renew-tilemap-import"
 version = "0.2.0"
 dependencies = [
+ "renew-fixed",
  "renew-json",
+ "renew-png",
  "renew-tilemap",
 ]
 
@@ -2251,6 +2266,7 @@ name = "renew-vehicle"
 version = "0.2.0"
 dependencies = [
  "renew-fixed",
+ "renew-memory",
  "renew-rigid",
 ]
 

@@ -196,7 +196,7 @@ reason = "Five arms no input can drive. `render` cannot be called with the termi
 
 [[exempt]]
 file = "crates/net/src/lib.rs"
-lines = [169, 170, 171]
+lines = [197, 198, 199]
 reason = "`pick_larger`, which exists only to compute MAX_DATAGRAM_BYTES in a const context — `Ord::max` is not callable there. It runs at compile time and never at run time, so no test can execute it and the two compile-time assertions immediately below it are what actually check its answer. Kept as a function rather than inlined because the ceiling must be the widest body of any kind, and spelling that as a comparison is what stopped the constant lying when a roster overtook an inputs run."
 
 [[exempt]]
@@ -416,12 +416,12 @@ reason = "Two guards of the older fixed-voice mixer that no input reaches: in st
 
 [[exempt]]
 file = "crates/audio/src/engine.rs"
-lines = [985]
+lines = [1002]
 reason = "The zero-frame arm of the stream pump's read: the pump only reaches the read with at least 64 free frames, a scratch of 4096 frames and budget left, and a loop end ahead of the position, so it never asks for nothing. It spares the decoder an empty slice should that ever change."
 
 [[exempt]]
 file = "crates/audio/src/engine.rs"
-lines = [1413, 1431, 2379]
+lines = [1430, 1448, 2396]
 reason = "Game-side guards on tables sized together at construction: release_voice on a slot that is not active (both callers pass a slot just allocated or just confirmed active), the audibility cell of a voice index (the table has one cell per voice), and the meter cells of a bus (one per possible bus, and a BusId never exceeds the bus limit). Each answers safely rather than indexing."
 
 [[exempt]]
@@ -1626,7 +1626,7 @@ reason = "a sweep whose time of impact rounds to exactly fraction 1; a seeded sw
 
 [[exempt]]
 file = "crates/rigid/src/direct.rs"
-lines = [365]
+lines = [784]
 reason = "a factorisation pivot raised to its floor only by fixed-point rounding; ill-conditioned groups tested stayed above the floor, and the arm keeps the solve finite"
 
 [[exempt]]
@@ -1636,32 +1636,32 @@ reason = "the 32-iteration cap without a settled simplex; seeded sweeps against 
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [1033, 1051, 1052]
+lines = [1487, 1505, 1506]
 reason = "stall exits of the iterative solve when rounding cancels the step; conflicting and ill-conditioned groups tested reach the iteration limit instead, and the exits only end the loop early"
 
 [[exempt]]
 file = "crates/rigid/src/world.rs"
-lines = [418]
+lines = [423]
 reason = "The already-listed arm of list_moving. It is called only for a collider that has just joined the moving side - a new collider on a non-static body, or every collider of a body leaving the static kind - so the binary search never finds it already present."
 
 [[exempt]]
 file = "crates/rigid/src/world.rs"
-lines = [826, 835, 966, 973, 984, 1020, 1041, 1121]
+lines = [831, 840, 983, 990, 1001, 1037, 1058, 1138]
 reason = "Lookups in remove_collider, detach_collider, refresh_pair_materials, refresh_colliders and recompute_mass that a handle invariant makes infallible: a live collider belongs to a live body (remove_body detaches its colliders first), the collider list of a body names only live colliders, every caller passes a live body, and a pair is dropped together with either of its colliders."
 
 [[exempt]]
 file = "crates/rigid/src/world.rs"
-lines = [1307, 1315, 1354, 1363]
+lines = [1328, 1336, 1375, 1384]
 reason = "The dead-slot arms of colliders_in_aabb and colliders_along_ray. A removed collider is taken out of the moving list at once, and removing a static one marks the static tree stale so the tree is not walked until it is rebuilt; neither list can name a dead slot."
 
 [[exempt]]
 file = "crates/rigid/src/step.rs"
-lines = [258, 283, 330, 333, 352, 442, 497, 603, 615]
+lines = [259, 284, 331, 334, 353, 443, 498, 604, 616]
 reason = "Body and collider lookups in the step that cannot fail: the far list, the moving list and every stored pair name only live bodies and colliders, because removals unlist colliders and drop their pairs before the step runs."
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [247, 355, 710, 717, 737, 751]
+lines = [468, 584, 949, 956, 976, 994]
 reason = "Lookups in the solver that cannot fail: pairs and joints name live bodies (removing a body removes its joints and the pairs of its colliders), and each gathered contact, joint range and motion record indexes the pair, manifold, joint or body it was gathered from within the same step."
 
 [[exempt]]
@@ -1716,33 +1716,33 @@ reason = "The hard ceiling on the walk in HeightField::ray. The walk visits, per
 
 [[exempt]]
 file = "crates/rigid/src/query.rs"
-lines = [158, 213, 242, 560, 576]
+lines = [174, 229, 258, 707, 723]
 reason = "Arms for shapes the queries never hand over: sweep_shapes is called only with convex shapes (cast_shape and the continuous-collision sweep check first), so its proxy always builds; and the triangle walks run only inside a Mesh or HeightField match arm, so their catch-all arm is never taken."
 
 [[exempt]]
 file = "crates/rigid/src/narrow.rs"
-lines = [311, 344, 390, 403, 509, 758, 760, 1306, 1345]
+lines = [424, 457, 503, 516, 622, 873, 875, 1425, 1476]
 reason = "Arms the proxy construction rules out: a hull core always carries its hull and its faces; core_segment is only asked about point and segment cores, which always have their vertices; the divide in closest_on_segments runs only when the numerator is below the denominator, so the shortened denominator stays positive; convex_vs_triangles is only given a convex shape and a mesh or height field."
 
 [[exempt]]
 file = "crates/rigid/src/direct.rs"
-lines = [257, 370, 400]
+lines = [517, 682, 789]
 reason = "Guards in the exact group solve that the code before them rules out: the breadth-first ordering always finds an unvisited row while rows remain; a pivot raised to its positive floor has a positive root; and the solver checks that the factor is usable before it asks for a solve."
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [271]
+lines = [494]
 reason = "The empty-manifold skip in the contact gather. The narrowphase never hands back a manifold without a point: every producer returns one only when its count is positive, and the triangle merge drops the ones it empties before output."
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [585, 586]
-reason = "The lookup of a re-measured joint group in the solver substep loop. Only anchor rows are re-measured, every anchor row is a lock row and so a spring-kind row, and the spring groups are keyed by exactly the same body root, so the group and its factor are always found."
+lines = [1657, 1658]
+reason = "The lookup of a re-measured joint's group in remeasure_joints. A joint looks its group up only when one of its spring-kind rows changed, spring-kind rows are exactly what the spring groups are built from, and the groups are keyed by the same body root, so the group and its factor are always found."
 
 [[exempt]]
 file = "crates/rigid/src/joint.rs"
-lines = [525]
-reason = "The out-of-range slot arm of Joint::finish. Every row a joint emits carries one of the fixed slot constants, all below MAX_JOINT_ROWS, so the warm-start slot always exists."
+lines = [585, 595]
+reason = "The out-of-range slot arms of Joint::finish. Every row a joint emits carries one of the fixed slot constants, and the anchor rows' impulse is stored in the three slots from SLOT_LIN; all are below MAX_JOINT_ROWS, so the warm-start slot always exists."
 
 [[exempt]]
 file = "crates/rigid/src/gjk.rs"
@@ -1751,22 +1751,22 @@ reason = "The zero-area fallback of closest_on_triangle. For three collinear poi
 
 [[exempt]]
 file = "crates/rigid/src/narrow.rs"
-lines = [666, 687]
+lines = [781, 802]
 reason = "The no-face-axis case of separating_axis. It is only called with a box, hull, triangle or cylinder on at least one side (point and segment pairs take the closed form first), and a triangle offers its front face, which is never skipped as backward, so a face axis is always found before the edge pairs."
 
 [[exempt]]
 file = "crates/rigid/src/narrow.rs"
-lines = [710]
+lines = [825]
 reason = "The zero-axis skip after edge_axis in separating_axis. edge_axis scales its cross product to a leading component of 2^29 or more before returning it, so normalising it always succeeds."
 
 [[exempt]]
 file = "crates/rigid/src/narrow.rs"
-lines = [1027]
+lines = [1144]
 reason = "The fall-through after the two-segment case in build_manifold. A feature without a face is a capsule segment or a cylinder side, and supporting_feature returns exactly two points for both, so the two-segment test always holds when neither side is a face."
 
 [[exempt]]
 file = "crates/rigid/src/narrow.rs"
-lines = [1322]
+lines = [1443]
 reason = "The level loop break in convex_vs_triangles. Only a cylinder asks for deeper levels, and Proxy::with_level always builds a proxy for a convex shape, which the caller already built one for."
 
 [[exempt]]

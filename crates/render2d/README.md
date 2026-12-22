@@ -4,10 +4,22 @@
 
 [API reference](https://docs.rs/renew-render2d) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
 
-Batched 2D sprites over the rendering crate: one atlas, one pipeline,
-one instanced draw per frame. Fill in canvas space, take the draw as an
-item, compose the frame on your own stack, hand it to whichever target
-you hold.
+2D rendering over the rendering crate, in two paths that share the
+sprite vocabulary.
+
+- **The painter's path** (`SpriteRenderer`): batched 2D sprites, one
+  atlas, one pipeline, one instanced draw per frame. Fill in canvas
+  space, take the draw as an item, compose the frame on your own stack,
+  hand it to whichever target you hold. Its contract is the one below,
+  unchanged.
+- **The world path** (`Renderer2d`, `SpriteScene`, `TileLayer`,
+  `Lighting2d`, `ScreenPass`): what a shipping 2D game draws with. Many
+  textures and texture arrays, sort layers with y-sorting, per-sprite
+  blend modes, a 2D camera, chunked tile layers in four grid shapes,
+  normal-mapped lighting with soft occluder shadows, and pixel-perfect
+  upscaling. It speaks the rendering crate's general frame path, so its
+  draws share frames with the canvas, post and scene renderers. See
+  [The world path](#the-world-path).
 
 ## Why it is a crate
 
@@ -305,6 +317,170 @@ re-decides it entirely — convert to a committed golden or retire. The
 allocation gate measures fill-and-render windows it first proves are
 drawing. Fuzzing: N/A — no parser; inputs are first-party structs and
 trusted first-party bytes.
+
+## The world path
+
+Everything here is new API beside the painter's path; nothing above
+changed. All of it is re-exported at the crate root.
+
+### Contract
+
+- **World space is y-down**, the same space `Sprite` already uses: on
+  this path a sprite's `x, y, width, height` are world units, `+y` runs
+  down the screen and turns are clockwise. A y-up game negates y where
+  its simulation meets this crate.
+- **Angles come in two units.** `Sprite::rotation` is in turns, as it
+  always was (exact quarter turns); everything added on this path
+  (`Camera2d::rotation`, `Light2d::cone`, `CameraShake`) is in radians,
+  the engine's convention.
+- **Premultiplied end to end, as above.** Texture bytes are authored
+  sRGB with straight alpha, decoded on sample and premultiplied in the
+  shader; tints are premultiplied linear RGBA.
+- **Opt-in order.** A `SpriteScene` sorts by sort layer, then the order
+  in the layer (a z-index), then the layer's `LayerSort` (push order by
+  default, an axis such as `LayerSort::Y` projected from each sprite's
+  sort point, or an explicit depth), then push order. The sort is a
+  stable radix sort, so ties never reorder.
+- **One draw per run.** Consecutive sprites in sorted order that share
+  a texture, blend mode, lighting flag and view are one instanced draw.
+  Sprites on different layers of one texture array share a draw, so
+  art that interleaves in a y-sorted layer belongs in one array: two
+  separate textures interleaved draw in as many runs as they alternate.
+- **The caller composes the frame.** Each object `prepare`s once a
+  frame, then hands out `DrawList`s for passes the caller builds and
+  `BufferWrite`s for `Frame::writes`. Colour passes use the
+  `Renderer2d`'s format, one sample and no depth target. A lit frame
+  runs, in order: `Lighting2d::normal_pass` (with every lit scene's and
+  layer's `normal_draws`), `shadow_pass`, `light_pass`, then the colour
+  pass.
+- **Allocations happen when things are created or change.** A steady
+  frame of scenes, tile layers and lights records, prepares and renders
+  without allocating, which `tests/world_zero_alloc.rs` measures.
+  Growing past the largest frame so far, adding textures, setting cells
+  in a new chunk and a chunk's first build allocate.
+- **Nothing per frame waits for the device.** Tile chunks build on the
+  CPU and reach the device through the frame's own writes; only adding
+  a texture, changing a tile atlas and updating a mipmapped texture
+  upload synchronously.
+- **Removed textures are skipped, never misdrawn.** `TextureId` is
+  generational; a draw naming a removed texture is dropped and counted.
+
+### What is here
+
+- `Renderer2d`, `TextureSource`, `TextureId`, `BlendMode`: the shared
+  pipelines and the texture table. A texture is one image or a texture
+  array, with an optional tangent-space normal map (+Y up), nearest or
+  linear, clamped or repeating, with or without mips. Under linear
+  filtering or mips the colour of visible texels is spread into the
+  fully transparent ones at upload (their alpha stays zero), so edges
+  fade in the art's own colour instead of through black. `register_image`
+  draws an image you render into (a minimap, a portal) as a sprite.
+  Blend modes: alpha (over), additive, multiply, screen, subtract.
+- `SpriteScene`, `SpriteDraw`, `LayerSort`, `ViewId`: sorted, batched,
+  culled world sprites. `SpriteDraw` names the texture, array layer,
+  sort layer, order, depth or sort point, blend mode, lighting and view.
+  Extra views (`add_view`) carry other cameras in the same scene:
+  parallax layers, screen-space sprites. `begin_at` draws into a
+  rectangle of a larger target for split screen. Optional pixel snap
+  moves every sprite's corner onto a whole target pixel.
+- `Camera2d`: position, zoom, turn and a final pixel offset, with
+  world/screen conversions, the visible rectangle and pixel snapping.
+  `CameraFollow` (drag margins, half-life smoothing, look-ahead, world
+  limits, smooth zoom), `CameraShake` (trauma, seeded noise).
+- `fit_screen`, `FitMode`, `ScreenFit`, `subpixel_camera`: stretch,
+  contain, integer, cover and expand fitting of a virtual resolution to
+  a window, with letterboxing and the sub-pixel camera fraction that
+  keeps a pixel-perfect camera moving smoothly.
+- `ScreenPass`, `ScreenSource`, `UpscaleFilter`: a pass drawing one
+  image over a target rectangle. `upscaler` draws a low-resolution
+  target into the window (nearest, sharp bilinear or linear, shifted by
+  the sub-pixel fraction); `custom` runs your own fragment stage against
+  the interface in `shaders/screen.vert`, which is the hook for screen
+  effects.
+- `TileLayer`, `TileLayerDesc`, `TileAtlas`, `TileCell`, `GridShape`:
+  tile maps in orthogonal, isometric, staggered and hexagonal grids.
+  Cells are plain words (tile index plus editor-style flip bits). Each
+  chunk's instances are built once on the CPU and kept until the chunk
+  is dirty; a `prepare` rebuilds at most its budget of dirty chunks
+  (64 unless set), those in view first, and never waits for the device.
+  The chunks in view are gathered into one per-frame stream in the
+  order an editor draws an unchunked layer (row by row, left to right),
+  so tiles larger than their cells overlap identically at every chunk
+  size, and the layer is one draw. Animated tiles resolve through a
+  per-frame table, so animation rebuilds nothing. Changing the atlas
+  rebuilds the chunks it affects, and every tile index is bounded by
+  the table on the device. Tiles taller than their cells stand on the
+  cell's bottom edge. `set_view_rect` mirrors `begin_at`.
+- `Lighting2d`, `Light2d`, `LightKind`, `OccluderCasting`: point, spot
+  and directional lights with inner radius, falloff exponent, cone,
+  height (for normal maps; a quarter of the radius by default) and
+  intensity (negative removes light); ambient light; soft shadows from
+  occluder polygons and polylines, with `BackEdges` keeping an
+  occluder's own body lit. When more lights want shadows than the map
+  has rows, the rows go to the lights covering the most of the view
+  with the most light. Occluder edges are binned in a grid, so each
+  light tests only the edges near it. The light and normal buffers may
+  be smaller than the view.
+- `Flipbook`, `FlipFrame`, `FlipbookPlayer`, `Playback`, `Advance`:
+  flipbook playback with per-frame durations and offsets, once, loop,
+  ping-pong and reverse, speed, seeking, and frame events that survive
+  a large time step.
+- `NineSlice`, `SliceFill`: nine-slice layout with stretched, tiled or
+  fitted edges and centre and scaled margins, as plain sprites. A
+  segment under one texel stretches, and no axis lays more than
+  `MAX_TILE_COPIES` copies.
+- `ParallaxLayer`: the camera a parallax layer is drawn with, and the
+  copies of a repeating layer in view.
+
+### How the lighting works
+
+The normal pass draws lit sprites' and tiles' world-space normals into
+a normal buffer; a texture without a normal map marks its pixels so the
+lights skip the N.L term there. Each shadow-casting light owns one row
+of a depth shadow map: four 90 degree, one-texel-tall perspective views
+around it, into which every occluder edge near it is rasterised. A
+straight edge stays straight under that projection, so the map is exact
+up to its angular resolution. The light pass draws one quad per light,
+additively, into a light buffer cleared to the ambient colour, and
+filters the shadow map across a softness given in texels, so penumbrae
+widen with distance as an area light's do; the filter wraps around the
+row, which runs once around the light. Lit sprites and tiles then
+multiply by the light buffer at their pixel. Directional lights light
+the whole view and cast no shadows.
+
+### Frame cost
+
+`tests/frame_cost.rs` (ignored by default; run it in release with
+`--ignored --nocapture`) draws 50,000 y-sorted sprites and a 512 x 512
+tile layer at 1920 x 1080. On the development machine (RTX 5070, shared
+with other work, so ranges over several runs of 60 frames each): from
+one two-layer texture array, the sprites push in 1.2 to 1.9 ms, sort,
+pack and batch into one draw in 1.1 to 2.3 ms, and the frame submits in
+0.9 to 1.7 ms, 3.6 to 5.9 ms a frame wall clock including the GPU. From
+two separate textures interleaved, the same sprites need 25,089 draws
+and 7.4 to 14.6 ms. The tile layer gathers its 16 chunks in view in
+0.05 to 0.1 ms a frame and rebuilds one dirty chunk in 0.02 to 0.04 ms;
+building all 256 chunks at once takes about 4 ms, and with the whole map
+dirty a frame under the default budget pays 0.2 to 0.3 ms. The whole map
+in view (262,144 tiles) gathers in about 0.7 ms and submits in about
+1.4 ms. Lighting 256 shadowed lights over 1,000 occluder edges prepares
+in 0.16 to 0.19 ms.
+
+### What is not there
+
+- Light masks (lights that reach only some sort layers) and light
+  cookies. Every lit sprite in a view reads the same light buffer.
+- Shadows from directional lights, and shadows cast by sprites without
+  an occluder polygon.
+- Sprite masks (stencil clipping of sprites by other sprites).
+- Batching across textures: a run breaks where the texture changes.
+- Tile layers that interleave with y-sorted sprites tile by tile; a
+  layer draws as a unit, before or after the sprites around it.
+- Device-resident tile chunks: every frame copies the instances in view
+  (12 bytes a tile) into the frame, because the rendering crate's only
+  way to fill a device-local buffer waits for the device.
+- One `TileLayer` or `Lighting2d` serves one view a frame (their
+  per-frame blocks are single); split screen uses one per view.
 
 ## Manifest
 

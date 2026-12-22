@@ -4,8 +4,20 @@
 
 API reference: `cargo doc -p renew-net --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
 
-The lockstep datagram codec: a self-describing wire format for inputs-only
-multiplayer, and a reader that refuses everything it does not understand.
+Multiplayer networking without a socket. Two families live here side by
+side:
+
+- **Lockstep**: a self-describing wire format for inputs-only multiplayer,
+  a session that runs a tick only when every peer's input has arrived, a
+  lobby, and a reader that refuses everything it does not understand.
+- **Beyond lockstep**: client and server connections with a challenge
+  handshake, reliability and channels over unreliable datagrams,
+  delta-compressed state replication, client prediction with server
+  reconciliation, and rollback for deterministic games. See
+  *Beyond lockstep* below.
+
+Neither family owns a socket or reads a clock. Bytes arrive and leave as
+slices; time is a number the caller passes in.
 
 A world too large to replicate as state is nearly free to replicate as
 "everybody pressed these buttons". That is the whole premise of lockstep,
@@ -42,15 +54,183 @@ for (tick, frame) in body.iter() {
 ## Status
 
 **`bootstrap`.** Interface churn expected; breaking its API costs nothing
-yet. What exists today is the wire format alone — the session state
-machine, the input ring and the digest exchange arrive next, and the
-socket that will carry any of it is not here and never will be (see *The
-socket belongs somewhere else*).
+yet. The socket that carries any of this is not here and never will be
+(see *The socket belongs somewhere else*).
 
 The manifest in [`Cargo.toml`](https://github.com/renew-engine/renew/blob/main/crates/net/Cargo.toml) is authoritative for maturity,
 dependencies and core status. This file does not restate them.
 
-## Contract
+## Beyond lockstep
+
+Five public modules serve the designs lockstep does not: an authoritative
+server replicating state, clients predicting their own movement, and
+peers rolling back a deterministic game. All of them take time as
+microseconds from the caller, and every reader is total over hostile
+bytes: a refusal is a `codec::DecodeError` naming the field and its byte
+offset, and a refused datagram changes nothing.
+
+### `connection`: clients and servers
+
+A `Server` and a `Client` speak a four-step handshake. The client sends a
+request (protocol id, version, a digest of its transport layout, and a
+nonce it drew from a secure source) padded to 256 bytes. The server keeps
+no state for it: it answers with a challenge token, SipHash-2-4 under the
+server's secret over the client's address, nonce, protocol and issue
+time. Only a client that can receive at the address it claims can echo
+the token back, so a spoofed source never claims a slot. Every reply is
+smaller than the request that caused it, so the server cannot amplify
+traffic toward a forged address. A version or layout mismatch is refused
+by name, a full server says so, an expired token sends the client back to
+the start, and the secret can be rotated without dropping handshakes in
+progress. After the handshake every datagram carries a 64-bit session
+key derived from the same inputs. Silent peers time out, idle ones send
+keepalives, and a disconnect is either immediate (a few repeated goodbye
+packets) or waits for reliable data to be acknowledged first. A client
+that restarts from the same address replaces its old connection, and a
+copy of a response whose connection has closed is refused for as long as
+its token would be valid. A client can send up to 209 bytes of connect
+payload (a ticket or credential) inside the response's padding; a server
+set to require approval reports each verified handshake to the
+application and gives it a slot only when the application approves, so
+a host with many addresses cannot fill the server by completing
+handshakes alone.
+
+### `transport`: reliability over datagrams
+
+A `Transport` is one end of a channelled conversation. Packets carry a
+16-bit sequence, the newest sequence received, and 32 bits acknowledging
+the 32 before it, so an acknowledgement survives heavy loss without
+being resent. When more packets arrive between two sends than one
+acknowledgement reaches, the receiver sends extra acknowledgements for
+the older ones, so a fast sender is never told it lost what arrived.
+Round trip and its variation are estimated as in RFC 6298, minus the
+time the remote held each acknowledgement. A packet is declared lost
+only when a later one has been acknowledged and a round trip plus a
+reordering window has passed; a loss that turns out to be lateness is
+taken back and widens the window. A lost packet's reliable contents are
+resent at once rather than at the timeout. Channels are unreliable,
+unreliable sequenced (never delivers older than it already has),
+reliable unordered (exactly once, as soon as complete) and reliable
+ordered (exactly once, in order). Messages up to 256 KiB are split into
+fragments and reassembled. A token bucket caps bytes per second;
+channels share it by strict priority tiers and, within a tier, by
+weight; unreliable messages can carry a time to live; an unthrottled
+sender stops at 128 packets per instant. Every window and queue is
+bounded. Each reliable channel has one largest message of receive buffer
+held back for the message it is waiting on, so a lost packet can never
+leave an ordered channel full of messages it cannot deliver. A packet
+that does not fit is deferred: its reliable chunks that fit are kept, its
+unreliable chunks are dropped, and it is left unacknowledged for the
+sender to resend. An unreliable message whose fragments stop arriving is
+abandoned after 5 seconds or 1024 newer messages, long before its id
+could be reused.
+
+### `replicate`: state replication
+
+A `Schema` describes each entity type as quantised fields with bit
+widths, optionally a short signed delta width, and a ceiling. The server
+fills a `World` each tick, and a `SnapshotSender` per client writes it as
+a delta against the newest snapshot that client acknowledged (a full
+snapshot when there is none or it is too old): entities created, removed,
+or updated field by field, ids delta-coded in ascending order. A
+caller-supplied `Interest` decides which entities each client sees and
+their priority; a priority accumulator decides what fits a byte budget,
+so nothing starves, and every entity carries the tick its values are
+current as of. Creations and removals the client may already hold are
+always written before new ones, so a burst of removals cannot make a
+fresh entity blink out. The `SnapshotReceiver` keeps a few decoded
+snapshots as baselines, refuses anything malformed by name, and lists the
+entity ids each snapshot created and removed. Every snapshot carries an
+8-bit epoch, so a receiver kept across a level change follows a newly
+created sender with a newer epoch. Quantisers cover
+ranges, signed values, vectors, octahedral unit vectors and
+smallest-three quaternions, each with its worst-case error stated.
+Interpolation runs on one `PlaybackClock` per connection, fed by every
+snapshot's arrival, which adapts its delay to measured jitter and nudges
+its rate rather than snapping; each entity keeps a `SampleTrack` sampled
+against that clock, so objects that move together are drawn at the same
+moment.
+
+### `predict`: prediction and reconciliation
+
+A client `Predictor` applies its own inputs immediately and remembers
+the state each produced. When the server's state arrives with the newest
+input it applied, the client drops what the server has seen, compares,
+and on a mismatch rewinds to the server's state and replays the rest.
+The server's `InputQueue` accepts redundant, reordered inputs, keeps a
+small jitter buffer, hands out one input per tick in order, repeats the
+last for a few ticks when the next is late and then falls back to a
+neutral input, and skips ahead when the buffer only adds latency. Its
+smoothed depth goes back to the client, whose `TickPacer` nudges the
+client's tick interval by a few percent so its inputs arrive just in
+time. A `CorrectionSmoother` hides the visual jump of a correction, and
+an input-batch codec carries every unacknowledged input in each
+datagram.
+
+### `rollback`: deterministic games
+
+A `RollbackSession` runs a deterministic game ahead of the network.
+Local inputs are scheduled after a configurable input delay; remote
+inputs that have not arrived are predicted to repeat their last value.
+When a real input differs from its prediction, the session loads the
+state saved before that frame and steps forward again through the
+caller's `RollbackGame` (save, load, step, digest). Each datagram
+repeats every input the peer has not acknowledged, carries the sender's
+frame for time synchronisation (`recommended_wait_frames` tells the peer
+that is ahead to slow down), and carries a confirmed digest, so a desync
+is reported with the frame and both digests. The prediction window is
+bounded: a session that would run too far ahead stalls instead.
+
+### Measured on a simulated network
+
+The integration tests run everything over a seeded simulated network
+with loss, duplication, reordering, latency and jitter (`tests/support`).
+Run them with `--nocapture` to print these figures:
+
+| Scenario | Result |
+|---|---|
+| Reliable ordered stream, 20% loss, 1% duplication, 2% reordering, 50 ms + 0-10 ms one way | 2000 messages (629 KB, some of seven fragments) delivered exactly once and in order in 6.8 s; 1.58 wire bytes per payload byte; loss estimated at 21.4% with 20.7% actually dropped |
+| Reliable unordered stream, 20% loss | every message exactly once; 90 of 1000 delivered ahead of an earlier one rather than waiting |
+| Perfect link, sender unthrottled, 500-byte reliable messages | 15,000 packets, none declared lost, no chunk resent |
+| No loss, 50 ms + 0-20 ms one way, 5% held back another 50 ms, 1 MB/s | 12,961 packets, none declared lost, 14 chunks resent by timeout |
+| 48 KiB receive buffer, 1 MiB/s, 50 ms one way, first data packet lost | 9871 of 9977 ordered messages delivered in 10 s (the rest in flight); 326 packets deferred |
+| Unreliable sequenced and unreliable, 10% loss, 10% duplication, 10% reordering | sequenced never went backwards (439 of 600 delivered); unreliable never duplicated (541 of 600) |
+| 200 KiB reliable message (201 fragments), 10% loss, 25 ms one way | reassembled intact after 15 ticks with 54 chunks resent |
+| Send budget of 32 KiB/s, three saturated channels | 32.8 KiB/s sent; the high-priority channel got everything it asked for; weights 3:1 split the rest 3.01:1 |
+| Round trip on 60 ms + 0-20 ms one way, 60 Hz ticks | smoothed 153 ms, variation 8 ms, minimum 133 ms (tick quantisation included) |
+| Eight clients connecting, 15% loss, 40-50 ms one way | all connected within 333 ms |
+| 2000 forged requests from random addresses | 512,000 bytes in, 50,000 out (0.1x); no slot claimed |
+| Snapshots of 64 entities, 50 ms + 10 ms jitter | full 941 B; delta 127 B at 0%, 128 B at 5% and 131 B at 20% loss; the client matched the server on every decode |
+| Snapshot budget of 160 B, 48 entities all moving | never exceeded; the longest any entity waited was 7 ticks |
+| Interpolation under 15 ms jitter | 99.98% of frames interpolated; the delay settled at 52 ms (36 ms on a calm link, 79 ms with 11 ms of measured jitter) |
+| Prediction, 50 ms + 0-15 ms one way, 10% loss, a knockback every 2 s | client and server agree at the end; deepest replay 10 inputs; tick pacing held the server's input buffer at 2.7 inputs (target 2) against 3.8 unpaced |
+| Rollback at 60 Hz, input delay 2 | no rollbacks at 0 ms; at 50 ms one way, 140 rollbacks of depth 1 in 600 frames; with 15 ms jitter and 10% loss added, average depth 2.15, deepest 4, no stalls |
+
+### What is not there
+
+- **No encryption and no authentication of content.** The challenge
+  stops off-path address spoofing and the session key stops off-path
+  injection. Anything on the path can read, forge or replay.
+- **No congestion control.** The send rate is configured (and can be
+  changed at run time); the transport does not probe the path's
+  capacity.
+- **No path MTU discovery.** Packets default to 1184 bytes so a
+  connection datagram fits the 1200-byte floor.
+- **No NAT traversal, relays or matchmaking.** One server layout serves
+  every client, and a connection cannot move to a new address.
+- **Replication:** field values are integers the caller quantises; there
+  is no reflection over game types, no per-field conditions, no dormancy
+  and no spatial relevancy helper (relevance is a per-entity callback).
+  Each client's sender keeps its own copy of what it sent, so encoding
+  cost grows with clients times entities: 64 clients and 4096 entities
+  take about 5.5 ms per server tick when nothing changes, measured in a
+  release build.
+- **Rollback:** a player cannot leave mid-session (a silent peer stalls
+  the others at the prediction window and the caller decides when to
+  end), there are no spectators, and prediction always repeats the last
+  input.
+
+## Lockstep contract
 
 - **State never crosses this wire.** Only inputs do. What a legal input
   *is* remains the game's question: inputs are opaque fixed-width bytes

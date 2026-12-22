@@ -991,3 +991,62 @@ fn the_world_api_takes_hostile_numbers_and_stale_handles() {
         assert_eq!(world.body_count(), 1, "only the ground is left");
     }
 }
+
+#[test]
+fn a_kinematic_body_moved_to_a_target_reports_the_velocity_it_moved_with() {
+    let mut world = World::new(WorldConfig::default());
+    let lift = world.create_body(&BodyDesc::kinematic());
+    world
+        .create_collider(lift, &ColliderDesc::cuboid(Vec3::from_ints(1, 1, 1)))
+        .unwrap();
+    // One metre up in one step of 1/60 s.
+    world.set_kinematic_target(lift, Transform3::from_translation(Vec3::from_ints(0, 1, 0)));
+    world.step(dt());
+    let body = world.body(lift).unwrap();
+    assert_eq!(body.linear_velocity(), Vec3::ZERO, "it has arrived");
+    let moved = body.step_velocity_at_point(Vec3::ZERO);
+    // Within the rounding of 1/60 s in fixed point.
+    assert!(
+        (moved.y - Fixed::from_int(60)).abs() < f(1, 20),
+        "moved at {moved:?}"
+    );
+    // A step without a target: it did not move.
+    world.step(dt());
+    let body = world.body(lift).unwrap();
+    assert_eq!(body.step_velocity_at_point(Vec3::ZERO), Vec3::ZERO);
+}
+
+#[test]
+fn a_contact_impulse_includes_the_bounce() {
+    // A 1 kg ball meeting the ground at about 4 m/s with restitution 1: the step's impulse
+    // stops it and sends it back, about 8 N s, not the 4 N s of stopping alone.
+    let mut world = World::new(WorldConfig::default());
+    let g = world.create_body(&BodyDesc::fixed());
+    world
+        .create_collider(g, &ColliderDesc::plane().with_restitution(Fixed::ONE))
+        .unwrap();
+    let ball = world.create_body(
+        &BodyDesc::dynamic()
+            .at(Vec3::new(Fixed::ZERO, f(55, 100), Fixed::ZERO))
+            .with_velocity(
+                Vec3::new(Fixed::ZERO, -Fixed::from_int(4), Fixed::ZERO),
+                Vec3::ZERO,
+            ),
+    );
+    world
+        .create_collider(
+            ball,
+            &ColliderDesc::sphere(Fixed::HALF)
+                .with_mass(Fixed::ONE)
+                .with_restitution(Fixed::ONE),
+        )
+        .unwrap();
+    let mut largest = Fixed::ZERO;
+    for _ in 0..30 {
+        world.step(dt());
+        for pair in world.body_contacts(ball) {
+            largest = largest.max(pair.impulse());
+        }
+    }
+    assert!(largest > f(7, 1), "largest impulse {}", largest.to_f32());
+}

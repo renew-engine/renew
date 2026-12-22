@@ -105,6 +105,11 @@ pub struct EngineConfig {
     pub convert_on_load: bool,
     /// Seed for the engine's own randomness (containers).
     pub seed: u64,
+    /// The longest compressed file (Ogg Vorbis, MP3) `load_ogg`,
+    /// `load_mp3` and `load_encoded` decode into memory, in seconds;
+    /// longer ones are refused with the codec's `TooLong` error and
+    /// belong in a stream (`play_stream`).
+    pub max_load_seconds: f32,
 }
 
 impl EngineConfig {
@@ -126,6 +131,7 @@ impl EngineConfig {
             stream_buffer_seconds: 2.0,
             convert_on_load: true,
             seed: 0x9E37_79B9_7F4A_7C15,
+            max_load_seconds: 600.0,
         }
     }
 }
@@ -433,8 +439,10 @@ pub enum AudioEvent {
     },
 }
 
-/// Why an engine call was refused.
+/// Why an engine call was refused. New reasons may be added in later
+/// releases, so a `match` on it needs a wildcard arm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AudioError {
     /// Every sound slot is in use.
     TooManySounds,
@@ -458,6 +466,12 @@ pub enum AudioError {
     UnsupportedRate,
     /// The bytes are not a readable WAV file.
     Wave(WaveError),
+    /// The bytes are not a decodable Ogg Vorbis stream.
+    Vorbis(renew_vorbis::VorbisError),
+    /// The bytes are not a decodable MP3 stream.
+    Mp3(renew_mp3::Mp3Error),
+    /// The bytes are in none of the formats this crate reads.
+    UnknownFormat,
 }
 
 impl fmt::Display for AudioError {
@@ -476,6 +490,9 @@ impl fmt::Display for AudioError {
             Self::EmptySound => write!(f, "the sound has no playable samples"),
             Self::UnsupportedRate => write!(f, "the sample rate is outside 1 kHz..768 kHz"),
             Self::Wave(error) => write!(f, "{error}"),
+            Self::Vorbis(error) => write!(f, "{error}"),
+            Self::Mp3(error) => write!(f, "{error}"),
+            Self::UnknownFormat => write!(f, "the bytes are not WAV, Ogg Vorbis or MP3"),
         }
     }
 }

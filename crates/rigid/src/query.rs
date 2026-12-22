@@ -12,6 +12,22 @@ use crate::shape::Shape;
 use crate::world::World;
 use renew_fixed::{Fixed, Transform3, Vec3};
 
+/// Working memory for the shape queries ([`World::cast_shape_with`],
+/// [`World::shape_contacts_with`], [`World::overlap_shape_with`],
+/// [`World::closest_point_with`] and their `_where` forms). A caller that queries every tick
+/// keeps one and passes it in, and the queries allocate nothing once it has grown to the
+/// sizes they need. It holds no state between calls: any scratch gives the same results.
+#[derive(Clone, Debug, Default)]
+pub struct QueryScratch {
+    narrow: NarrowScratch,
+    manifolds: Vec<Manifold>,
+}
+
+/// Accepts every collider: the predicate of the queries without one.
+fn accept_all(_: BodyHandle, _: ColliderHandle) -> bool {
+    true
+}
+
 /// Which colliders a query can see.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QueryFilter {
@@ -313,11 +329,28 @@ impl World {
         max_distance: Fixed,
         filter: &QueryFilter,
     ) -> Option<RayHit> {
+        self.cast_ray_where(origin, unit_dir, max_distance, filter, &mut accept_all)
+    }
+
+    /// [`World::cast_ray`] that also skips every collider for which `accept` (given the
+    /// collider's body and handle) returns false. `accept` is asked only about colliders the
+    /// filter lets through.
+    #[must_use]
+    pub fn cast_ray_where(
+        &self,
+        origin: Vec3,
+        unit_dir: Vec3,
+        max_distance: Fixed,
+        filter: &QueryFilter,
+        accept: &mut dyn FnMut(BodyHandle, ColliderHandle) -> bool,
+    ) -> Option<RayHit> {
         let unit_dir = ray_direction(unit_dir).filter(|_| in_reach(origin))?;
         let max_distance = sane_distance(max_distance);
         let mut best: Option<(Fixed, Vec3, u32)> = None;
         self.colliders_along_ray(origin, unit_dir, max_distance, |index, collider, limit| {
-            if !self.visible(collider, filter) {
+            if !self.visible(collider, filter)
+                || !accept(collider.body, self.collider_handle(index))
+            {
                 return limit;
             }
             match ray_shape(&collider.shape, &collider.pose, origin, unit_dir, limit) {
@@ -367,13 +400,29 @@ impl World {
         filter: &QueryFilter,
         out: &mut Vec<RayHit>,
     ) {
+        self.cast_ray_all_where(origin, unit_dir, max_distance, filter, &mut accept_all, out);
+    }
+
+    /// [`World::cast_ray_all`] that also skips every collider for which `accept` (given the
+    /// collider's body and handle) returns false. `accept` is asked only about colliders the
+    /// filter lets through.
+    pub fn cast_ray_all_where(
+        &self,
+        origin: Vec3,
+        unit_dir: Vec3,
+        max_distance: Fixed,
+        filter: &QueryFilter,
+        accept: &mut dyn FnMut(BodyHandle, ColliderHandle) -> bool,
+        out: &mut Vec<RayHit>,
+    ) {
         out.clear();
         let Some(unit_dir) = ray_direction(unit_dir).filter(|_| in_reach(origin)) else {
             return;
         };
         let max_distance = sane_distance(max_distance);
         self.colliders_along_ray(origin, unit_dir, max_distance, |index, collider, limit| {
-            if self.visible(collider, filter) {
+            if self.visible(collider, filter) && accept(collider.body, self.collider_handle(index))
+            {
                 if let Some((t, n)) = ray_shape(
                     &collider.shape,
                     &collider.pose,
@@ -404,6 +453,44 @@ impl World {
         displacement: Vec3,
         filter: &QueryFilter,
     ) -> Option<ShapeHit> {
+        self.cast_shape_where(
+            shape,
+            start,
+            displacement,
+            filter,
+            &mut accept_all,
+            &mut QueryScratch::default(),
+        )
+    }
+
+    /// [`World::cast_shape`] with caller-owned working memory: the same result, and no
+    /// allocation once `scratch` is warm.
+    #[must_use]
+    pub fn cast_shape_with(
+        &self,
+        shape: &Shape,
+        start: Transform3,
+        displacement: Vec3,
+        filter: &QueryFilter,
+        scratch: &mut QueryScratch,
+    ) -> Option<ShapeHit> {
+        self.cast_shape_where(shape, start, displacement, filter, &mut accept_all, scratch)
+    }
+
+    /// [`World::cast_shape_with`] that also skips every collider for which `accept` (given
+    /// the collider's body and handle) returns false, for exclusions a [`QueryFilter`]
+    /// cannot express, such as several bodies at once. `accept` is asked only about colliders
+    /// the filter lets through.
+    #[must_use]
+    pub fn cast_shape_where(
+        &self,
+        shape: &Shape,
+        start: Transform3,
+        displacement: Vec3,
+        filter: &QueryFilter,
+        accept: &mut dyn FnMut(BodyHandle, ColliderHandle) -> bool,
+        scratch: &mut QueryScratch,
+    ) -> Option<ShapeHit> {
         if !shape.is_convex() || !shape.is_valid() || !in_reach(start.translation) {
             return None;
         }
@@ -414,12 +501,13 @@ impl World {
             limit(displacement.y),
             limit(displacement.z),
         );
-        let mut scratch = NarrowScratch::default();
         let bounds = narrow::swept_aabb(shape, &start, displacement)
             .expanded(SWEEP_SKIN * Fixed::from_int(8));
         let mut best: Option<(Fixed, Vec3, Vec3, u32)> = None;
         self.colliders_in_aabb(&bounds, |index, collider| {
-            if !self.visible(collider, filter) {
+            if !self.visible(collider, filter)
+                || !accept(collider.body, self.collider_handle(index))
+            {
                 return;
             }
             let hit = sweep_shapes(
@@ -429,7 +517,7 @@ impl World {
                 &collider.shape,
                 &collider.pose,
                 false,
-                &mut scratch,
+                &mut scratch.narrow,
             );
             if let Some((t, point, n)) = hit {
                 if best.is_none_or(|(bt, _, _, bi)| t < bt || (t == bt && index < bi)) {
@@ -460,15 +548,44 @@ impl World {
         filter: &QueryFilter,
         out: &mut Vec<ColliderHandle>,
     ) {
+        self.overlap_shape_with(shape, pose, filter, &mut QueryScratch::default(), out);
+    }
+
+    /// [`World::overlap_shape`] with caller-owned working memory: the same result, and no
+    /// allocation once `scratch` and `out` are warm.
+    pub fn overlap_shape_with(
+        &self,
+        shape: &Shape,
+        pose: Transform3,
+        filter: &QueryFilter,
+        scratch: &mut QueryScratch,
+        out: &mut Vec<ColliderHandle>,
+    ) {
+        self.overlap_shape_where(shape, pose, filter, &mut accept_all, scratch, out);
+    }
+
+    /// [`World::overlap_shape_with`] that also skips every collider for which `accept`
+    /// (given the collider's body and handle) returns false. `accept` is asked only about
+    /// colliders the filter lets through.
+    pub fn overlap_shape_where(
+        &self,
+        shape: &Shape,
+        pose: Transform3,
+        filter: &QueryFilter,
+        accept: &mut dyn FnMut(BodyHandle, ColliderHandle) -> bool,
+        scratch: &mut QueryScratch,
+        out: &mut Vec<ColliderHandle>,
+    ) {
         out.clear();
         if !shape.is_valid() || !in_reach(pose.translation) {
             return;
         }
         let pose = sane_pose(pose);
-        let mut scratch = NarrowScratch::default();
-        let mut manifolds: Vec<Manifold> = Vec::new();
+        let QueryScratch { narrow, manifolds } = scratch;
         self.colliders_in_aabb(&shape.aabb(&pose), |index, collider| {
-            if !self.visible(collider, filter) {
+            if !self.visible(collider, filter)
+                || !accept(collider.body, self.collider_handle(index))
+            {
                 return;
             }
             manifolds.clear();
@@ -479,8 +596,8 @@ impl World {
                 &collider.pose,
                 Fixed::ZERO,
                 true,
-                &mut scratch,
-                &mut manifolds,
+                narrow,
+                manifolds,
             );
             if manifolds
                 .iter()
@@ -525,11 +642,39 @@ impl World {
         max_distance: Fixed,
         filter: &QueryFilter,
     ) -> Option<PointHit> {
+        self.closest_point_with(point, max_distance, filter, &mut QueryScratch::default())
+    }
+
+    /// [`World::closest_point`] with caller-owned working memory: the same result, and no
+    /// allocation once `scratch` is warm.
+    #[must_use]
+    pub fn closest_point_with(
+        &self,
+        point: Vec3,
+        max_distance: Fixed,
+        filter: &QueryFilter,
+        scratch: &mut QueryScratch,
+    ) -> Option<PointHit> {
+        self.closest_point_where(point, max_distance, filter, &mut accept_all, scratch)
+    }
+
+    /// [`World::closest_point_with`] that also skips every collider for which `accept`
+    /// (given the collider's body and handle) returns false. `accept` is asked only about
+    /// colliders the filter lets through.
+    #[must_use]
+    pub fn closest_point_where(
+        &self,
+        point: Vec3,
+        max_distance: Fixed,
+        filter: &QueryFilter,
+        accept: &mut dyn FnMut(BodyHandle, ColliderHandle) -> bool,
+        scratch: &mut QueryScratch,
+    ) -> Option<PointHit> {
         if !in_reach(point) {
             return None;
         }
         let max_distance = sane_distance(max_distance);
-        let mut scratch = NarrowScratch::default();
+        let scratch = &mut scratch.narrow;
         let probe = Shape::Sphere {
             radius: Fixed::ZERO,
         };
@@ -537,7 +682,9 @@ impl World {
         let bounds = crate::Aabb::point(point).expanded(max_distance);
         let mut best: Option<(Fixed, Vec3, Vec3, u32)> = None;
         self.colliders_in_aabb(&bounds, |index, collider| {
-            if !self.visible(collider, filter) {
+            if !self.visible(collider, filter)
+                || !accept(collider.body, self.collider_handle(index))
+            {
                 return;
             }
             let found = if contains_point(&collider.shape, &collider.pose, point) {
@@ -579,7 +726,7 @@ impl World {
                             (d, collider.pose.apply(p), collider.pose.rotation.rotate(n))
                         })
                     }
-                    other => narrow::distance(&probe, &at, other, &collider.pose, &mut scratch)
+                    other => narrow::distance(&probe, &at, other, &collider.pose, scratch)
                         .map(|(d, n, _, on_b)| (d, on_b, -n)),
                 }
             };
@@ -619,16 +766,55 @@ impl World {
         filter: &QueryFilter,
         out: &mut Vec<ShapeContact>,
     ) {
+        self.shape_contacts_where(
+            shape,
+            pose,
+            margin,
+            filter,
+            &mut accept_all,
+            &mut QueryScratch::default(),
+            out,
+        );
+    }
+
+    /// [`World::shape_contacts`] with caller-owned working memory: the same result, and no
+    /// allocation once `scratch` and `out` are warm.
+    pub fn shape_contacts_with(
+        &self,
+        shape: &Shape,
+        pose: Transform3,
+        margin: Fixed,
+        filter: &QueryFilter,
+        scratch: &mut QueryScratch,
+        out: &mut Vec<ShapeContact>,
+    ) {
+        self.shape_contacts_where(shape, pose, margin, filter, &mut accept_all, scratch, out);
+    }
+
+    /// [`World::shape_contacts_with`] that also skips every collider for which `accept`
+    /// (given the collider's body and handle) returns false. `accept` is asked only about
+    /// colliders the filter lets through.
+    pub fn shape_contacts_where(
+        &self,
+        shape: &Shape,
+        pose: Transform3,
+        margin: Fixed,
+        filter: &QueryFilter,
+        accept: &mut dyn FnMut(BodyHandle, ColliderHandle) -> bool,
+        scratch: &mut QueryScratch,
+        out: &mut Vec<ShapeContact>,
+    ) {
         out.clear();
         if !shape.is_valid() || !in_reach(pose.translation) {
             return;
         }
         let pose = sane_pose(pose);
         let margin = margin.max(Fixed::ZERO).min(QUERY_MARGIN);
-        let mut scratch = NarrowScratch::default();
-        let mut manifolds: Vec<Manifold> = Vec::new();
+        let QueryScratch { narrow, manifolds } = scratch;
         self.colliders_in_aabb(&shape.aabb(&pose).expanded(margin), |index, collider| {
-            if !self.visible(collider, filter) {
+            if !self.visible(collider, filter)
+                || !accept(collider.body, self.collider_handle(index))
+            {
                 return;
             }
             manifolds.clear();
@@ -639,10 +825,10 @@ impl World {
                 &collider.pose,
                 margin,
                 true,
-                &mut scratch,
-                &mut manifolds,
+                narrow,
+                manifolds,
             );
-            for m in &manifolds {
+            for m in manifolds.iter() {
                 for p in m.points() {
                     out.push(ShapeContact {
                         body: collider.body,

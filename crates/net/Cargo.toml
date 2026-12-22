@@ -1,19 +1,19 @@
 [package]
 name = "renew-net"
-description = "The lockstep datagram codec: a self-describing wire format for inputs-only multiplayer, and a reader that refuses everything it does not understand"
+description = "Multiplayer networking without a socket: a lockstep datagram codec, challenge-handshake connections, reliable channels over datagrams, delta-compressed snapshots, client prediction and rollback"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-keywords = ["gamedev", "netcode", "lockstep", "deterministic", "engine"]
+keywords = ["gamedev", "netcode", "lockstep", "rollback", "replication"]
 categories = ["game-development", "network-programming"]
 readme = "README.md"
 documentation = "https://docs.rs/renew-net"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "The wire half of inputs-only lockstep: a fixed-width little-endian datagram format with one accepted spelling per fact, a total reader that is a pure function of its bytes, and writers that cannot mint what the reader would refuse. It names peers by index, owns no socket, reads no clock, and spawns nothing."
+purpose = "The protocol half of multiplayer: the inputs-only lockstep datagram format with one accepted spelling per fact, and beside it challenge-handshake connections, reliable and unreliable channels over datagrams, delta-compressed snapshot replication, client prediction with server reconciliation, and rollback for deterministic games. Every parser is total over hostile bytes. It owns no socket, reads no clock, and spawns nothing."
 maturity = "bootstrap"
 core = false
 extension_points = []
@@ -32,9 +32,12 @@ workspace = true
 #
 # The digest the session's agreement and input folds answer with — the
 # same explicit-order fingerprint every other simulation state in this
-# tree uses. Nothing else: a crate with one dependency, and that one
-# having none itself, is a determinism promise the graph can check.
+# tree uses — and the fixed-point number system that replication
+# quantises, interpolation blends and prediction compares in. Neither has
+# a dependency of its own, which keeps the determinism promise one the
+# graph can check.
 [dependencies]
+renew-fixed = { version = "0.2.0", path = "../fixed" }
 renew-frame = { version = "0.2.0", path = "../frame" }
 
 # Property tests for the session's invariants, and the counting allocator

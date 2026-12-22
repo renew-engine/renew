@@ -2,13 +2,14 @@
 //! the solve and relax passes, and writing poses and velocities back.
 
 use crate::body::{AxisLocks, BodyKind};
+use crate::cluster::{Clusters, NONE};
 use crate::direct::DirectFactor;
 use crate::handle::{BodyHandle, JointHandle};
 use crate::joint::JointBody;
 use crate::math::{HiVec3, length, tangents};
 use crate::row::{AnchorError, Row, RowCtx, RowKind, Softness, SolverBody};
 use crate::world::World;
-use renew_fixed::{Fixed, Mat3, Quat, Vec3};
+use renew_fixed::{Fixed, Mat3, Quat, Transform3, Vec3};
 
 /// Per-solver-body data the integrator needs and the rows do not.
 #[derive(Clone, Copy, Debug)]
@@ -25,10 +26,36 @@ struct Motion {
     rot: Quat,
     /// Orientation at 62 fractional bits: what is actually integrated.
     rot_fine: [i64; 4],
-    /// Slot of the body this solver body mirrors.
+    /// Slot of the body this solver body mirrors (a cluster's root body).
     body: u32,
+    /// The cluster this solver body stands for (see the cluster module), or `NONE`.
+    cluster: u32,
     locks: AxisLocks,
     dynamic: bool,
+}
+
+/// One side of a joint as the solver sees it (see `World::joint_side`).
+#[derive(Clone, Copy, Debug)]
+struct JointSide {
+    /// Centre of mass of the solver body, its orientation for the joint frame, and the
+    /// centre of mass the joint builder measures the anchor from (in that orientation).
+    com: Vec3,
+    rot: Quat,
+    local_com: Vec3,
+    /// The anchor from the solver body's centre of mass, in the frame its orientation is
+    /// integrated in, and in world axes.
+    local: Vec3,
+    arm: Vec3,
+}
+
+/// A cluster of welded bodies as one solver body: its state, motion, centre of mass in the
+/// world and in its root body's frame.
+#[derive(Clone, Copy, Debug)]
+struct ClusterBody {
+    state: SolverBody,
+    motion: Motion,
+    com: Vec3,
+    local_com: Vec3,
 }
 
 /// Where one joint's rows are, and what is needed to re-measure its anchors each substep.
@@ -49,9 +76,26 @@ struct JointRange {
     arm_b: Vec3,
     /// Anchor B minus anchor A at the start of the step.
     gap: Vec3,
-    /// Whether any row asked for its error to follow the anchors exactly.
-    exact: bool,
-    /// Whether the anchors have been re-measured this step (and so must keep being).
+    /// Where along the gap every row of the joint acts (see `Joint::lever_share`), and
+    /// whether the joint pins its anchors together.
+    share: Fixed,
+    pins: bool,
+    /// How much of the gap the points the rows act at span now (see `lever_offsets` in the
+    /// joint module), and the turn of the axes the anchor rows hold the gap along since the
+    /// step began: the axes turn with the point the rows act at, at the share-weighted
+    /// angular velocity of the two bodies times that span.
+    span: Fixed,
+    /// The anchor axes' turn at 62 fractional bits (see `math::integrate_fine`).
+    frame: [i64; 4],
+    /// The lever arms the rows push through now: from each centre of mass to that point.
+    lever_a: Vec3,
+    lever_b: Vec3,
+    /// Whether any row pushes the bodies apart or together (has a linear part), and so
+    /// acts through lever arms that turn with the bodies.
+    levered: bool,
+    /// Whether the joint has distance rows, whose direction swings with the bodies.
+    radial: bool,
+    /// Whether the joint has been re-measured this step (and so must keep being).
     refreshed: bool,
 }
 
@@ -112,8 +156,18 @@ pub(crate) struct SolverScratch {
     spring_residual: Vec<Fixed>,
     spring_step: Vec<Fixed>,
     spring_free: Vec<u32>,
+    /// Per spring group: the share of its lock rows' position correction applied in this
+    /// substep (negative until worked out; see `SpringSolve::correction_share`).
+    spring_share: Vec<Fixed>,
     /// Slot and start-of-step centre of mass of every dynamic body that was solved.
     pub(crate) start_poses: Vec<(u32, Vec3)>,
+    /// This step's clusters of welded bodies, each solved as one body.
+    clusters: Clusters,
+    /// Per cluster: its solver body, and the solver slot it was given.
+    cluster_bodies: Vec<ClusterBody>,
+    cluster_slots: Vec<u32>,
+    /// Per solver slot: the centre of mass its velocities and lever arms refer to.
+    slot_com: Vec<Vec3>,
 }
 
 fn mask(v: Vec3, locks: AxisLocks, x: AxisLocks, y: AxisLocks, z: AxisLocks) -> Vec3 {
@@ -150,6 +204,7 @@ impl World {
         s.bodies.clear();
         s.motion.clear();
         s.start_poses.clear();
+        s.slot_com.clear();
         s.bodies.push(SolverBody::FIXED);
         s.motion.push(Motion {
             dv: Vec3::ZERO,
@@ -159,11 +214,24 @@ impl World {
             rot: Quat::IDENTITY,
             rot_fine: [0, 0, 0, 1 << 62],
             body: u32::MAX,
+            cluster: NONE,
             locks: AxisLocks::NONE,
             dynamic: false,
         });
+        s.slot_com.push(Vec3::ZERO);
         let gravity = self.config.gravity;
+        self.find_clusters(&mut s.clusters);
+        s.cluster_bodies.clear();
+        for c in 0..s.clusters.ranges.len() {
+            let body = self.cluster_body(&s.clusters, c, h);
+            s.cluster_bodies.push(body);
+        }
+        s.cluster_slots.clear();
+        s.cluster_slots.resize(s.cluster_bodies.len(), 0);
         for (index, _, body) in self.bodies.iter_mut() {
+            // Whatever does not move this step reports that it did not.
+            body.step_lin_vel = Vec3::ZERO;
+            body.step_ang_vel = Vec3::ZERO;
             let in_solver = match body.kind {
                 BodyKind::Static => false,
                 BodyKind::Kinematic => body.is_active(),
@@ -171,6 +239,25 @@ impl World {
             };
             if !in_solver {
                 body.solver_index = 0;
+                continue;
+            }
+            let cluster = s
+                .clusters
+                .cluster
+                .get(index as usize)
+                .copied()
+                .unwrap_or(NONE);
+            if let Some(gathered) = s.cluster_bodies.get(cluster as usize) {
+                // A part of a cluster: the cluster's root (its lowest slot, met first) brings
+                // the cluster's one solver body; every part keeps its own start pose.
+                if s.clusters.root[index as usize] == index {
+                    s.cluster_slots[cluster as usize] = u32::try_from(s.bodies.len()).unwrap_or(0);
+                    s.bodies.push(gathered.state);
+                    s.motion.push(gathered.motion);
+                    s.slot_com.push(gathered.com);
+                }
+                body.solver_index = s.cluster_slots[cluster as usize];
+                s.start_poses.push((index, body.com));
                 continue;
             }
             body.solver_index = u32::try_from(s.bodies.len()).unwrap_or(0);
@@ -187,6 +274,7 @@ impl World {
                 rot: body.rotation,
                 rot_fine: body.rotation_fine,
                 body: index,
+                cluster: NONE,
                 locks,
                 dynamic,
             };
@@ -229,7 +317,140 @@ impl World {
             }
             s.bodies.push(state);
             s.motion.push(motion);
+            s.slot_com.push(body.com);
         }
+    }
+
+    /// The one solver body of cluster `c`: the parts' combined mass, centre of mass and
+    /// inertia (about that centre, in world axes), their momentum and angular momentum turned
+    /// into the cluster's velocities, and their loads. The parts are placed as the welds'
+    /// frames hold them relative to the root body, which keeps its own pose.
+    fn cluster_body(&self, clusters: &Clusters, c: usize, h: Fixed) -> ClusterBody {
+        let (start, end) = clusters.ranges[c];
+        let members = &clusters.members[start as usize..end as usize];
+        let root = members[0];
+        let bits = |f: Fixed| i128::from(f.to_bits());
+        let mut gathered = ClusterBody {
+            state: SolverBody::FIXED,
+            motion: Motion {
+                dv: Vec3::ZERO,
+                dw: Vec3::ZERO,
+                lin_keep: Fixed::ONE,
+                ang_keep: Fixed::ONE,
+                rot: Quat::IDENTITY,
+                rot_fine: [0, 0, 0, 1 << 62],
+                body: root,
+                cluster: u32::try_from(c).unwrap_or(NONE),
+                locks: AxisLocks::NONE,
+                dynamic: true,
+            },
+            com: Vec3::ZERO,
+            local_com: Vec3::ZERO,
+        };
+        let Some(root_body) = self.bodies.at(root) else {
+            return gathered;
+        };
+        let pose = root_body.transform();
+        let place = |m: u32| pose * clusters.rel[m as usize];
+        // Mass (32 fractional bits), first moments and momentum (48).
+        let (mut mass, mut moment, mut momentum, mut force) =
+            (0i128, [0i128; 3], [0i128; 3], Vec3::ZERO);
+        for &m in members {
+            let Some(b) = self.bodies.at(m) else { continue };
+            let com = place(m).apply(b.local_com);
+            let w = i128::from(b.mass_fine.0);
+            mass += w;
+            for (k, (x, v)) in [
+                (com.x, b.lin_vel.x),
+                (com.y, b.lin_vel.y),
+                (com.z, b.lin_vel.z),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                moment[k] += w * bits(x);
+                momentum[k] += w * bits(v);
+            }
+            force += b.force;
+        }
+        if mass <= 0 {
+            return gathered;
+        }
+        let per_mass = |v: i128| Fixed::from_bits(crate::math::sat(v / mass));
+        let com = Vec3::new(
+            per_mass(moment[0]),
+            per_mass(moment[1]),
+            per_mass(moment[2]),
+        );
+        let v = Vec3::new(
+            per_mass(momentum[0]),
+            per_mass(momentum[1]),
+            per_mass(momentum[2]),
+        );
+        // Inertia about the centre of mass and angular momentum about it, 32 fractional bits.
+        let mut inertia = [[0i128; 3]; 3];
+        let (mut spin, mut torque) = ([0i128; 3], Vec3::ZERO);
+        for &m in members {
+            let Some(b) = self.bodies.at(m) else { continue };
+            let at = place(m);
+            let world = b.inertia.rotated(&at.rotation.to_mat3());
+            let d = at.apply(b.local_com) - com;
+            let w = i128::from(b.mass_fine.0);
+            let dd = [bits(d.x), bits(d.y), bits(d.z)];
+            let square = dd[0] * dd[0] + dd[1] * dd[1] + dd[2] * dd[2];
+            for i in 0..3 {
+                for j in 0..3 {
+                    let parallel = if i == j { square } else { 0 } - dd[i] * dd[j];
+                    inertia[i][j] += i128::from(world.m[i][j]) + ((w * parallel) >> 32);
+                }
+            }
+            let own = world.mul_vec(b.ang_vel);
+            let r = d.cross(b.lin_vel);
+            for (k, (o, x)) in [(own.x.0, r.x), (own.y.0, r.y), (own.z.0, r.z)]
+                .into_iter()
+                .enumerate()
+            {
+                // Both terms with 32 fractional bits: m (32) times d × v (16), less 16.
+                spin[k] += i128::from(o) + ((w * bits(x)) >> 16);
+            }
+            torque += b.torque + d.cross(b.force);
+        }
+        let mut world_inertia = crate::math::HiMat3::ZERO;
+        for i in 0..3 {
+            for j in 0..3 {
+                world_inertia.m[i][j] = crate::math::sat(inertia[i][j]);
+            }
+        }
+        let inv = world_inertia.inverse();
+        // w = I⁻¹ L: 32 + 32 fractional bits, down to 16.
+        let mut w = [Fixed::ZERO; 3];
+        for (i, out) in w.iter_mut().enumerate() {
+            let mut sum = 0i128;
+            for (j, l) in spin.iter().enumerate() {
+                sum = sum.saturating_add(i128::from(inv.m[i][j]).saturating_mul(*l >> 16));
+            }
+            *out = Fixed::from_bits(crate::math::sat(sum >> 32));
+        }
+        let inv_mass = crate::math::Hi(crate::math::sat((1i128 << 64) / mass));
+        gathered.state.v = v;
+        gathered.state.w = Vec3::new(w[0], w[1], w[2]);
+        gathered.state.inv_mass = HiVec3 {
+            x: inv_mass,
+            y: inv_mass,
+            z: inv_mass,
+        };
+        gathered.state.inv_inertia = inv;
+        let accel =
+            self.config.gravity * root_body.gravity_scale + gathered.state.inv_mass.mul_vec(force);
+        gathered.motion.dv = accel * h;
+        gathered.motion.dw = inv.mul_vec(torque).scale(h);
+        gathered.motion.lin_keep = Fixed::ONE / (Fixed::ONE + h * root_body.lin_damping);
+        gathered.motion.ang_keep = Fixed::ONE / (Fixed::ONE + h * root_body.ang_damping);
+        gathered.motion.rot = root_body.rotation;
+        gathered.motion.rot_fine = root_body.rotation_fine;
+        gathered.com = com;
+        gathered.local_com = pose.inverse_apply(com);
+        gathered
     }
 
     /// Builds the rows of every manifold that touches an awake dynamic body.
@@ -249,9 +470,11 @@ impl World {
             let (ia, ib) = (ba.solver_index, bb.solver_index);
             let a_moves = ia != 0 && ba.kind == BodyKind::Dynamic;
             let b_moves = ib != 0 && bb.kind == BodyKind::Dynamic;
-            if !a_moves && !b_moves {
+            // Two parts of one cluster move as one: nothing between them to solve.
+            if (!a_moves && !b_moves) || ia == ib {
                 continue;
             }
+            let (com_a, com_b) = (s.slot_com[ia as usize], s.slot_com[ib as usize]);
             let (sa, sb) = (s.bodies[ia as usize], s.bodies[ib as usize]);
             let (a, b) = ((ia, &sa), (ib, &sb));
             // The overlap a resting contact is allowed to keep must stay well inside the
@@ -290,7 +513,7 @@ impl World {
                 };
                 let mut centre = Vec3::ZERO;
                 for (k, p) in m.points().iter().enumerate() {
-                    let (ra, rb) = (p.point - ba.com, p.point - bb.com);
+                    let (ra, rb) = (p.point - com_a, p.point - com_b);
                     let mut row = Row::contact(
                         ctx,
                         a,
@@ -314,7 +537,7 @@ impl World {
                     spread += length(p.point - centre);
                 }
                 spread *= inv_count;
-                let (ra, rb) = (centre - ba.com, centre - bb.com);
+                let (ra, rb) = (centre - com_a, centre - com_b);
                 let (t1, t2) = tangents(n);
                 for (k, t) in [t1, t2].iter().enumerate() {
                     let mut row = Row::friction(a, b, *t, -ra.cross(*t), rb.cross(*t));
@@ -345,7 +568,13 @@ impl World {
         s.joint_rows.clear();
         s.joint_ranges.clear();
         for (index, _, joint) in self.joints.iter() {
-            if joint.broken {
+            if joint.broken
+                || s.clusters
+                    .internal
+                    .get(index as usize)
+                    .copied()
+                    .unwrap_or(false)
+            {
                 continue;
             }
             let (Some(ba), Some(bb)) = (
@@ -363,30 +592,35 @@ impl World {
                 s.bodies[ba.solver_index as usize],
                 s.bodies[bb.solver_index as usize],
             );
+            let side_a = self.joint_side(s, joint.body_a.index(), ba, joint.frame_a);
+            let side_b = self.joint_side(s, joint.body_b.index(), bb, joint.frame_b);
             let start = s.joint_rows.len();
             joint.build_rows(
                 ctx,
                 JointBody {
                     index: ba.solver_index,
                     state: &sa,
-                    com: ba.com,
-                    rot: ba.rotation,
-                    local_com: ba.local_com,
+                    com: side_a.com,
+                    rot: side_a.rot,
+                    local_com: side_a.local_com,
                 },
                 JointBody {
                     index: bb.solver_index,
                     state: &sb,
-                    com: bb.com,
-                    rot: bb.rotation,
-                    local_com: bb.local_com,
+                    com: side_b.com,
+                    rot: side_b.rot,
+                    local_com: side_b.local_com,
                 },
                 &mut s.joint_rows,
             );
             let end = s.joint_rows.len();
             if end > start {
-                let local_a = joint.frame_a.translation - ba.local_com;
-                let local_b = joint.frame_b.translation - bb.local_com;
-                let (arm_a, arm_b) = (ba.rotation.rotate(local_a), bb.rotation.rotate(local_b));
+                let (local_a, local_b) = (side_a.local, side_b.local);
+                let (arm_a, arm_b) = (side_a.arm, side_b.arm);
+                let gap = (side_b.com + arm_b) - (side_a.com + arm_a);
+                let share = joint.lever_share(&sa, &sb);
+                let pins = joint.pins();
+                let (off_a, off_b, span) = crate::joint::lever_offsets(gap, share, pins);
                 s.joint_ranges.push(JointRange {
                     joint: index,
                     start: u32::try_from(start).unwrap_or(u32::MAX),
@@ -397,13 +631,62 @@ impl World {
                     local_b,
                     arm_a,
                     arm_b,
-                    gap: (bb.com + arm_b) - (ba.com + arm_a),
-                    exact: s.joint_rows[start..end]
+                    gap,
+                    share,
+                    pins,
+                    span,
+                    frame: [0, 0, 0, 1 << 62],
+                    lever_a: arm_a + off_a,
+                    lever_b: arm_b + off_b,
+                    levered: s.joint_rows[start..end].iter().any(|r| r.lin != Vec3::ZERO),
+                    radial: s.joint_rows[start..end]
                         .iter()
-                        .any(|r| r.anchor != AnchorError::Linear),
+                        .any(|r| r.anchor == AnchorError::Radial),
                     refreshed: false,
                 });
             }
+        }
+    }
+
+    /// How a joint's side on body `index` looks to the solver: for a body solved on its own,
+    /// its own pose; for a part of a cluster, the cluster's centre of mass, the part's pose
+    /// as the cluster holds it, and the anchor's lever arm in the cluster root's frame (the
+    /// frame the cluster's orientation is integrated in).
+    fn joint_side(
+        &self,
+        s: &SolverScratch,
+        index: u32,
+        body: &crate::body::Body,
+        frame: Transform3,
+    ) -> JointSide {
+        let cluster = s
+            .clusters
+            .cluster
+            .get(index as usize)
+            .copied()
+            .unwrap_or(NONE);
+        let root = s.clusters.root.get(index as usize).copied().unwrap_or(NONE);
+        if let (Some(gathered), Some(root_body)) =
+            (s.cluster_bodies.get(cluster as usize), self.bodies.at(root))
+        {
+            let pose = root_body.transform() * s.clusters.rel[index as usize];
+            let anchor = pose.apply(frame.translation);
+            let arm = anchor - gathered.com;
+            return JointSide {
+                com: gathered.com,
+                rot: pose.rotation,
+                local_com: frame.translation - pose.rotation.inverse_rotate(arm),
+                local: root_body.rotation.inverse_rotate(arm),
+                arm,
+            };
+        }
+        let local = frame.translation - body.local_com;
+        JointSide {
+            com: body.com,
+            rot: body.rotation,
+            local_com: body.local_com,
+            local,
+            arm: body.rotation.rotate(local),
         }
     }
 
@@ -453,6 +736,7 @@ impl World {
             spring_residual,
             spring_step,
             spring_free,
+            spring_share,
             ..
         } = s;
         let joint_sweeps = self.config.joint_iterations.clamp(1, 16);
@@ -514,77 +798,14 @@ impl World {
             residual: spring_residual,
             step: spring_step,
             free: spring_free,
+            share: spring_share,
+            h,
         };
-        for substep in 0..substeps {
+        for _ in 0..substeps {
             for (body, m) in bodies.iter_mut().zip(motion.iter()) {
                 if m.dynamic {
                     body.v = (body.v + m.dv) * m.lin_keep;
                     body.w = mask_ang((body.w + m.dw) * m.ang_keep, m.locks);
-                }
-            }
-            if substep > 0 {
-                // Re-measure the anchors of pinned joints from the bodies' current orientations.
-                // First-order tracking is exact only while a body has barely turned: joint rows
-                // far stiffer than the substep rate, solved against Jacobians gone stale over a
-                // few degrees of turn, tore long ropes apart. So once a body has turned 0.005 rad
-                // (a third of a degree) its joints are re-measured, and its group refactored.
-                let turned_far = Fixed::from_ratio(1, 40_000); // 0.005 rad, squared
-                for range in joint_ranges.iter_mut().filter(|r| r.exact) {
-                    let (a, b) = (range.a as usize, range.b as usize);
-                    if !range.refreshed
-                        && bodies[a].dth.length_squared() < turned_far
-                        && bodies[b].dth.length_squared() < turned_far
-                    {
-                        continue;
-                    }
-                    range.refreshed = true;
-                    let turned = |slot: usize, local: Vec3, arm: Vec3| {
-                        if slot == 0 {
-                            Vec3::ZERO
-                        } else {
-                            motion[slot].rot.rotate(local) - arm
-                        }
-                    };
-                    let (turned_a, turned_b) = (
-                        turned(a, range.local_a, range.arm_a),
-                        turned(b, range.local_b, range.arm_b),
-                    );
-                    let moved = (bodies[b].dp - bodies[a].dp) + turned_b - turned_a;
-                    // The lever arms as they are now: the anchor rows act along these.
-                    let (arm_a, arm_b) = (range.arm_a + turned_a, range.arm_b + turned_b);
-                    let radial = length(range.gap + moved) - length(range.gap);
-                    let mut rebuilt = false;
-                    for row in &mut joint_rows[range.start as usize..range.end as usize] {
-                        let exact = match row.anchor {
-                            AnchorError::Linear => continue,
-                            AnchorError::Point => {
-                                let u = row.lin;
-                                row.set_angular(&ctx, bodies, -arm_a.cross(u), arm_b.cross(u));
-                                rebuilt = true;
-                                moved.dot(u)
-                            }
-                            // The row direction is the start-of-step gap direction, or its opposite.
-                            AnchorError::Radial => {
-                                if row.lin.dot(range.gap) >= Fixed::ZERO {
-                                    radial
-                                } else {
-                                    -radial
-                                }
-                            }
-                        };
-                        row.c0 = row.c_start + exact - row.drift(bodies);
-                    }
-                    if rebuilt {
-                        // This joint's Jacobians changed: its group's factor is stale (and
-                        // only that one).
-                        let body = if range.a != 0 { range.a } else { range.b };
-                        let root = group_root(spring_group, body);
-                        if let Ok(g) = spring_roots.binary_search(&root) {
-                            if let Some(factor) = springs.direct.get_mut(g) {
-                                factor.built = false;
-                            }
-                        }
-                    }
                 }
             }
             // Joints and contacts are solved in turn several times (`joint_iterations`): the
@@ -613,6 +834,9 @@ impl World {
             if has_springs {
                 warm_start_springs(joint_rows, bodies, springs.delta, spring_group, spring_line);
             }
+            // Each group's share of position correction is worked out afresh every substep.
+            springs.share.clear();
+            springs.share.resize(springs.ranges.len(), -Fixed::ONE);
             for sweep in 0..joint_sweeps {
                 // Joint groups first (lock, spring and drive rows, all together and exactly);
                 // then one Gauss-Seidel pass over the limit and motor rows.
@@ -659,6 +883,18 @@ impl World {
                     m.rot = crate::math::coarse_quat(m.rot_fine);
                 }
             }
+            // The relax pass and the next substep's solve act at the poses the bodies have
+            // now: joints whose bodies have turned are re-measured here, between the two.
+            remeasure_joints(
+                &ctx,
+                joint_ranges,
+                joint_rows,
+                bodies,
+                motion,
+                spring_group,
+                spring_roots,
+                springs.direct,
+            );
             // The relax pass runs back to front: together with the solve pass it makes one
             // symmetric sweep, which carries loads along chains of constraints in both directions.
             if flip {
@@ -699,8 +935,11 @@ impl World {
                 let delta = -(row.eff * (vn + c.restitution * c.approach[k]));
                 let next = (row.impulse + delta).max(Fixed::ZERO);
                 let applied = next - row.impulse;
+                let before = row.true_impulse();
                 row.impulse = next;
                 row.apply(bodies, applied);
+                // The bounce is part of the impulse the contact applied in the step.
+                c.total += row.true_impulse() - before;
             }
         }
 
@@ -730,7 +969,7 @@ impl World {
             let rows = &s.joint_rows[range.start as usize..range.end as usize];
             let generation = self.joints.generation_at(index);
             if let Some(joint) = self.joints.at_mut(index) {
-                if joint.finish(rows, inv_h, range.arm_b) {
+                if joint.finish(rows, inv_h, range.lever_b) {
                     self.joint_breaks
                         .push(JointHandle::from_parts(index, generation));
                 }
@@ -744,6 +983,10 @@ impl World {
         );
         for (state, m) in s.bodies.iter().zip(s.motion.iter()) {
             if m.body == u32::MAX {
+                continue;
+            }
+            if m.cluster != NONE {
+                self.write_cluster(&s.clusters, &s.cluster_bodies, state, m, (max_lin, max_ang));
                 continue;
             }
             let generation = self.bodies.generation_at(m.body);
@@ -762,6 +1005,8 @@ impl World {
                 body.ang_vel = state
                     .w
                     .clamp_length(cap(max_ang, body.max_angular_velocity));
+                body.step_lin_vel = body.lin_vel;
+                body.step_ang_vel = body.ang_vel;
                 body.com += state.dp;
                 body.rotation = m.rot;
                 body.rotation_fine = m.rot_fine;
@@ -770,15 +1015,78 @@ impl World {
                 body.position = target.translation;
                 body.set_rotation(target.rotation);
                 body.sync_com();
+                // It moved at the derived velocity; it stops at the target.
+                body.step_lin_vel = body.lin_vel;
+                body.step_ang_vel = body.ang_vel;
                 body.lin_vel = Vec3::ZERO;
                 body.ang_vel = Vec3::ZERO;
             } else {
+                body.step_lin_vel = body.lin_vel;
+                body.step_ang_vel = body.ang_vel;
                 body.com += state.dp;
                 body.rotation = m.rot;
                 body.rotation_fine = m.rot_fine;
                 body.sync_origin();
             }
             self.refresh_colliders(BodyHandle::from_parts(m.body, generation));
+        }
+        // A weld inside a cluster held its parts without being solved: it reports no load,
+        // and starts from nothing if it is solved again.
+        for (index, _, joint) in self.joints.iter_mut() {
+            if s.clusters
+                .internal
+                .get(index as usize)
+                .copied()
+                .unwrap_or(false)
+            {
+                joint.applied_force = Fixed::ZERO;
+                joint.applied_torque = Fixed::ZERO;
+                joint.impulses = [crate::math::Hi::ZERO; crate::joint::MAX_JOINT_ROWS];
+            }
+        }
+    }
+
+    /// Writes a cluster's motion back to its parts: the root body follows the cluster's
+    /// centre of mass and orientation, every other part keeps its pose relative to the root,
+    /// and each moves with the cluster's rigid velocity at its own centre of mass.
+    fn write_cluster(
+        &mut self,
+        clusters: &Clusters,
+        gathered: &[ClusterBody],
+        state: &SolverBody,
+        m: &Motion,
+        (max_lin, max_ang): (Fixed, Fixed),
+    ) {
+        let Some(&(start, end)) = clusters.ranges.get(m.cluster as usize) else {
+            return;
+        };
+        let Some(cluster) = gathered.get(m.cluster as usize) else {
+            return;
+        };
+        let v = state.v.clamp_length(max_lin);
+        let w = state.w.clamp_length(max_ang);
+        let com = cluster.com + state.dp;
+        let pose = Transform3::new(com - m.rot.rotate(cluster.local_com), m.rot);
+        for &part in &clusters.members[start as usize..end as usize] {
+            let generation = self.bodies.generation_at(part);
+            let Some(body) = self.bodies.at_mut(part) else {
+                continue;
+            };
+            if part == m.body {
+                body.position = pose.translation;
+                body.rotation = m.rot;
+                body.rotation_fine = m.rot_fine;
+            } else {
+                let placed = pose * clusters.rel[part as usize];
+                body.position = placed.translation;
+                body.set_rotation(placed.rotation);
+            }
+            body.sync_com();
+            body.lin_vel = v + w.cross(body.com - com);
+            body.ang_vel = w;
+            body.step_lin_vel = body.lin_vel;
+            body.step_ang_vel = body.ang_vel;
+            self.refresh_colliders(BodyHandle::from_parts(part, generation));
         }
     }
 }
@@ -821,7 +1129,33 @@ struct SpringSolve<'a> {
     residual: &'a mut Vec<Fixed>,
     step: &'a mut Vec<Fixed>,
     free: &'a mut Vec<u32>,
+    share: &'a mut Vec<Fixed>,
+    /// Substep length, seconds.
+    h: Fixed,
 }
+
+/// The most a group's position correction may turn any of its bodies in one substep, radians.
+///
+/// A joint that has drifted open is closed by a velocity the solve pass adds and the relax
+/// pass takes away again, so the bodies move by the correction over one substep along
+/// Jacobians that are exact only for small turns. A long rope or chain pulled nearly
+/// straight can close a gap of a few millimetres only by turning its light links a long
+/// way (the linear model finds that cheap), and a correction that turns a link by a large
+/// fraction of a radian opens new gaps of its own, which the next substep corrects the same
+/// way: a 60-link rope released from horizontal tore itself apart that way. So a group's
+/// correction is scaled down, as a whole, until no body turns further than this, and until
+/// the gaps its turns open (see [`CORRECTION_DRIFT`]) are small beside the ones it closes;
+/// the gaps then close over a few substeps instead of one.
+const CORRECTION_TURN: Fixed = Fixed::from_ratio(1, 10);
+
+/// The largest second-order drift a group's position correction may cause, as a share of
+/// the largest error it corrects. A body turned by `θ` moves a point at lever arm `r` off
+/// the straight line the Jacobian assumes by about `r θ² / 2`.
+const CORRECTION_DRIFT: Fixed = Fixed::from_ratio(1, 4);
+
+/// Lock-row errors below this (metres or radians, about a tenth of a millimetre) are
+/// corrected in full without working out how far the correction turns the bodies.
+const SMALL_ERROR: Fixed = Fixed::from_bits(8);
 
 /// Exact solves of each group in the relax pass (see `SpringSolve::solve_group`).
 const RELAX_REFINEMENTS: u32 = 8;
@@ -852,22 +1186,20 @@ impl SpringSolve<'_> {
         }
     }
 
-    /// One exact solve of the group's free rows with the group's factor (built on first use
-    /// in a step, rebuilt when the set of rows held at their caps changes or the group's
-    /// Jacobians are re-measured). Both passes share it: they differ only in the
-    /// right-hand side. Returns whether the residual was already at most `settled` (then
-    /// nothing is applied), or `None` if the group cannot be solved directly.
-    fn solve_direct(
+    /// Brings the group's factor up to date for its free rows (built on first use in a step,
+    /// rebuilt when the set of rows held at their caps changes or the group's Jacobians are
+    /// re-measured). Returns whether it can be used.
+    fn prepare_factor(
         &mut self,
-        rows: &mut [Row],
-        bodies: &mut [SolverBody],
+        rows: &[Row],
+        bodies: &[SolverBody],
         start: usize,
         end: usize,
         slot: usize,
-        relax: bool,
-        settled: Fixed,
-    ) -> Option<bool> {
-        let factor = self.direct.get_mut(slot)?;
+    ) -> bool {
+        let Some(factor) = self.direct.get_mut(slot) else {
+            return false;
+        };
         self.free.clear();
         for k in start..end {
             let row = &rows[self.rows[k] as usize];
@@ -880,9 +1212,107 @@ impl SpringSolve<'_> {
             factor.set.extend_from_slice(self.free);
             factor.build(rows, self.rows, bodies);
         }
-        if !factor.ok {
+        factor.ok
+    }
+
+    /// The share, in `[0, 1]`, of the lock rows' position correction (`self.bias` of the
+    /// lock rows, without their target velocities) that turns no body of the group further
+    /// than [`CORRECTION_TURN`] in a substep, and whose second-order drift stays within
+    /// [`CORRECTION_DRIFT`] of the largest error. Works out the correction alone with the
+    /// group's factor and measures the turn it gives each body. A group whose errors are all
+    /// tiny, or that cannot be solved directly, gets the whole correction.
+    fn correction_share(
+        &mut self,
+        rows: &[Row],
+        bodies: &[SolverBody],
+        start: usize,
+        end: usize,
+        slot: usize,
+    ) -> Fixed {
+        let mut largest = Fixed::ZERO;
+        for k in start..end {
+            let row = &rows[self.rows[k] as usize];
+            if row.lock {
+                largest = largest.max(row.error(bodies).abs());
+            }
+        }
+        if largest <= SMALL_ERROR || !self.prepare_factor(rows, bodies, start, end, slot) {
+            return Fixed::ONE;
+        }
+        // `prepare_factor` found the factor at `slot`.
+        let factor = &mut self.direct[slot];
+        self.residual.clear();
+        for &k in &factor.idx {
+            let row = &rows[self.rows[k as usize] as usize];
+            self.residual.push(if row.lock {
+                row.vel - self.bias[k as usize]
+            } else {
+                Fixed::ZERO
+            });
+        }
+        self.step.clear();
+        self.step.resize(factor.idx.len(), Fixed::ZERO);
+        if factor
+            .solve(rows, self.rows, self.residual, self.step)
+            .is_none()
+        {
+            return Fixed::ONE;
+        }
+        for k in start..end {
+            let row = &rows[self.rows[k] as usize];
+            self.delta[row.a as usize] = SolverBody::FIXED;
+            self.delta[row.b as usize] = SolverBody::FIXED;
+        }
+        for (i, &k) in factor.idx.iter().enumerate() {
+            if self.step[i] != Fixed::ZERO {
+                rows[self.rows[k as usize] as usize].apply(self.delta, self.step[i]);
+            }
+        }
+        // The fastest turn, and the largest drift a turn causes at a row's lever arm (the
+        // angular Jacobian of an anchor row is the lever arm across the row's direction; that
+        // of an angular row is a unit axis, and its error is in radians).
+        let (mut turn, mut drift) = (Fixed::ZERO, Fixed::ZERO);
+        for k in start..end {
+            let row = &rows[self.rows[k] as usize];
+            for (body, ang) in [(row.a, row.ang_a), (row.b, row.ang_b)] {
+                if body != 0 {
+                    let t = length(self.delta[body as usize].w) * self.h;
+                    turn = turn.max(t);
+                    drift = drift.max(length(ang) * t * t * Fixed::HALF);
+                }
+            }
+        }
+        // The share scales the turn linearly and the drift quadratically.
+        let mut share = Fixed::ONE;
+        if turn > CORRECTION_TURN {
+            share = crate::math::div(CORRECTION_TURN, turn);
+        }
+        let allowed = largest * CORRECTION_DRIFT;
+        if drift > allowed {
+            share = share.min(crate::math::div(allowed, drift));
+        }
+        share
+    }
+
+    /// One exact solve of the group's free rows with the group's factor (see
+    /// `prepare_factor`). Both passes share it: they differ only in the right-hand side.
+    /// Returns whether the residual was already at most `settled` (then nothing is
+    /// applied), or `None` if the group cannot be solved directly.
+    fn solve_direct(
+        &mut self,
+        rows: &mut [Row],
+        bodies: &mut [SolverBody],
+        start: usize,
+        end: usize,
+        slot: usize,
+        relax: bool,
+        settled: Fixed,
+    ) -> Option<bool> {
+        if !self.prepare_factor(rows, bodies, start, end, slot) {
             return None;
         }
+        // `prepare_factor` found the factor at `slot`.
+        let factor = &mut self.direct[slot];
         self.residual.clear();
         let mut largest = Fixed::ZERO;
         for &k in &factor.idx {
@@ -891,7 +1321,15 @@ impl SpringSolve<'_> {
             if !(relax && row.lock) {
                 r -= row.compliance(row.impulse);
             }
-            largest = largest.max(r.abs());
+            // A spring or drive on a light part moves its velocity by several steps of the
+            // number format for one step of its impulse; the solve cannot settle it finer than
+            // that, so it counts as settled within two such steps.
+            let grain = if row.lock || row.eff <= Fixed::ZERO {
+                Fixed::ZERO
+            } else {
+                Fixed::from_bits(2 * ((1 << 16) / row.eff.to_bits().max(1)))
+            };
+            largest = largest.max(r.abs() - grain);
             self.residual.push(r);
         }
         if largest <= settled {
@@ -934,6 +1372,22 @@ impl SpringSolve<'_> {
             } else {
                 row.error(bodies) * row.rate + row.vel
             };
+        }
+        // The solve pass closes drifted joints by no more than turns the bodies a little.
+        if !relax {
+            if self.share.get(slot).is_some_and(|s| *s < Fixed::ZERO) {
+                let share = self.correction_share(rows, bodies, start, end, slot);
+                self.share[slot] = share;
+            }
+            let share = self.share.get(slot).copied().unwrap_or(Fixed::ONE);
+            if share < Fixed::ONE {
+                for k in start..end {
+                    let row = &rows[self.rows[k] as usize];
+                    if row.lock {
+                        self.bias[k] = (self.bias[k] - row.vel) * share + row.vel;
+                    }
+                }
+            }
         }
         let free = |row: &Row| row.impulse > row.lo && row.impulse < row.hi;
         // Solved exactly, and no row pushed past its cap: nothing is left to iterate on.
@@ -1061,6 +1515,146 @@ impl SpringSolve<'_> {
             if capped != row.impulse {
                 row.apply(bodies, capped - row.impulse);
                 row.impulse = capped;
+            }
+        }
+    }
+}
+
+/// How far (radians) a jointed body may turn within a step before its joints are
+/// re-measured from the bodies' poses (2⁻¹² rad, a seventieth of a degree).
+///
+/// Until then a joint's rows act through the lever arms of the start of the step and its
+/// errors follow the motion to first order. That is exact only while the bodies have barely
+/// turned. Joint rows far stiffer than the substep rate, solved against Jacobians gone stale
+/// over a few degrees of turn, tore long ropes apart. A spinning assembly whose joints
+/// pushed through lever arms of an earlier pose lost its spin, because the two impulses of a
+/// joint then no longer share a line of action. And a chain that swung slowly enough to
+/// stay under a coarser threshold (a third of a degree) in some steps and not in others
+/// gained energy at every switch between stale and fresh Jacobians, enough to double the
+/// swing of a lightly pushed hanging rope within a minute; keeping a joint fresh for a while
+/// after it last turned that far (a hysteresis of 30 steps) still gained a little. Once a
+/// body has turned this far, its joints are re-measured after every substep's integration
+/// and their groups refactored, so only bodies that are all but still keep the rows of the
+/// start of the step.
+const REMEASURE_TURN: Fixed = Fixed::from_bits(16);
+
+/// A turn as long as [`REMEASURE_TURN`] has a component at least this large (its length
+/// over √3, rounded down), so testing the largest component against this re-measures a
+/// joint no later than testing the length would, and at most √3 times earlier, without a
+/// square root per body and substep.
+const REMEASURE_COMPONENT: Fixed = Fixed::from_bits(9);
+
+/// Re-measures every joint whose bodies have turned (or whose distance rows have swung) by
+/// [`REMEASURE_TURN`] since the step began, from the poses the bodies have now: the lever
+/// arms of every row with a linear part, the direction of distance rows, and the exact
+/// anchor error of point and distance rows (the other rows' errors carry on from where
+/// they were). Marks the factor of every group whose rows changed as stale.
+#[allow(clippy::too_many_arguments)]
+fn remeasure_joints(
+    ctx: &RowCtx,
+    ranges: &mut [JointRange],
+    rows: &mut [Row],
+    bodies: &[SolverBody],
+    motion: &[Motion],
+    group: &mut [u32],
+    roots: &[u32],
+    direct: &mut [DirectFactor],
+) {
+    for range in ranges.iter_mut().filter(|r| r.levered) {
+        let (a, b) = (range.a as usize, range.b as usize);
+        // The anchor rows' axes turned with the point the rows acted at in this substep.
+        let turn =
+            (bodies[a].w * range.share + bodies[b].w * (Fixed::ONE - range.share)) * range.span;
+        if range.pins && turn != Vec3::ZERO {
+            range.frame = crate::math::integrate_fine(range.frame, turn, ctx.h);
+        }
+        let turned = |slot: usize, local: Vec3, arm: Vec3| {
+            if slot == 0 {
+                Vec3::ZERO
+            } else {
+                motion[slot].rot.rotate(local) - arm
+            }
+        };
+        let turned_far = |v: Vec3| v.x.abs().max(v.y.abs()).max(v.z.abs()) >= REMEASURE_COMPONENT;
+        let far = range.refreshed || turned_far(bodies[a].dth) || turned_far(bodies[b].dth);
+        if !far && !range.radial {
+            continue;
+        }
+        let (turned_a, turned_b) = (
+            turned(a, range.local_a, range.arm_a),
+            turned(b, range.local_b, range.arm_b),
+        );
+        let moved = (bodies[b].dp - bodies[a].dp) + turned_b - turned_a;
+        let gap = range.gap + moved;
+        // A distance joint's direction also swings with the bodies' relative motion.
+        if !far && length(moved) < REMEASURE_TURN * length(range.gap) {
+            continue;
+        }
+        range.refreshed = true;
+        // The points the rows act at, from each centre of mass.
+        let (off_a, off_b, span) = crate::joint::lever_offsets(gap, range.share, range.pins);
+        let lever_a = range.arm_a + turned_a + off_a;
+        let lever_b = range.arm_b + turned_b + off_b;
+        range.span = span;
+        let (radial, direction) = if range.radial {
+            (
+                length(gap) - length(range.gap),
+                crate::math::normalize(gap).map(|(n, _)| n),
+            )
+        } else {
+            (Fixed::ZERO, None)
+        };
+        // The anchor rows hold the gap along axes that turn with the point the rows act at
+        // (`range.frame`). Measured along those axes, the gap's rate of change is exactly what
+        // the rows' Jacobians say it is; along axes fixed in the world it would not be, and
+        // the error the rows close would differ from the one they act on by the gap times
+        // the turn.
+        let frame = crate::math::coarse_quat(range.frame).to_mat3();
+        let mut changed = false;
+        for row in &mut rows[range.start as usize..range.end as usize] {
+            if row.lin == Vec3::ZERO {
+                // A pure torque: nothing about it depends on where the bodies are.
+                continue;
+            }
+            let before = row.error(bodies);
+            let exact = match row.anchor {
+                AnchorError::Point => {
+                    let u = frame.cols[crate::joint::anchor_index(row.slot)];
+                    row.set_jacobian(ctx, bodies, u, -lever_a.cross(u), lever_b.cross(u));
+                    Some(u.dot(gap) - row.c_start)
+                }
+                // Along the gap between the anchors, or against it (a maximum).
+                AnchorError::Radial => {
+                    let along = row.lin.dot(gap) >= Fixed::ZERO;
+                    let n = direction.map_or(row.lin, |n| if along { n } else { -n });
+                    row.set_jacobian(ctx, bodies, n, -lever_a.cross(n), lever_b.cross(n));
+                    Some(if along { radial } else { -radial })
+                }
+                // The same direction, pushed through the lever arms the bodies have now.
+                AnchorError::Linear => {
+                    let u = row.lin;
+                    let ang_a = row.ang_a + (range.lever_a - lever_a).cross(u);
+                    let ang_b = row.ang_b + (lever_b - range.lever_b).cross(u);
+                    row.set_jacobian(ctx, bodies, u, ang_a, ang_b);
+                    None
+                }
+            };
+            row.c0 = match exact {
+                Some(error) => row.c_start + error,
+                None => before,
+            } - row.drift(bodies);
+            changed |= row.kind == RowKind::Spring;
+        }
+        range.lever_a = lever_a;
+        range.lever_b = lever_b;
+        if changed {
+            // This joint's Jacobians changed: its group's factor is stale (and only that one).
+            let body = if range.a != 0 { range.a } else { range.b };
+            let root = group_root(group, body);
+            if let Ok(g) = roots.binary_search(&root) {
+                if let Some(factor) = direct.get_mut(g) {
+                    factor.built = false;
+                }
             }
         }
     }

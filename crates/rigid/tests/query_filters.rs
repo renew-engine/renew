@@ -3,7 +3,8 @@
 
 use renew_fixed::{Fixed, Transform3, Vec3};
 use renew_rigid::{
-    BodyDesc, BodyHandle, ColliderDesc, QueryFilter, Shape, TriMesh, World, WorldConfig,
+    BodyDesc, BodyHandle, ColliderDesc, QueryFilter, QueryScratch, Shape, TriMesh, World,
+    WorldConfig,
 };
 use std::sync::Arc;
 
@@ -231,4 +232,139 @@ fn the_closest_point_skips_a_mesh_whose_triangles_are_all_out_of_reach() {
         "{}",
         far.distance.to_f32()
     );
+}
+
+#[test]
+fn queries_with_caller_scratch_match_and_accept_can_exclude_several_bodies() {
+    let (world, a, b) = two_balls();
+    let probe = Shape::Sphere { radius: f(1, 2) };
+    let filter = QueryFilter::default();
+    let mut scratch = QueryScratch::default();
+    // A sweep from far left along +X meets ball A first.
+    let start = Transform3::from_translation(Vec3::from_ints(-4, 0, 0));
+    let travel = Vec3::from_ints(12, 0, 0);
+    let plain = world.cast_shape(&probe, start, travel, &filter).unwrap();
+    for _ in 0..2 {
+        let with = world
+            .cast_shape_with(&probe, start, travel, &filter, &mut scratch)
+            .unwrap();
+        assert_eq!(
+            (with.body, with.fraction, with.point),
+            (plain.body, plain.fraction, plain.point)
+        );
+    }
+    assert_eq!(plain.body, a);
+    // Excluding A finds B; excluding both finds nothing.
+    let past_a = world
+        .cast_shape_where(
+            &probe,
+            start,
+            travel,
+            &filter,
+            &mut |body, _| body != a,
+            &mut scratch,
+        )
+        .unwrap();
+    assert_eq!(past_a.body, b);
+    let none = world.cast_shape_where(
+        &probe,
+        start,
+        travel,
+        &filter,
+        &mut |body, _| body != a && body != b,
+        &mut scratch,
+    );
+    assert!(none.is_none());
+    // Contacts, overlaps and the closest point agree with the plain forms.
+    let at = Transform3::from_translation(Vec3::new(f(13, 10), Fixed::ZERO, Fixed::ZERO));
+    let (mut plain_contacts, mut with_contacts) = (Vec::new(), Vec::new());
+    world.shape_contacts(&probe, at, f(1, 10), &filter, &mut plain_contacts);
+    world.shape_contacts_with(
+        &probe,
+        at,
+        f(1, 10),
+        &filter,
+        &mut scratch,
+        &mut with_contacts,
+    );
+    assert_ne!(plain_contacts.len(), 0, "the probe touches A");
+    assert_eq!(plain_contacts.len(), with_contacts.len());
+    for (p, w) in plain_contacts.iter().zip(&with_contacts) {
+        assert_eq!(
+            (p.collider, p.point, p.normal, p.depth),
+            (w.collider, w.point, w.normal, w.depth)
+        );
+    }
+    world.shape_contacts_where(
+        &probe,
+        at,
+        f(1, 10),
+        &filter,
+        &mut |body, _| body != a,
+        &mut scratch,
+        &mut with_contacts,
+    );
+    assert!(with_contacts.is_empty(), "the only contact was with A");
+    let (mut plain_overlaps, mut with_overlaps) = (Vec::new(), Vec::new());
+    world.overlap_shape(&probe, at, &filter, &mut plain_overlaps);
+    world.overlap_shape_with(&probe, at, &filter, &mut scratch, &mut with_overlaps);
+    assert_eq!(plain_overlaps, with_overlaps);
+    let point = Vec3::from_ints(2, 1, 0);
+    let plain_point = world
+        .closest_point(point, Fixed::from_int(4), &filter)
+        .unwrap();
+    let with_point = world
+        .closest_point_with(point, Fixed::from_int(4), &filter, &mut scratch)
+        .unwrap();
+    assert_eq!(
+        (plain_point.body, plain_point.point),
+        (with_point.body, with_point.point)
+    );
+}
+
+#[test]
+fn every_query_takes_an_accept_predicate() {
+    // Balls A (x = 0) and B (x = 4): a predicate that refuses A makes every query see B only.
+    let (world, a, b) = two_balls();
+    let filter = QueryFilter::default();
+    let mut not_a = |body: BodyHandle, _| body != a;
+    let origin = Vec3::from_ints(-4, 0, 0);
+    let hit = world
+        .cast_ray_where(origin, Vec3::X, Fixed::from_int(20), &filter, &mut not_a)
+        .unwrap();
+    assert_eq!(hit.body, b);
+    let mut all = Vec::new();
+    world.cast_ray_all_where(
+        origin,
+        Vec3::X,
+        Fixed::from_int(20),
+        &filter,
+        &mut not_a,
+        &mut all,
+    );
+    assert_eq!(all.iter().map(|h| h.body).collect::<Vec<_>>(), vec![b]);
+    let mut scratch = QueryScratch::default();
+    let mut over = Vec::new();
+    let big = Shape::Sphere {
+        radius: Fixed::from_int(4),
+    };
+    world.overlap_shape_where(
+        &big,
+        Transform3::from_translation(Vec3::from_ints(2, 0, 0)),
+        &filter,
+        &mut not_a,
+        &mut scratch,
+        &mut over,
+    );
+    assert_eq!(over.len(), 1);
+    let near = world
+        .closest_point_where(
+            Vec3::from_ints(1, 2, 0),
+            Fixed::from_int(10),
+            &filter,
+            &mut not_a,
+            &mut scratch,
+        )
+        .unwrap();
+    assert_eq!(near.body, b);
 }

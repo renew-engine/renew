@@ -42,8 +42,9 @@ Apache-2.0.
 ## Showcase
 
 Every picture and loop here was rendered headless by [`samples/showcase`](samples/showcase)
-through the engine's app framework, scene renderer and post-processing chain. The character and the
-showroom use public glTF sample models that a script fetches; the
+through the engine's app framework, scene renderer and post-processing chain, or by its 2D renderer.
+The fox and the showroom use public glTF sample models that a script fetches; everything else is
+generated in code. The
 [sample's README](samples/showcase/README.md#the-sample-models) credits them and shows how to
 render each scene. The [website](https://renew-engine.github.io/renew/showcase.html) has the same
 scenes as video.
@@ -71,7 +72,21 @@ scenes as video.
 </tr>
 <tr>
 <td><b>Procedural world, day to night.</b> <sub>Terrain, a road with kerbs and lane dashes, and scattered trees from <code>renew-geom</code>. The sun sets, twenty-four street lamps come on, the moon crosses and the sun rises.</sub></td>
-<td><b>Physics.</b> <sub>A 785 kg ball on a rope joint and 62 bricks in Q47.16 fixed point at 64 ticks a second. After 256 ticks the world's digest is <code>287cc8b495be1624</code> on every run, headless or rendered.</sub></td>
+<td><b>Physics.</b> <sub>A 785 kg ball on a rope joint and 62 bricks in Q47.16 fixed point at 64 ticks a second. After 256 ticks the world's digest is the same on every run, headless or rendered.</sub></td>
+</tr>
+<tr>
+<td colspan="2"><img src="samples/showcase/platformer.gif" alt="Animation: a pixel-art night level; a hooded runner pushes a stack of crates against a step, climbs over them, jumps across plank platforms while a green slime below notices it and gives chase, and crosses a sagging rope bridge over a chasm lit by glowing crystals"></td>
+</tr>
+<tr>
+<td colspan="2"><b>2D platformer.</b> <sub>Pixel art drawn by <code>renew-render2d</code> at 400 x 225 and scaled up by whole pixels: a <code>renew-tilemap</code> map auto-tiled from two 47-tile sets, normal-mapped tiles and sprites under torches, lanterns, crystals and fireflies with soft occluder shadows, four parallax layers. The runner rides the <code>renew-rigid2d</code> character mover, pushes crates and sags a rope bridge of fifteen jointed planks; two creatures patrol and give chase under a <code>renew-ai</code> behaviour tree. All in fixed point, all art drawn in code.</sub></td>
+</tr>
+<tr>
+<td><img src="samples/showcase/drive.gif" alt="Animation: a blue rally buggy with a roll cage and coil-over springs slides sideways round and round an orange cone on a concrete skid pad, its tail held out, rear tyres smoking and laying dark rings of skid marks"></td>
+<td><img src="samples/showcase/character.gif" alt="Animation: a wooden artist's mannequin runs across a green lawn in low sunlight, climbs a flight of white steps and walks off along the deck at the top"></td>
+</tr>
+<tr>
+<td><b>Vehicle.</b> <sub>A 1050 kg buggy from <code>renew-vehicle</code>: magic-formula tyres, a five-speed gearbox, suspension you can see. Its driver holds it in a steady power slide round a cone, the tail out on the throttle, the circle on the steering; smoke and skid marks follow each wheel's skid reading. The same car also drives the landscape's road, in the fixed-point <code>renew-rigid</code> world.</sub></td>
+<td><b>Character controller.</b> <sub>A mannequin moved by <code>renew-character</code> climbs stairs; the full course adds a kinematic shuttle platform, crates to push and a ramp. Its pose follows the controller every frame: stride from distance walked, leg IK onto each step, a lean, a landing dip, arms forward while pushing.</sub></td>
 </tr>
 <tr>
 <td><img src="samples/showcase/day.webp" alt="A generated landscape in afternoon light: rolling hills, a winding road with kerbs and lamp posts, conifer trees and rocks, and a stone plinth holding a bronze urn, a chrome ring and cel-shaded blocks, all casting soft shadows"></td>

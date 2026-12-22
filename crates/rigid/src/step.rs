@@ -8,7 +8,7 @@ use crate::contact::{
     ContactEvent, ContactPair, ContactPhase, ContactPoint, Manifold, TriggerEvent,
 };
 use crate::handle::BodyHandle;
-use crate::math::{bits, length, rotation_between};
+use crate::math::{HiVec3, bits, length, rotation_between};
 use crate::narrow::{self, NarrowScratch};
 use crate::solver::SolverScratch;
 use crate::world::{World, combine_materials};
@@ -240,6 +240,7 @@ impl World {
         self.update_sleep(&mut s, dt);
         self.sweep_fast_bodies(&mut s, dt);
         self.emit_events();
+        self.index_body_pairs();
 
         s.far.clear();
         for (index, _, body) in self.bodies.iter_mut() {
@@ -643,6 +644,57 @@ impl World {
                 &mut s.narrow,
                 &mut s.manifolds,
             );
+            // Points found only thanks to the reach a fast pair is given must be met within
+            // the step: a body passing an edge or corner within that reach would otherwise be
+            // stopped on the extended plane of the face beside it (a ghost contact).
+            // A turn is not swept: a pair turning by more than a quarter of the plain margin
+            // in the step keeps its points.
+            let turning = ma.turn_travel(ca, dt) + mb.turn_travel(cb, dt);
+            let ahead_only = !held
+                && margin > base
+                && turning <= base * Fixed::from_ratio(1, 4)
+                && s.manifolds
+                    .iter()
+                    .all(|m| m.points().iter().all(|p| p.separation > base));
+            if ahead_only && !s.manifolds.is_empty() {
+                // The relative travel of A against B over the step, its velocity and what its
+                // acceleration (gravity and applied forces) adds, with a quarter more to spare.
+                let gravity = self.config.gravity;
+                let accel = |b: &Body| {
+                    if b.kind == BodyKind::Dynamic && b.is_active() {
+                        let m = b.inv_mass;
+                        gravity * b.gravity_scale + HiVec3 { x: m, y: m, z: m }.mul_vec(b.force)
+                    } else {
+                        Vec3::ZERO
+                    }
+                };
+                let pace = (ma.lin - mb.lin) + (accel(ba) - accel(bb)) * (dt * Fixed::HALF);
+                let travel = pace * (dt + dt * Fixed::from_ratio(1, 4));
+                let met = if ca.shape.is_convex() {
+                    crate::query::sweep_shapes(
+                        &ca.shape,
+                        &ca.pose,
+                        travel,
+                        &cb.shape,
+                        &cb.pose,
+                        false,
+                        &mut s.narrow,
+                    )
+                } else {
+                    crate::query::sweep_shapes(
+                        &cb.shape,
+                        &cb.pose,
+                        -travel,
+                        &ca.shape,
+                        &ca.pose,
+                        false,
+                        &mut s.narrow,
+                    )
+                };
+                if met.is_none() {
+                    s.manifolds.clear();
+                }
+            }
             let pair = &mut self.pairs[i];
             let was = pair.contact;
             let (near, contact, engaged);

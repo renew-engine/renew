@@ -15,13 +15,16 @@
 //! Scenes: `hero`, `toon` and `showroom` show glTF sample models (run
 //! `fetch-assets.sh` or `fetch-assets.ps1` first); `effects`, `cycle`,
 //! `day` (the default), `night` and `hud` show the generated landscape;
-//! `physics` and `wrecking` are rigid-body scenes. `--loop SECONDS` sets
+//! `physics` and `wrecking` are rigid-body scenes; `platformer` is a 2D
+//! level on the 2D renderer, `drive` a vehicle on the landscape's road
+//! and `character` the character controller on a course; those three
+//! simulate in fixed point and run headless too. `--loop SECONDS` sets
 //! the period of `hero`, `toon`, `showroom`, `effects` and `cycle`:
 //! everything in them moves on that period, so the frames of one period
 //! loop without a seam. `--steady` holds their camera still. A capture
 //! run renders at 1280x720 unless `--size` says otherwise; the run ends
-//! with the framework's report line, whose digest is the physics world's
-//! in the physics scenes. Those also run headless; the others need
+//! with the framework's report line, whose digest is the simulation's
+//! in the simulated scenes. Those also run headless; the others need
 //! `--shot`.
 
 #![allow(
@@ -39,10 +42,13 @@
 mod assets;
 mod campfire;
 mod common;
+mod course;
+mod drive;
 mod effects;
 mod hero;
 mod landscape;
 mod physics;
+mod platformer;
 mod showroom;
 mod studio;
 
@@ -51,9 +57,12 @@ use renew_app::{App, AppError, Context, Game};
 use renew_render::{Renderer, RendererDesc};
 
 use crate::campfire::Campfire;
+use crate::course::Course;
+use crate::drive::Drive;
 use crate::hero::Hero;
 use crate::landscape::{Landscape, Look};
 use crate::physics::Physics;
+use crate::platformer::Platformer;
 use crate::showroom::Showroom;
 
 /// The scene a run draws.
@@ -63,6 +72,9 @@ enum Showcase {
     Hero(Box<Hero>),
     Showroom(Box<Showroom>),
     Campfire(Box<Campfire>),
+    Platformer(Box<Platformer>),
+    Drive(Box<Drive>),
+    Course(Box<Course>),
 }
 
 /// The error for a scene that only draws pictures, run without a GPU.
@@ -122,9 +134,21 @@ impl Showcase {
                 let period = period(6.0);
                 Ok(Self::Campfire(Box::new(Campfire::new(ctx, period)?)))
             }
+            "platformer" => {
+                let period = period(8.0);
+                Ok(Self::Platformer(Box::new(Platformer::new(ctx, period)?)))
+            }
+            "drive" => {
+                let period = period(8.0);
+                Ok(Self::Drive(Box::new(Drive::new(ctx, period)?)))
+            }
+            "character" => {
+                let period = period(8.0);
+                Ok(Self::Course(Box::new(Course::new(ctx, period)?)))
+            }
             other => Err(AppError::msg(format!(
                 "unknown scene `{other}`: expected hero, toon, showroom, effects, cycle, \
-                 day, night, hud, physics or wrecking"
+                 day, night, hud, physics, wrecking, platformer, drive or character"
             ))),
         }
     }
@@ -137,16 +161,24 @@ fn seconds(ctx: &Context) -> f32 {
 
 impl Game for Showcase {
     fn fixed_update(&mut self, ctx: &mut Context) -> Result<(), AppError> {
-        if let Self::Physics(physics) = self {
-            physics.fixed_update(ctx);
+        match self {
+            Self::Physics(physics) => physics.fixed_update(ctx),
+            Self::Platformer(scene) => scene.fixed_update(ctx),
+            Self::Drive(scene) => scene.fixed_update(ctx),
+            Self::Course(scene) => scene.fixed_update(ctx),
+            _ => {}
         }
         Ok(())
     }
 
     fn update(&mut self, ctx: &mut Context, dt: f32) -> Result<(), AppError> {
         let now = seconds(ctx);
-        if let Self::Campfire(campfire) = self {
-            campfire.update(ctx, now, dt);
+        match self {
+            Self::Campfire(campfire) => campfire.update(ctx, now, dt),
+            Self::Platformer(scene) => scene.update(ctx, now, dt),
+            Self::Drive(scene) => scene.update(ctx, now, dt),
+            Self::Course(scene) => scene.update(ctx, now, dt),
+            _ => {}
         }
         Ok(())
     }
@@ -159,12 +191,18 @@ impl Game for Showcase {
             Self::Hero(scene) => scene.render(ctx, now),
             Self::Showroom(scene) => scene.render(ctx, now),
             Self::Campfire(scene) => scene.render(ctx, now),
+            Self::Platformer(scene) => scene.render(ctx, now),
+            Self::Drive(scene) => scene.render(ctx, now),
+            Self::Course(scene) => scene.render(ctx, now),
         }
     }
 
     fn digest(&self, _ctx: &Context) -> u64 {
         match self {
             Self::Physics(physics) => physics.digest(),
+            Self::Platformer(scene) => scene.digest(),
+            Self::Drive(scene) => scene.digest(),
+            Self::Course(scene) => scene.digest(),
             _ => 0,
         }
     }

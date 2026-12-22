@@ -163,6 +163,38 @@ pub enum Render2dError {
     Pipeline(PipelineError),
     /// Texture or buffer creation failed.
     Target(TargetError),
+    /// Texture bytes of the wrong length for the size they claim
+    /// (`width * height * 4` per layer).
+    TextureBytes {
+        /// The byte count the size asks for.
+        expected: usize,
+        /// The byte count supplied.
+        actual: usize,
+    },
+    /// A texture id whose texture was removed.
+    StaleTexture,
+    /// An image registered with the world path that is not a texture
+    /// array (`ImageDesc::array`; one layer is fine).
+    NotAnArray,
+    /// More of something than an index can name.
+    TooMany {
+        /// What there were too many of.
+        what: &'static str,
+    },
+    /// A tile animation the renderer cannot play: no frames, a frame
+    /// naming a tile that does not exist, or a duration that is not a
+    /// positive finite number of seconds.
+    InvalidAnimation {
+        /// Which rule the animation broke.
+        reason: &'static str,
+    },
+    /// A tile chunk of the wrong number of cells.
+    ChunkSize {
+        /// `chunk_size * chunk_size`.
+        expected: usize,
+        /// The number of cells supplied.
+        actual: usize,
+    },
 }
 
 impl core::fmt::Display for Render2dError {
@@ -170,6 +202,21 @@ impl core::fmt::Display for Render2dError {
         match self {
             Self::Pipeline(error) => write!(f, "building the sprite pipeline: {error}"),
             Self::Target(error) => write!(f, "building the sprite renderer's resources: {error}"),
+            Self::TextureBytes { expected, actual } => write!(
+                f,
+                "texture bytes: the size asks for {expected} bytes, {actual} were supplied"
+            ),
+            Self::StaleTexture => write!(f, "the texture was removed"),
+            Self::NotAnArray => write!(
+                f,
+                "a world-path texture must be a texture array (one layer is fine)"
+            ),
+            Self::TooMany { what } => write!(f, "too many {what}"),
+            Self::InvalidAnimation { reason } => write!(f, "tile animation: {reason}"),
+            Self::ChunkSize { expected, actual } => write!(
+                f,
+                "a tile chunk holds {expected} cells, {actual} were supplied"
+            ),
         }
     }
 }
@@ -179,6 +226,7 @@ impl std::error::Error for Render2dError {
         match self {
             Self::Pipeline(error) => Some(error),
             Self::Target(error) => Some(error),
+            _ => None,
         }
     }
 }

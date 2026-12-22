@@ -963,6 +963,171 @@ fn shapes_slide_across_the_inner_edges_of_a_mesh_without_catching() {
 }
 
 #[test]
+fn thin_bodies_across_the_seams_of_a_flat_mesh_rest_as_on_a_plane() {
+    // Planks lying across a cell's diagonal, across a cell edge and over a vertex of a
+    // floor of 2 m cells: each crossing seam adds contact points on the plank's own edges.
+    // They must not cost the plank a corner of its support, which made it rock for ever.
+    let placements = [
+        (f(3, 10), f(2, 10)),
+        (Fixed::ZERO, Fixed::ONE),
+        (Fixed::ZERO, Fixed::ZERO),
+        (-f(13, 10), f(6, 10)),
+    ];
+    for (thickness, label) in [(f(25, 1000), "5 cm"), (f(8, 1000), "1.6 cm")] {
+        for (x, z) in placements {
+            let mut world = World::new(WorldConfig::default());
+            let ground = world.create_body(&BodyDesc::fixed());
+            world
+                .create_collider(ground, &ColliderDesc::new(grid_mesh(8, Fixed::from_int(2))))
+                .unwrap();
+            let plank = world.create_body(&BodyDesc::dynamic().at(v(x, thickness + f(1, 1000), z)));
+            world
+                .create_collider(
+                    plank,
+                    &ColliderDesc::cuboid(v(Fixed::HALF, thickness, f(1, 10)))
+                        .with_density(Fixed::from_int(700)),
+                )
+                .unwrap();
+            let mut slept = None;
+            for step in 0..240 {
+                world.step(dt());
+                if world.body(plank).unwrap().is_sleeping() {
+                    slept = Some(step);
+                    break;
+                }
+            }
+            assert!(
+                slept.is_some_and(|s| s < 90),
+                "a {label} plank at ({}, {}) did not come to rest: slept at {slept:?}",
+                x.to_f32(),
+                z.to_f32()
+            );
+        }
+    }
+    // Slid across the seams it stays flat.
+    let mut world = World::new(WorldConfig::default());
+    let ground = world.create_body(&BodyDesc::fixed());
+    world
+        .create_collider(
+            ground,
+            &ColliderDesc::new(grid_mesh(16, Fixed::ONE)).with_friction(Fixed::ZERO),
+        )
+        .unwrap();
+    let plank = world.create_body(&BodyDesc::dynamic().at(v(-f(33, 10), f(26, 1000), -f(17, 100))));
+    world
+        .create_collider(
+            plank,
+            &ColliderDesc::cuboid(v(Fixed::HALF, f(25, 1000), f(1, 10)))
+                .with_mass(f(35, 10))
+                .with_friction(Fixed::ZERO),
+        )
+        .unwrap();
+    // Settled first, then pushed along a row of cells.
+    for _ in 0..20 {
+        world.step(dt());
+    }
+    assert!(world.set_linear_velocity(plank, v(Fixed::from_int(4), Fixed::ZERO, Fixed::ZERO)));
+    let mut turn = Fixed::ZERO;
+    for _ in 0..90 {
+        world.step(dt());
+        turn = turn.max(world.body(plank).unwrap().angular_velocity().length());
+    }
+    assert!(
+        turn < f(5, 100),
+        "the sliding plank rocked at {} rad/s",
+        turn.to_f32()
+    );
+}
+
+#[test]
+fn a_fast_body_passing_an_edge_is_not_stopped_on_the_extended_face() {
+    // Zero gravity: a ball whose straight path clears the far top edge of a box by 5 cm
+    // (and by 10 cm past a ledge corner, with gravity) flies on as if the box were not
+    // there, though it passes well within the reach speculative contacts are given.
+    for with_gravity in [false, true] {
+        let mut ends = Vec::new();
+        for with_box in [false, true] {
+            let config = WorldConfig {
+                allow_sleep: false,
+                gravity: if with_gravity {
+                    WorldConfig::default().gravity
+                } else {
+                    Vec3::ZERO
+                },
+                ..WorldConfig::default()
+            };
+            let mut world = World::new(config);
+            let (start, velocity) = if with_gravity {
+                if with_box {
+                    let ledge = world.create_body(&BodyDesc::fixed().at(v(
+                        -Fixed::ONE,
+                        Fixed::HALF,
+                        Fixed::ZERO,
+                    )));
+                    world
+                        .create_collider(
+                            ledge,
+                            &ColliderDesc::cuboid(v(Fixed::ONE, Fixed::HALF, Fixed::ONE)),
+                        )
+                        .unwrap();
+                }
+                // Passes the corner (0, 1) at 0.1 m beyond the ball's radius.
+                let off = f(2828, 10_000);
+                (
+                    v(
+                        -Fixed::ONE + off * Fixed::HALF,
+                        Fixed::from_int(2) + off * Fixed::HALF,
+                        Fixed::ZERO,
+                    ),
+                    v(Fixed::from_int(10), -Fixed::from_int(10), Fixed::ZERO),
+                )
+            } else {
+                if with_box {
+                    let block = world.create_body(&BodyDesc::fixed().at(v(
+                        f(275, 100),
+                        Fixed::ZERO,
+                        Fixed::ZERO,
+                    )));
+                    world
+                        .create_collider(
+                            block,
+                            &ColliderDesc::cuboid(v(f(25, 100), f(35, 100), Fixed::ONE)),
+                        )
+                        .unwrap();
+                }
+                (
+                    v(
+                        Fixed::ZERO,
+                        f(35, 100) + f(15, 100) + f(15, 10),
+                        Fixed::ZERO,
+                    ),
+                    v(Fixed::from_int(30), -Fixed::from_int(15), Fixed::ZERO),
+                )
+            };
+            let ball = world.create_body(
+                &BodyDesc::dynamic()
+                    .at(start)
+                    .with_velocity(velocity, Vec3::ZERO)
+                    .with_damping(Fixed::ZERO, Fixed::ZERO),
+            );
+            world
+                .create_collider(ball, &ColliderDesc::sphere(f(1, 10)))
+                .unwrap();
+            for _ in 0..20 {
+                world.step(dt());
+            }
+            ends.push(world.body(ball).unwrap().position());
+        }
+        assert!(
+            (ends[1] - ends[0]).length() < f(1, 100),
+            "gravity {with_gravity}: ended at {:?} instead of {:?}",
+            ends[1],
+            ends[0]
+        );
+    }
+}
+
+#[test]
 fn oversized_and_degenerate_shapes_are_refused() {
     let mut world = World::new(WorldConfig::default());
     let body = world.create_body(&BodyDesc::fixed());
@@ -1702,4 +1867,38 @@ fn swept_bodies_meet_what_moves_toward_them() {
             );
         }
     }
+}
+
+#[test]
+fn a_hard_accelerated_body_keeps_the_contact_points_it_will_reach() {
+    // A ball under forty times gravity, 3 cm above a box and moving down at 1 m/s: in the
+    // step it falls 7 cm, which only its acceleration brings within reach. The points the
+    // extended speculative reach finds must be kept, or it sinks into the box.
+    let mut world = World::new(WorldConfig {
+        allow_sleep: false,
+        ..WorldConfig::default()
+    });
+    let block = world.create_body(&BodyDesc::fixed().at(v(Fixed::ZERO, -Fixed::HALF, Fixed::ZERO)));
+    world
+        .create_collider(
+            block,
+            &ColliderDesc::cuboid(v(Fixed::ONE, Fixed::HALF, Fixed::ONE)),
+        )
+        .unwrap();
+    let ball = world.create_body(
+        &BodyDesc::dynamic()
+            .at(v(Fixed::ZERO, f(13, 100), Fixed::ZERO))
+            .with_velocity(v(Fixed::ZERO, -Fixed::ONE, Fixed::ZERO), Vec3::ZERO)
+            .with_gravity_scale(Fixed::from_int(40)),
+    );
+    world
+        .create_collider(ball, &ColliderDesc::sphere(f(1, 10)))
+        .unwrap();
+    let mut lowest = Fixed::ONE;
+    for _ in 0..30 {
+        world.step(dt());
+        lowest = lowest.min(world.body(ball).unwrap().position().y);
+    }
+    // Resting, its centre sits 0.1 m up, less the slop.
+    assert!(lowest > f(9, 100), "the ball sank to {}", lowest.to_f32());
 }

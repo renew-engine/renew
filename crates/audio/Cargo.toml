@@ -24,12 +24,15 @@ simulation = false
 # invalid by construction when the runtime itself allocates.
 sanitized = []
 
-# Deliberately empty, for the same reason the asset pack's is. This
-# crate turns bytes into sounds and sounds into a buffer; it never opens
-# a file, never names a device, and never reads a clock. That keeps the
-# untrusted-input surface to the two readers (`wav::parse` and
-# `wave::decode`) and makes both fuzzable with no filesystem.
+# Only the engine's own codecs, for the same reason the asset pack's
+# list is short. This crate turns bytes into sounds and sounds into a
+# buffer; it never opens a file, never names a device, and never reads a
+# clock. That keeps the untrusted-input surface to its two WAV readers
+# (`wav::parse` and `wave::decode`) and the two codec crates, every one
+# of them fuzzable with no filesystem.
 [dependencies]
+renew-mp3 = { path = "../mp3" }
+renew-vorbis = { path = "../vorbis" }
 
 [dev-dependencies]
 proptest = "1.11"

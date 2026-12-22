@@ -1,6 +1,6 @@
 [package]
 name = "renew-sample-showcase"
-description = "Showcase scenes rendered headless through the app framework: an animated glTF character, a PBR showroom, an atrium by day and by night with particle effects, a generated landscape, a physics collapse and a HUD"
+description = "Showcase scenes rendered headless through the app framework: an animated glTF character, a PBR showroom, an atrium by day and by night with particle effects, a generated landscape, a physics collapse, a HUD, a 2D platformer, a vehicle and a character controller"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -36,6 +36,13 @@ renew-anim = { path = "../../crates/anim" }
 renew-particles = { path = "../../crates/particles", features = ["render"] }
 renew-camera = { path = "../../crates/camera" }
 renew-curve = { path = "../../crates/curve" }
+renew-render2d = { path = "../../crates/render2d" }
+renew-tilemap = { path = "../../crates/tilemap" }
+renew-rigid2d = { path = "../../crates/rigid2d" }
+renew-ai = { path = "../../crates/ai" }
+renew-rng = { path = "../../crates/rng" }
+renew-vehicle = { path = "../../crates/vehicle" }
+renew-character = { path = "../../crates/character" }
 
 [lints]
 workspace = true
