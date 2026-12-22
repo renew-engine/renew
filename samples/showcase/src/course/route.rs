@@ -237,3 +237,24 @@ impl Driver {
         digest.write_u32(self.jump_ticks);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lap_closes_on_its_start_mark_and_holds_the_opening_shot() {
+        let finish = go(START, 4, 700, Then::Rest(90), shot(100, 2600, 4000));
+        let mut driver = Driver::new();
+        assert_eq!(driver.shot(), finish.shot);
+        driver.index = ROUTE.len() - 1;
+        let home = SimVec3::new(mm(finish.to[0]), Fixed::ZERO, mm(finish.to[1]));
+        let input = driver.input(home, mm(4 * SHUTTLE_PERIOD));
+        assert_eq!(input.direction, SimVec3::ZERO);
+        assert_eq!(input.facing, Some(Angle::from_degrees(90)));
+        assert_eq!(driver.shot(), finish.shot);
+        driver.index += 1;
+        assert_eq!(driver.input(home, Fixed::ZERO).direction, SimVec3::ZERO);
+        assert_eq!(driver.shot(), finish.shot);
+    }
+}

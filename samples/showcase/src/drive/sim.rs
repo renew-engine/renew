@@ -397,7 +397,7 @@ impl Sim {
         let mut vehicles = VehicleWorld::new();
         let car = vehicles
             .spawn(&mut world, &desc, pose)
-            .map_err(|error| AppError::game("spawning the car", format!("{error:?}")))?;
+            .context("spawning the car")?;
         let mut sim = Self {
             world,
             vehicles,
@@ -723,4 +723,49 @@ impl Sim {
 /// `v` without its height.
 fn flat(v: Vec3) -> Vec3 {
     Vec3::new(v.x, Fixed::ZERO, v.z)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::landscape::{road_path, terrain};
+
+    #[test]
+    fn the_pilot_shifts_on_road_speed_and_holds_a_gear_during_a_slide() -> Result<(), AppError> {
+        let path = road_path();
+        let field = terrain(&path, None);
+        let mut sim = Sim::new(&path, &field, None)?;
+        assert!(
+            sim.vehicles
+                .vehicle_mut(sim.car)
+                .context("car")?
+                .set_gear(2)
+        );
+        sim.pilot.act = Act::Drifting;
+        assert_eq!(sim.shift(Fixed::from_int(60)), ShiftRequest::None);
+        sim.pilot.act = Act::Driving;
+        assert_eq!(sim.shift(Fixed::from_int(60)), ShiftRequest::Up);
+        assert_eq!(sim.shift(Fixed::ZERO), ShiftRequest::None);
+        sim.pilot.shift_cooldown = 0;
+        assert_eq!(sim.shift(Fixed::ZERO), ShiftRequest::Down);
+        assert!(sim.vehicles.remove(&mut sim.world, sim.car, true));
+        sim.set_assists(false, false);
+        assert_eq!(sim.shift(Fixed::ONE), ShiftRequest::None);
+        let input = sim.drive(Fixed::from_int(10), Fixed::from_ratio(1, 64));
+        assert_eq!(input.throttle, Fixed::ZERO);
+        assert_eq!(input.steer, Fixed::ZERO);
+        Ok(())
+    }
+
+    #[test]
+    fn a_slow_car_past_the_handbrake_flick_gets_throttle_to_recover() -> Result<(), AppError> {
+        let path = road_path();
+        let mut sim = Sim::new(&path, &terrain(&path, None), None)?;
+        sim.pilot.nearest = DRIFTS[0].0 + FLICK;
+        let input = sim.drive(Fixed::from_int(10), Fixed::from_ratio(1, 64));
+        assert_eq!(sim.pilot.act, Act::Drifting);
+        assert!(input.throttle >= centi(85));
+        assert_eq!(input.handbrake, Fixed::ZERO);
+        Ok(())
+    }
 }

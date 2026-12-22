@@ -8,7 +8,7 @@ use renew_ai::{
     ConditionId, Conditions, Context, Key, KeyCondition, Notify, Scope, Status, TaskCall, TaskId,
     Tasks, TreeBuilder,
 };
-use renew_app::AppError;
+use renew_app::{AppError, ErrorContext};
 use renew_fixed::{Digest, Fixed, Vec2};
 use renew_rigid2d::{BodyKind, Capsule, CharacterMover, MoverConfig, QueryFilter, ShapeHit, World};
 use renew_rng::{Rng, Seed, StreamId};
@@ -334,7 +334,7 @@ impl Minds {
         let mut schema = BlackboardSchema::new();
         let noticed = schema
             .add::<bool>("noticed", Scope::Agent)
-            .map_err(|e| AppError::msg(format!("blackboard: {e}")))?;
+            .context("blackboard")?;
         let tree = TreeBuilder::new()
             .selector()
             .name("root")
@@ -361,7 +361,7 @@ impl Minds {
             .end()
             .end()
             .build()
-            .map_err(|e| AppError::msg(format!("behaviour tree: {e}")))?;
+            .context("behaviour tree")?;
         Ok(Self {
             rate,
             tree,
@@ -600,5 +600,74 @@ impl Tasks for Brain<'_> {
             self.creature.chasing = false;
         }
         self.creature.want = Fixed::ZERO;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use renew_rigid2d::{BodyDesc, ShapeDesc, WorldConfig};
+
+    #[test]
+    fn a_low_ceiling_stops_a_rising_runner_and_a_wall_stops_the_pursuer() -> Result<(), AppError> {
+        let dt = Fixed::from_ratio(1, 60);
+        let mut world = World::new(WorldConfig::default());
+        let ground = world.create_body(&BodyDesc::fixed());
+        world
+            .create_shape(
+                ground,
+                &ShapeDesc::segment(Vec2::from_ints(-3, 2), Vec2::from_ints(3, 2)),
+            )
+            .context("ceiling")?;
+        world
+            .create_shape(
+                ground,
+                &ShapeDesc::segment(Vec2::from_ints(1, -2), Vec2::from_ints(1, 2)),
+            )
+            .context("wall")?;
+        let mut runner = Runner::new(Vec2::new(Fixed::ZERO, milli(600)));
+        runner.velocity = Vec2::from_ints(-2, 10);
+        runner.tick(&mut world, 0, dt);
+        assert_eq!(runner.velocity.y, Fixed::ZERO);
+        assert_eq!(runner.facing, -1);
+        assert!(runner.position().y < milli(700));
+        let mut minds = Minds::new(1, 60)?;
+        let mut enemy = minds.spawn(
+            Species::Slime,
+            Vec2::new(milli(620), Fixed::ZERO),
+            [Fixed::ZERO, Fixed::TWO],
+        );
+        enemy.velocity.x = Fixed::from_int(6);
+        enemy.want = enemy.velocity.x;
+        enemy.step(&world, dt);
+        assert_eq!(enemy.velocity.x, Fixed::ZERO);
+        assert!(enemy.position().x < milli(700));
+        Ok(())
+    }
+
+    #[test]
+    fn alert_and_chase_face_the_runner_even_inside_the_arrival_radius() -> Result<(), AppError> {
+        let mut minds = Minds::new(7, 60)?;
+        let mut enemy = minds.spawn(Species::Beetle, Vec2::ZERO, [-Fixed::ONE, Fixed::ONE]);
+        let mut ctx = Context::new(&mut minds.boards, enemy.board, &mut minds.rng, 1);
+        let mut brain = Brain {
+            creature: &mut enemy,
+            runner: Vec2::X,
+            alert_ticks: 2,
+        };
+        let mut call = TaskCall {
+            first: true,
+            ..TaskCall::default()
+        };
+        assert_eq!(brain.run(ALERT, &mut call, &mut ctx), Status::Running);
+        assert_eq!(brain.creature.facing, 1);
+        assert!(brain.creature.hop);
+        brain.runner = Vec2::new(-milli(20), Fixed::ZERO);
+        assert_eq!(brain.run(CHASE, &mut call, &mut ctx), Status::Running);
+        assert_eq!(brain.creature.facing, -1);
+        assert_eq!(brain.creature.want, Fixed::ZERO);
+        assert!(!brain.condition(ConditionId(40), &mut ctx));
+        assert_eq!(brain.run(TaskId(40), &mut call, &mut ctx), Status::Failure);
+        Ok(())
     }
 }

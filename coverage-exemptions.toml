@@ -2283,3 +2283,38 @@ reason = "Sparse analysis collects every nonzero slot with a nonzero mask from t
 file = "crates/rigid/src/direct.rs"
 lines = [1164]
 reason = "Every neighbour updated during elimination is ready. Body nodes start ready. A row starts adjacent only to bodies, and eliminating a body marks each neighbouring row ready before the heap update. Only this first encounter can add a row neighbour to a row, so a row reached from another row is already ready. The closing brace represents the impossible false branch."
+
+[[exempt]]
+file = "samples/showcase/src/course/layout.rs"
+lines = [209]
+reason = "The ramp uses the same fixed set of noncoplanar corners on every run. The hull is valid before it reaches create_collider, and the static ramp body was just created. The error return at the question mark cannot be taken."
+
+[[exempt]]
+file = "samples/showcase/src/drive.rs"
+lines = [247, 250]
+reason = "The driving scene owns its vehicle and rigid world for the lifetime of the scene. The simulation neither removes the car nor destroys its chassis between construction and pose readback."
+
+[[exempt]]
+file = "samples/showcase/src/drive.rs"
+lines = [274, 291]
+reason = "The car and its pose each have four wheels. The chassis stays live and the vehicle creates a transform and telemetry slot for every wheel, so neither lookup in the four-element pose loop can fail."
+
+[[exempt]]
+file = "samples/showcase/src/drive/sim.rs"
+lines = [577]
+reason = "The circle controller sets Circling and returns before the road controller selects a new act. None of the road acts can be Circling."
+
+[[exempt]]
+file = "samples/showcase/src/drive/tyres.rs"
+lines = [80, 124, 132]
+reason = "The tyre_smoke preset always contains an emitter. Smoke setup clears only the ribbons and preserves that emitter in both the cycling and short-lived variants."
+
+[[exempt]]
+file = "samples/showcase/src/drive/tyres.rs"
+lines = [183, 186, 194, 204]
+reason = "TyreEffects creates four ribbons and either four smoke instances or two banks of four for alternating cycles. Its four wheel indices and offsets of zero or four stay in those arrays. No instance or ribbon is removed during the run."
+
+[[exempt]]
+file = "samples/showcase/src/platformer/actors.rs"
+lines = [430]
+reason = "Minds::spawn appends one tree instance and stores its index on the creature. The scene never removes or reorders instances, and ticks each creature with the same Minds that spawned it."

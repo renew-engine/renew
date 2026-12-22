@@ -669,3 +669,29 @@ pub(super) fn solve(input: &PoseInput, ground: &dyn Fn(Vec3) -> Option<(f32, Vec
     }
     solved
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collinear_bend_poles_preserve_both_bone_lengths() {
+        for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+            let (middle, end) = reach(Vec3::ZERO, axis, 0.8, 0.6, axis);
+            assert!((middle.length() - 0.8).abs() < 1e-5);
+            assert!(((end - middle).length() - 0.6).abs() < 1e-5);
+            assert!((end - axis).length() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn a_full_pose_keeps_existing_parts() {
+        let mut pose = Pose::new();
+        for _ in 0..MAX_PARTS {
+            pose.push(Piece::Ball, Mat4::IDENTITY, false);
+        }
+        pose.push(Piece::Ball, Mat4::IDENTITY, true);
+        assert_eq!(pose.parts().len(), MAX_PARTS);
+        assert!(pose.parts().iter().all(|part| !part.joint));
+    }
+}

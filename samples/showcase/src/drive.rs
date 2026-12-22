@@ -33,7 +33,7 @@ mod sim;
 mod tyres;
 
 use renew_app::plugins::RenderExtensions;
-use renew_app::{AppError, Context, Gpu};
+use renew_app::{AppError, Context, ErrorContext, Gpu};
 use renew_camera::{Envelope, FollowConfig, FollowRig, FollowTarget, Shot, View as CameraView};
 use renew_fixed::Fixed;
 use renew_geom::terrain::Heightfield;
@@ -178,8 +178,8 @@ impl Drive {
                 None => Landscape::new(renderer, Look::Day)?,
             };
             let car = CarModel::new(renderer)?;
-            let mut effects = Effects::new(device, renderer)
-                .map_err(|error| AppError::game("building the effects drawer", error))?;
+            let mut effects =
+                Effects::new(device, renderer).context("building the effects drawer")?;
             tyres = Some(TyreEffects::new(
                 &mut effects,
                 lens == Lens::Bend,
@@ -378,9 +378,7 @@ impl Drive {
 
     /// Draws the scene as it stands `seconds` into the run.
     pub(crate) fn render(&mut self, ctx: &mut Context, seconds: f32) -> Result<(), AppError> {
-        let Some(visuals) = &self.visuals else {
-            return Ok(());
-        };
+        let visuals = self.visuals.as_ref().context("scene visuals")?;
         let aspect = ctx.gpu.as_ref().map_or(16.0 / 9.0, Gpu::aspect);
         let frame = ctx.resources.require_mut::<Frame>()?;
         let mut view = View::new(
@@ -467,5 +465,19 @@ fn ground(field: &Heightfield, point: Vec3) -> f32 {
         field.height_at(x, z)
     } else {
         -100.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_camera_can_look_past_the_edge_without_climbing_an_invisible_wall() {
+        let field = terrain(&road_path(), None);
+        let edge = Vec3::new(HALF, 0.0, 0.0);
+        assert!(ground(&field, edge) > -100.0);
+        assert!(ground(&field, edge + Vec3::X) < -90.0);
+        assert!(ground(&field, Vec3::Z * (-HALF - 1.0)) < -90.0);
     }
 }
