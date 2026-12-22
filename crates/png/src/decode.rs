@@ -568,11 +568,11 @@ mod tests {
         let files: [(&str, &[u8]); 2] = [
             (
                 "renew-icon-512.png",
-                include_bytes!("../../../assets/brand/renew-icon-512.png"),
+                include_bytes!("../tests/fixtures/png_decode/dynamic-huffman-filtered.png"),
             ),
             (
                 "renew-banner.png",
-                include_bytes!("../../../assets/brand/renew-banner.png"),
+                include_bytes!("../tests/fixtures/renew-banner.png"),
             ),
         ];
         for (name, bytes) in files {

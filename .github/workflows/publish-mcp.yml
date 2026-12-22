@@ -1,0 +1,48 @@
+name: Publish MCP server
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact renew-mcp version already published on crates.io
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.repository == 'renew-engine/renew' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/mcp
+      - name: Check the release and the published package
+        working-directory: tools/mcp
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          jq -e --arg v "$VERSION" '
+            .name == "io.github.renew-engine/renew-mcp" and .version == $v and
+            (.packages | length == 1) and .packages[0].identifier == "renew-mcp" and
+            .packages[0].registryType == "cargo" and .packages[0].version == $v
+          ' server.json
+          curl -fsS https://index.crates.io/re/ne/renew-mcp |
+            jq -se --arg v "$VERSION" 'any(.[]; .vers == $v and .yanked == false)'
+      - name: Validate and publish with GitHub OIDC
+        working-directory: tools/mcp
+        run: |
+          set -euo pipefail
+          curl -fsSL -o publisher.tar.gz https://github.com/modelcontextprotocol/registry/releases/download/v1.8.41/mcp-publisher_linux_amd64.tar.gz
+          echo "19c312e8ca959461cdcd66dd64439a0cbfba0ba0ad546faf9ab2b69d66955821  publisher.tar.gz" | sha256sum --check
+          tar -xzf publisher.tar.gz mcp-publisher
+          ./mcp-publisher validate
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

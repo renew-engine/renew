@@ -1,14 +1,12 @@
 # renew-volume
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-volume --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/volume) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 A finite, chunked three-dimensional grid whose cells hold an opaque
 sixteen-bit identifier.
 
 Status: **bootstrap**. Interface churn expected; see the
-[manifest](Cargo.toml) for maturity, dependencies and core status.
+[manifest](https://github.com/renew-engine/renew/blob/v0.3.0/crates/volume/Cargo.toml) for maturity, dependencies and core status.
 
 ## What it is for
 
@@ -105,3 +103,15 @@ it, and the caller would find out by walking into one.
 Unit tests beside the code, property tests over arbitrary write sequences,
 a determinism test with a pinned digest, and an allocation gate: after
 construction, reading, writing, picking and sweeping allocate nothing.
+
+## Using renew-volume 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-volume = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-volume --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

@@ -1,15 +1,19 @@
 [package]
 name = "renew-cli"
-description = "Command-line entry point for the workspace's canonical commands"
+description = "Command-line tools for renew games and the engine workspace, including project templates, asset processing, headless runs and replay"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-publish = false
+keywords = ["gamedev", "game-engine", "cli", "assets", "renew"]
+categories = ["game-development", "command-line-utilities", "development-tools"]
+readme = "README.md"
+documentation = "https://docs.rs/renew-cli"
+homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "Command-line entry point wrapping the canonical build, test, bench, and lint commands plus an environment check."
+purpose = "Build and test renew games, create projects from templates, process assets and run simulations from the command line or the shared task library."
 maturity = "bootstrap"
 core = false
 extension_points = []
@@ -21,27 +25,27 @@ simulation = false
 # within-workspace edge carries no supply-chain or licence question; the
 # hand-rolled JSON parser stays hand-rolled.
 [dependencies]
-renew-asset = { path = "../../crates/asset" }
+renew-asset = { version = "0.3.0", path = "../../crates/asset" }
 # The document compiler's target surface: the compiler parses the text
 # grammar, builds a tree through the same API every test uses, and
 # captures it with the runtime crate's own canonical writer.
-renew-ui = { path = "../../crates/ui" }
+renew-ui = { version = "0.3.0", path = "../../crates/ui" }
 
 # The importer's readers and the canonical form they are written into.
 # The CLI is a face over them and owns none of the format knowledge: it
 # reads a file, hands the bytes over, and writes back what comes out.
-renew-mesh = { path = "../../crates/mesh" }
+renew-mesh = { version = "0.3.0", path = "../../crates/mesh" }
 
 # The project and asset subcommands are faces over these: texture
 # processing and atlases, font atlases, navigation baking, WAV facts, and
 # the LZ4 codec the app's pack mount reads.
-renew-image = { path = "../../crates/image" }
-renew-png = { path = "../../crates/png" }
-renew-font = { path = "../../crates/font" }
-renew-nav = { path = "../../crates/nav" }
-renew-fixed = { path = "../../crates/fixed" }
-renew-audio = { path = "../../crates/audio" }
-renew-save = { path = "../../crates/save" }
+renew-image = { version = "0.3.0", path = "../../crates/image" }
+renew-png = { version = "0.3.0", path = "../../crates/png" }
+renew-font = { version = "0.3.0", path = "../../crates/font" }
+renew-nav = { version = "0.3.0", path = "../../crates/nav" }
+renew-fixed = { version = "0.3.0", path = "../../crates/fixed" }
+renew-audio = { version = "0.3.0", path = "../../crates/audio" }
+renew-save = { version = "0.3.0", path = "../../crates/save" }
 
 # Test-only, and already approved for exactly this use: the entry covering
 # it scopes it to dev-dependencies in test code, never linked into shipped

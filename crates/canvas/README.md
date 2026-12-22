@@ -1,8 +1,6 @@
 # renew-canvas
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-canvas --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/canvas) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 The engine's 2D vector drawing layer: what interfaces, HUDs, tool and
 debug overlays and world-anchored labels are drawn with. Shapes, paint,
@@ -190,5 +188,17 @@ rows it covers times the edges crossing them (a few milliseconds for
 interface art, tens for thousands of crossing contours).
 
 Shader sources and their compile record are in
-[shaders/](shaders/README.md). The `[package.metadata.renew]` table in
-[Cargo.toml](Cargo.toml) is authoritative for maturity and dependencies.
+[shaders/](https://github.com/renew-engine/renew/blob/v0.3.0/crates/canvas/shaders/README.md). The `[package.metadata.renew]` table in
+[Cargo.toml](https://github.com/renew-engine/renew/blob/v0.3.0/crates/canvas/Cargo.toml) is authoritative for maturity and dependencies.
+
+## Using renew-canvas 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-canvas = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-canvas --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

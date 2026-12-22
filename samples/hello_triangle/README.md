@@ -1,8 +1,10 @@
 # hello_triangle
 
-A renew game engine sample: the fixed-timestep frame loop driving the
-renderer, drawing a triangle over a clear colour the simulation
-computes, in a window or into an offscreen image.
+[Samples](../README.md) · [Source](src/lib.rs) · [Manifest](Cargo.toml) · [Android](#android) · [iOS](#ios)
+
+The 0.3.0 triangle sample renders a frame in a window or an offscreen
+image. Both modes use Vulkan 1.3. Run the commands from the workspace root.
+The second command uses a synthetic clock and needs no window.
 
 ```sh
 cargo run -p renew-sample-hello-triangle --bin hello_triangle -- --frames 600
@@ -28,8 +30,8 @@ enlargement would be a picture of something the sample never drew.
 
 `--capture PATH` writes it:
 
-```
-hello_triangle --headless --frames 8 --capture triangle.png
+```sh
+cargo run -p renew-sample-hello-triangle -- --headless --frames 8 --capture triangle.png
 ```
 
 **It is the same buffer the oracle compares**, read back the same way at
@@ -61,12 +63,10 @@ stats.absorb(&plan);
   one step runs per frame and the whole run is a pure function of
   `(frames, seed)`.
 
-The world is one integer value walked by a seeded stride. Its low three
-bytes are the clear colour, converted with `k / 255`, which every
-conformant adapter converts back to the byte `k` exactly. That is what
-lets the headless test assert **every pixel** against a colour it
-*computes* from the tick count, with no committed image and no refresh
-ritual: run one step too many and the bytes change.
+The world advances one integer by a seeded stride. Its low three bytes
+set the clear colour. The [offscreen tests](tests/headless_frame.rs)
+check every pixel in a clear-only frame. With the triangle enabled,
+they check its centre, a clear corner and a repeat draw of the same tick.
 
 ## Command line
 
@@ -74,7 +74,8 @@ ritual: run one step too many and the bytes change.
 |---|---|
 | `--headless` | No window: an offscreen image and a synthetic clock. |
 | `--frames N` | Windowed, stop after N *presented* frames; headless, run N frames (default 600, ten seconds at 60 Hz). |
-| `--seed N` | Selects the world's stride. The seed axis is a placeholder until there is a random-number service; it feeds the world so the shape of the flag survives. |
+| `--seed N` | Selects the world's stride. |
+| `--capture PATH` | Write the final offscreen frame as a PNG with `--headless`. |
 | `--dump-stats PATH` | Write the JSON report there, after the run. |
 
 Two output channels, on purpose. Stdout carries exactly one line: the
@@ -101,16 +102,8 @@ for a command line this build cannot honour.
 
 ## The frame-time readout
 
-A windowed run shows its own cost in the title bar:
-
-```console
-renew — hello triangle — 16.67 ms (60.0 fps)
-```
-
-The engine renders no text yet, and a text renderer is a long way off,
-so the title bar is the simplest first version of "on
-screen", a real and conventional place for a sample to show a
-measurement, and one that is visible in the task switcher too.
+The window title shows the frame time and rate, for example `16.67 ms (60.0 fps)`.
+The display reuses the clock read from the frame loop.
 
 - **The number is a mean over the last quarter second**, not over the
   run and not the last frame alone. A run average stops moving after a
@@ -167,7 +160,7 @@ the `timing` section of `--dump-stats` and nowhere else.
   presenting altogether for five seconds ends by saying it is wedged,
   rather than spinning forever.
 
-## Two seam properties, stated so nobody "fixes" them
+## Frame scheduling and presentation
 
 - `update` runs *after* the event phase, so a redraw requested in
   iteration N arrives in N+1: the render lags the step phase by one
@@ -179,16 +172,18 @@ the `timing` section of `--dump-stats` and nowhere else.
 
 ## Removability
 
-`renew-frame` has no dependency on the renderer, and this sample is
-where the two meet. Built with `--no-default-features` there is no
-windowing library and no window-system integration anywhere in its
-graph (`renew-frame`, `renew-platform`, `renew-event` and `renew-rhi`
-only), and the
-same binary produces the same digest line as the windowed build's
-headless mode. Asking that build for a window exits non-zero and says
-why.
+The `window` feature enables presentation. Disable it for offscreen use.
+The resulting binary still needs the Vulkan runtime and rejects requests for
+a window. It produces the same digest as the default build in headless mode.
+
+```sh
+cargo run -p renew-sample-hello-triangle --no-default-features -- --headless --frames 600
+```
 
 ## Tests
+
+Run `cargo test -p renew-sample-hello-triangle --test headless_frame` to
+check the offscreen output. Set `RENEW_FRAME_STRICT=1` to require a device.
 
 | File | What it proves |
 |---|---|
@@ -216,32 +211,32 @@ command line instead: `simctl spawn` executes this binary directly, and
 a windowed loop with no application around it traps.
 
 **No Xcode project.** An iOS application is a directory: an executable
-plus an `Info.plist` naming it, which `tools/ios-app-bundle.sh`
+plus an `Info.plist` naming it, which [the bundle script](../../tools/ios-app-bundle.sh)
 assembles. A *device* build would differ, because installing on
 hardware needs signing and provisioning, and this sample does not do one.
 
 ```
 bash tools/ios-app-bundle.sh renew-sample-hello-triangle hello_triangle com.renewengine.hellotriangle target/ios-present
 xcrun simctl install booted target/ios-present/hello_triangle.app
-xcrun simctl launch booted com.renewengine.hellotriangle
+runtime="$PWD/target/ios-present-runtime"
+mkdir -p "$runtime"
+cp third_party/moltenvk/ios-arm64_x86_64-simulator/libMoltenVK.dylib "$runtime/libvulkan.dylib"
+SIMCTL_CHILD_DYLD_LIBRARY_PATH="$runtime" xcrun simctl launch booted com.renewengine.hellotriangle
 ```
 
-Vulkan on this platform is MoltenVK, translating to Metal. The engine
-opens its runtime by dlopening `libvulkan.dylib`, so the library ships
-under that name and is found through `DYLD_LIBRARY_PATH`; the vendored
-copy and its provenance are in `third_party/moltenvk/`.
+Use macOS with a booted simulator and the `aarch64-apple-ios-sim` target.
+The [simulator runtime](../../third_party/moltenvk/README.md) translates
+Vulkan calls to Metal. The [presentation check](../../tools/ci/ios-present.sh)
+loads that library as `libvulkan.dylib` through the simulator environment.
+A simulator build needs no signing identity.
 
-**What presents today, and what does not look right yet.** A frame does
-reach the screen. It covers about a third of the window in each
-direction and sits against an edge, because the swapchain is built at
-the window's logical size rather than its physical one. This is a known
-defect in the sample, and the platform is not the cause. Both need macOS with Xcode's
-command-line tools; a simulator build needs no signing identity.
+On high-density screens, check that the swapchain covers the full window.
+Using logical dimensions for a physical surface can leave the image
+against one edge.
 
 ## Android
 
-The renderer's first phone build. The library gains a `cdylib` crate
-type and a second entry point beside `main.rs`: `src/android.rs` defines
+The library builds a `cdylib` for Android. [The Android entry point](src/android.rs) defines
 the `android_main` the activity looks up by name, wraps the sample in a
 logging adapter, and sends every line the desktop prints to a log in
 internal storage, ending with the same verdict the desktop prints.
@@ -254,17 +249,16 @@ verifies the release), while the device, the expensive half, survives
 to serve the next epoch. Coming back rebuilds only what belonged to the
 old surface.
 
-Two commands produce an installable debug APK (the second from
-`android/`):
+Build a debug APK from the workspace root with both Android targets installed.
 
-```
+```sh
 cargo ndk -t arm64-v8a -t x86_64 -o samples/hello_triangle/android/app/src/main/jniLibs build -p renew-sample-hello-triangle --release
-./gradlew assembleDebug
+samples/hello_triangle/android/gradlew -p samples/hello_triangle/android assembleDebug
 ```
 
 `cargo-ndk` needs `ANDROID_NDK_HOME` pointing at an r28+ NDK; Gradle
 needs `JAVA_HOME` and `ANDROID_HOME`. The artifact lands under
-`android/app/build/outputs/apk/debug/` debug-signed, and the log is at
+`samples/hello_triangle/android/app/build/outputs/apk/debug/` debug-signed, and the log is at
 `adb shell run-as com.renewengine.hellotriangle cat files/hello_triangle.log`.
 
 **The activity is orientation-locked on purpose.** A surface whose

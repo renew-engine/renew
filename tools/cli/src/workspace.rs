@@ -479,12 +479,12 @@ mod tests {
 
     #[test]
     fn this_repositorys_own_root_manifest_carries_the_marker() {
-        // Compile-time include of the real file: formatter or refactor
-        // drift in the root manifest fails here, by name, rather than
-        // only in a distant integration suite.
-        let root_manifest = include_str!("../../../Cargo.toml");
+        // The workspace manifest belongs to the checkout, outside the
+        // packaged CLI. Read it when the workspace test runs.
+        let root_manifest = std::fs::read_to_string("../../Cargo.toml")
+            .expect("read the engine workspace manifest");
         assert!(
-            manifest_declares_engine(root_manifest),
+            manifest_declares_engine(&root_manifest),
             "the engine's own root manifest must classify as the engine"
         );
     }

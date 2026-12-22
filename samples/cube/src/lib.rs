@@ -324,7 +324,7 @@ pub fn usage() -> &'static str {
      --show          draw two slices through the world: the plan and the elevation\n\
      --window        play it: WASD walks, arrows look, space jumps\n\
      --render PATH   draw the world to a PNG there (needs --features render)\n\
-     --view NAME     player (default) or iso, for --render\n\
+     --view NAME     iso (default) or player, for --render\n\
      --atlas PATH    write the generated block textures there as a PNG\n\
      --eye X,Y,Z     draw from here instead, looking at --look-at\n\
      --look-at X,Y,Z where a free view points\n\

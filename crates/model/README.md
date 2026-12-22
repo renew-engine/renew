@@ -1,5 +1,7 @@
 # renew-model
 
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/model) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
+
 Puts an imported glTF scene on screen. It joins three crates: `renew-mesh` (the imported `Scene`),
 `renew-anim` (a fixed-point skeleton and clips) and `renew-render` (meshes, materials, textures,
 skinning). It never reads a file: the caller imports the model and hands over the `Scene`.
@@ -63,3 +65,15 @@ material whose slots disagree gets a note.
   sheen and specular are not drawn.
 - Cameras and lights of the file are not turned into renderer views or lights.
 - A glTF sampler without mip filtering still reads mips (textures always get a full chain).
+
+## Using renew-model 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-model = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-model --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

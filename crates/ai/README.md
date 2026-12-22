@@ -1,8 +1,6 @@
 # renew-ai
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-ai --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/ai) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 How an agent decides what to do next: behaviour trees, utility selection, hierarchical state
 machines, goal planning, environment queries, perception and group coordination, run on a fixed tick
@@ -136,3 +134,15 @@ with defined order and seeded randomness.
 - Environment queries run to completion in one call; there is no time slicing over several ticks.
 - Perception has no spatial index of its own: the game passes the candidates it found near the observer.
 - No editor or asset format for trees, machines or utility sets: they are built in code.
+
+## Using renew-ai 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-ai = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-ai --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

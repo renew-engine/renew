@@ -1,8 +1,6 @@
 # renew-mesh
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-mesh --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/mesh) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 Readers for the mesh files other tools write: STL, PLY and OBJ, the MTL
 material libraries an OBJ refers to, the binary glTF container and
@@ -333,7 +331,7 @@ Every reader here answers, one way or the other, for every byte string
 it can be handed. It does not panic, it does not read past what it was
 given, and when it refuses it says which of the named ways in `MeshError`
 the file was wrong, with the numbers and the place. That vocabulary is
-[`REFUSALS.md`](../../REFUSALS.md), and a mesh file is where its first
+[`REFUSALS.md`](https://github.com/renew-engine/renew/blob/v0.3.0/REFUSALS.md), and a mesh file is where its first
 two rules earn their keep: the caller is usually holding a file it did
 not produce, exported by a tool it does not own, and "this STL is
 malformed" sends that caller to a hex editor for what the reader already
@@ -579,10 +577,8 @@ one, not *must*), so `Some(&[])` and `None` are different answers; and a
 chunk's padding is counted **inside** its declared length, so a length
 that is not a multiple of four is a writer that forgot to pad.
 
-`Format::Glb` is detected but not yet read for geometry, and
-`Format::read` says exactly that. Until it existed a `.glb` fell through
-to the fallback and was refused as a truncated STL — a confident answer
-about the wrong format.
+`Format::read` sends both `.glb` and `.gltf` through `gltf::read` for geometry.
+Use `import::model` to load a full scene with external resources.
 
 ## Accessors, and a bound that is not the obvious one
 
@@ -752,3 +748,15 @@ known.
 extension points. Contract lints live in `clippy.toml`: clock reads,
 filesystem access, path types and thread spawning are rejected at lint
 time.
+
+## Using renew-mesh 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-mesh = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-mesh --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

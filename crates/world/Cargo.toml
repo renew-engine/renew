@@ -26,7 +26,7 @@ renew-rng = { version = "0.3.0", path = "../rng" }
 
 # The counting allocator behind the steady-state test. A dev edge only.
 [dev-dependencies]
-renew-memory = { path = "../core/memory" }
+renew-memory = { version = "0.3.0", path = "../core/memory" }
 
 [lints]
 workspace = true

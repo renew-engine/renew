@@ -81,10 +81,10 @@ renew-ui-render = { version = "0.3.0", path = "../ui-render", optional = true }
 # The examples draw through the existing sprite and mesh crates and seed
 # the engine's generator; none is a dependency of the framework itself.
 [dev-dependencies]
-renew-render2d = { path = "../render2d" }
-renew-render3d = { path = "../render3d" }
-renew-rng = { path = "../rng" }
-renew-mesh = { path = "../mesh" }
+renew-render2d = { version = "0.3.0", path = "../render2d" }
+renew-render3d = { version = "0.3.0", path = "../render3d" }
+renew-rng = { version = "0.3.0", path = "../rng" }
+renew-mesh = { version = "0.3.0", path = "../mesh" }
 
 [[example]]
 name = "spinning_cube"

@@ -48,7 +48,7 @@ renew-json = { version = "0.3.0", path = "../json", default-features = false }
 proptest = "1.11"
 # The real-memory test reads what the engine's own counting allocator
 # saw; the crate itself never names it.
-renew-memory = { path = "../core/memory" }
+renew-memory = { version = "0.3.0", path = "../core/memory" }
 
 [lints]
 workspace = true

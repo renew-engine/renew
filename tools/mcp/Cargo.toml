@@ -6,7 +6,11 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-publish = false
+keywords = ["gamedev", "game-engine", "mcp", "stdio", "renew"]
+categories = ["game-development", "command-line-utilities", "development-tools"]
+readme = "README.md"
+documentation = "https://docs.rs/renew-mcp"
+homepage.workspace = true
 
 [package.metadata.renew]
 purpose = "A Model Context Protocol server over stdio that exposes one game project and the engine's documentation to an MCP client, confined to the project directory."
@@ -19,13 +23,13 @@ simulation = false
 # one of its subcommands, run in-process. JSON in and out goes through the
 # engine's own reader and writer; the path gate is the asset system's.
 [dependencies]
-renew-cli = { path = "../cli" }
-renew-json = { path = "../../crates/json" }
-renew-assets = { path = "../../crates/assets" }
+renew-cli = { version = "0.3.0", path = "../cli" }
+renew-json = { version = "0.3.0", path = "../../crates/json" }
+renew-assets = { version = "0.3.0", path = "../../crates/assets" }
 
 [dev-dependencies]
 # The integration test decodes the screenshot the server returns.
-renew-png = { path = "../../crates/png" }
+renew-png = { version = "0.3.0", path = "../../crates/png" }
 
 [lints]
 workspace = true

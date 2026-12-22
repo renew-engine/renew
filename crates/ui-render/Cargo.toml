@@ -49,8 +49,8 @@ renew-rhi = { version = "0.3.0", path = "../rhi", default-features = false }
 # steady state; property tests drive the clipper.
 [dev-dependencies]
 proptest = "1.11"
-renew-memory = { path = "../core/memory" }
-renew-fixed = { path = "../fixed" }
+renew-memory = { version = "0.3.0", path = "../core/memory" }
+renew-fixed = { version = "0.3.0", path = "../fixed" }
 
 # The switch the scheduled sanitizer workflow flips: allocation counting
 # is invalid under instrumented allocators.

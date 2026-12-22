@@ -1,56 +1,36 @@
 # renew-sample-leap-world
 
-The platformer's simulation: one character, some solid boxes, and the rules that connect them.
+[Leap driver](../README.md) · [Samples](../../README.md) · [Manifest](Cargo.toml)
 
-**Status: bootstrap.** A sample, not an engine module — nothing in the engine depends on it, and it
-exists to exercise `renew-physics2d` and `renew-scene` against a shape of problem a real game
-has.
+This 0.3.0 library simulates a platforming character on solid boxes. Run
+the tests or inspect the player's footing in a scripted level from the
+workspace root.
 
-## What it is
+```sh
+cargo test -p renew-sample-leap-world
+cargo run -p renew-sample-leap -- --script dash --ticks 120 --show
+```
 
-A pure function of its inputs. `Leap::new` takes tuning, a start position and a list of platforms,
-and `add_orbit` adds a moving one; `step` takes one `Intent` — run left or right, jump or not — and
-advances the world by exactly one tick. Nothing reads a clock, a file, or a random number. The same intents in the same order produce
-the same digest on every machine, which is the property that lets three platforms compare one line
-of output.
+## Movement
 
-## What it demonstrates
+[`Leap::new`](src/lib.rs) takes tuning, a starting position and a slice of
+platforms. Each `step` consumes one `Intent`. The simulation uses no clock,
+files or randomness. Replaying the same inputs reproduces the digest.
 
-**Footing comes from the slide, not from a contact query.** A body stopped by `move_and_slide`
-rests a skin distance away from what stopped it — too far for a contact test to report. So
-`grounded` and `against_wall` are derived from the surfaces the slide reported hitting and which
-way each faced, which is the physics crate's intended use rather than a workaround.
+[Collision queries](../../../crates/physics2d/README.md) leave a small gap
+between the player and a surface. Leap reads the normals reported by
+`move_and_slide` to decide whether the player is grounded or against a wall.
+A tick counter allows a jump for a few ticks after leaving a ledge.
+`CHARACTER_HALF_EXTENTS` gives the text view the same dimensions the
+collision code uses.
 
-**Coyote time is a counter, not a timer.** The character may still jump for a few ticks after
-walking off a ledge. Counted in ticks because a fixed-timestep simulation has no other honest unit,
-and a wall-clock version would not reproduce.
+## Moving platforms
 
-**A moving platform's position is derived, never written down.** `add_orbit` builds two nodes: a
-hub that turns, and a deck hanging off it at a fixed arm. Where the deck is each tick is whatever
-`renew-scene` makes of those two, and that result is what reaches both the collision world and the
-digest — there is no second place a deck position is recorded that could drift out of agreement.
-The composition is the point: a deck that merely slid back and forth could be driven by adding two
-vectors, and would be evidence for nothing.
+`add_orbit` attaches a deck to a rotating hub. The
+[scene graph](../../../crates/scene/README.md) supplies the deck pose
+to both collision detection and the digest.
 
-Two things a moving platform does *not* do, both measured rather than assumed:
-
-- **Its travel does not reach a rider.** A character standing on a deck keeps touching it while the
-  surface is under it, but the deck's motion is not transferred; it slides off the way the geometry
-  tilts. Terrain that moves, not a lift.
-- **It moves without sweeping.** A deck placed *into* a character is depenetrated by that
-  character's next move, which can displace a rider instantly and by any distance. The two facts
-  together are the honest description, and each has a test asserting it.
-
-**The character's size is public.** `CHARACTER_HALF_EXTENTS` is exported because anything drawing
-the world needs it — a drawing that guesses puts the character somewhere it is not, and a
-one-cell-tall picture of a two-unit-tall body makes a character standing on the floor look like one
-hovering above it.
-
-## What it is not
-
-Not a game: no scoring, no enemies, no level loading. The level is whatever list of platforms the
-caller passes plus whatever orbits it adds, and `samples/leap` supplies one with a floor, a wall and
-a ledge — and no moving platform, because its character-grid view cannot draw a rotated one.
-
-Not tuned for feel. The numbers in `Tuning` are chosen to make the interesting cases happen
-quickly, not to be pleasant to play.
+The deck does not transfer its motion to the rider. It moves directly to
+its next pose without sweeping, so the character's next move resolves any
+overlap. The tests exercise both behaviours. The terminal level uses a
+floor, a wall and a ledge because the text view draws axis-aligned boxes.

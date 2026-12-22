@@ -1,8 +1,6 @@
 # renew-anim
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-anim --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/anim) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 Deterministic skeletal animation: skeletons, clips, blending, state machines and inverse kinematics.
 
@@ -163,3 +161,15 @@ checking where a hand is — and a renderer converts to `f32` once, at the edge.
   layer's weight is set from code, not bound to a parameter.
 - No motion matching, no animation compression beyond key reduction and quantisation, no blend-shape
   storage (scalar curves carry the weights; the mesh side owns the shapes).
+
+## Using renew-anim 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-anim = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-anim --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

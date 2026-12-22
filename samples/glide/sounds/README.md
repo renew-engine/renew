@@ -1,31 +1,25 @@
-# Sounds
+# Glide sound effects
 
-The `.wav` files here are generated, and their generator is committed
-beside the game that plays them: `samples/glide/examples/make_sounds.rs`.
-Source and bytes change together in one commit — one without the other
-is a review reject, exactly as for the shader blobs.
+[Glide](../README.md) · [Generator](../examples/make_sounds.rs) · [Decoder test](../tests/sounds_parse.rs)
 
-That rule exists because a sound file with no producer is a magic
-number. Wanting a louder flap, a fourth effect, or a re-encode after
-the reader's accepted set moves should mean editing one formula and
-running one command.
+The 0.3.0 game uses three mono PCM16 files at 22,050 Hz. The mixer resamples
+them to the output device's rate. To hear them, run
+`cargo run -p renew-sample-glide --features audio -- --window` from the
+workspace root.
 
-## Generation record
+| File | Trigger | Bytes |
+|---|---|---:|
+| [flap.wav](flap.wav) | The world consumes a flap. | 4,012 |
+| [score.wav](score.wav) | The bird clears a pipe. | 7,982 |
+| [death.wav](death.wav) | The bird crashes. | 19,888 |
 
-Written 2026-08-04 by the committed generator, on the repository's
-pinned stable toolchain:
+The checked-in recordings were generated on 4 August 2026. The generator
+uses no clock or random input. The first command below overwrites all three
+files. The second verifies that the decoder accepts them.
 
+```sh
+cargo run -p renew-sample-glide --example make_sounds
+cargo test -p renew-sample-glide --test sounds_parse
 ```
-> cargo run -p renew-sample-glide --example make_sounds
-samples/glide/sounds/flap.wav: 4012 bytes
-samples/glide/sounds/score.wav: 7982 bytes
-samples/glide/sounds/death.wav: 19888 bytes
-```
 
-All three are mono PCM16 at 22 050 Hz. The generator reads no clock and
-draws no random numbers, so running it again writes byte-identical
-files; the mixer resamples to whatever rate the device negotiates, so
-the rate here is chosen for size rather than fidelity.
-
-To regenerate: run the command above and commit the bytes with whatever
-change to the generator produced them, updating the sizes recorded here.
+When changing the generator, update the audio files and recorded sizes together.

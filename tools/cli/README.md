@@ -1,8 +1,34 @@
 # renew-cli
 
-`renew` is the workspace's command-line entry point: one binary wrapping the
-canonical developer tasks so that scripts, CI, and people all drive the same
-commands the same way.
+The `renew-cli` package builds the `renew` command and the `renew_cli` task library
+used by `renew-mcp`. Use the command to create games, build and test them,
+process assets or capture frames. Add `--json` for machine-readable output.
+
+## Install from source
+
+From the root of the renew 0.3.0 checkout with Rust 1.97 or newer, run
+
+```sh
+cargo install --locked --path tools/cli
+renew templates
+renew new my-game --template headless --engine path --path ..
+cd ../my-game
+cargo run -- --headless --ticks 192 --json
+```
+
+The package includes the [getting-started guide](https://github.com/renew-engine/renew/blob/main/tools/cli/templates/GETTING-STARTED.md)
+and all four project templates. The installed binary can create a project
+away from the source tree. Game dependencies still need an engine checkout
+or a Git revision. Use `--engine git --rev <tag-or-commit>` to pin a specific
+revision. The `renew doc` command reads crate documentation from a checkout.
+
+To run the CLI directly from the workspace without installing it, use
+`cargo run --locked --bin renew -- templates`.
+
+Once renew-cli 0.3.0 is available on crates.io, install that version with
+`cargo install --locked --version 0.3.0 renew-cli`.
+
+## Command reference
 
 ```
 usage: renew <command> [options]
@@ -180,7 +206,7 @@ fields; the logic lives in the library (`renew_cli::tasks`), which the
 
 | Subcommand | What it does |
 |---|---|
-| `new <name>` | create a project from `templates/` (`3d`, `2d`, `ui`, `headless`): path dependencies on the engine checkout found here, beside here, or where the tool was built; otherwise the git repository at `--rev` (default the tag `v<version>`). Writes `Cargo.toml`, `src/main.rs`, `README.md`, `AGENTS.md` and an identical `CLAUDE.md`, `.mcp.json`, `.gitignore`; refuses a non-empty directory |
+| `new <name>` | create a project from the embedded templates (`3d`, `2d`, `ui`, `headless`): path dependencies on the engine checkout found here, beside here, or where the tool was built; otherwise the git repository at `--rev` (default the tag `v<version>`). Writes `Cargo.toml`, `src/main.rs`, `README.md`, `AGENTS.md` and an identical `CLAUDE.md`, `.mcp.json`, `.gitignore`; refuses a non-empty directory |
 | `templates` | list the templates |
 | `compile` | `cargo build` (or `--check`) of a project with `--message-format=json`; errors and warnings summarised, at most 50, each cut to 4000 characters |
 | `project-test` | `cargo test` of a project; passed / failed / ignored counts, failing test names |

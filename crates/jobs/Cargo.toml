@@ -32,7 +32,7 @@ renew-platform = { version = "0.3.0", path = "../core/platform", default-feature
 renew-diag = { version = "0.3.0", path = "../core/diag" }
 
 [dev-dependencies]
-renew-memory = { path = "../core/memory" }
+renew-memory = { version = "0.3.0", path = "../core/memory" }
 proptest = "1.11"
 
 [lints]

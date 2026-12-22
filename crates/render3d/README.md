@@ -1,8 +1,6 @@
 # renew-render3d
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-[API reference](https://docs.rs/renew-render3d) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/render3d) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 Indexed 3D geometry over the rendering crate: mesh pipelines,
 depth-tested, indexed draws in submission order. Quads go in on the host, a
@@ -212,3 +210,15 @@ filesystem access and thread spawning are rejected at lint time — the
 same fourteen paths the 2D sibling names, including the spellings that
 would otherwise walk around the obvious ones (`Builder::spawn` for a
 named thread, `Read::read_to_end` for a whole file).
+
+## Using renew-render3d 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-render3d = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-render3d --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

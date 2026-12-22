@@ -1,8 +1,6 @@
 # renew-jpeg
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-jpeg --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/jpeg) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 A JPEG decoder that answers for every byte string. Bytes in, pixels out; no
 dependencies, no filesystem, no state between calls.
@@ -96,3 +94,15 @@ the blocks visited counted against the budget). The directory in
 compared with the mean the DC coefficients imply. Two small 12-bit files are
 embedded too, since no common tool writes them; 12-bit progressive files
 have not been exercised.
+
+## Using renew-jpeg 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-jpeg = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-jpeg --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

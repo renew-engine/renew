@@ -1,10 +1,30 @@
-# showcase
+# Showcase
 
-The pictures and loops on the engine's front page and website, made by the engine. One binary on
-the app framework (`renew-app`) renders every scene headless through capture mode. The scene
-renderer and its post-processing chain draw the 3D frame; particle effects and the 2D canvas draw
-into the same submission. The platformer draws its own frame with the 2D renderer
-(`renew-render2d`).
+[Samples](../README.md) · [Scene selection](src/main.rs) · [App framework](../../crates/app/README.md)
+
+The 0.3.0 showcase runs thirteen scenes. From the workspace root, simulate
+a drive without a graphics device, then capture the same tick with a
+Vulkan 1.3 device or compatible software driver. Neither command needs
+external models.
+
+```sh
+cargo run -p renew-sample-showcase --release -- --headless --ticks 200 -- --scene drive
+cargo run -p renew-sample-showcase --release -- --shot drive.png --ticks 200 --size 320x180 -- --scene drive
+```
+
+Compare the final `digest=` values. With the same seed, tick count, tick
+rate and scene options, both modes should produce the same simulation
+digest. The [gameplay sample](../gameplay/README.md) gives separate
+histories for six subsystems.
+
+## Choose a scene
+
+Use `--headless` for [physics and wrecking](src/physics.rs),
+[platformer](src/platformer.rs), [drive](src/drive.rs) or
+[character](src/course.rs). The other scenes need a renderer.
+The default scene is `day` at 64 ticks per second. The 3D scenes use
+the scene renderer and post-processing stack. The platformer uses
+[renew-render2d](../../crates/render2d/README.md).
 
 | Scene | What it shows | Engine features |
 |---|---|---|
@@ -26,13 +46,17 @@ into the same submission. The platformer draws its own frame with the 2D rendere
 
 `hero`, `toon` and `showroom` use models from the
 [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets). They are not in
-this repository. Fetch them once (about 70 MB):
+this repository. Fetch them once using either script (about 70 MB).
 
 ```sh
-samples/showcase/fetch-assets.sh          # or: pwsh samples/showcase/fetch-assets.ps1
+bash samples/showcase/fetch-assets.sh
 ```
 
-The script downloads the files listed in [`assets.lock`](assets.lock) from one pinned commit into
+```powershell
+pwsh samples/showcase/fetch-assets.ps1
+```
+
+Each script downloads the files listed in [`assets.lock`](assets.lock) from one pinned commit into
 `samples/showcase/assets/` (ignored by git) and checks each file's SHA-256. A run reads them from
 there, or from `--assets DIR`. They go through the engine's glTF importer, which treats them as
 untrusted bytes.
@@ -51,9 +75,23 @@ CC BY 4.0: [licence text](https://creativecommons.org/licenses/by/4.0/).
 
 ## Running it
 
-Flags before `--` belong to the app framework (`--shot`, `--shot-every`, `--ticks`, `--tick-rate`,
-`--size`); flags after it belong to the sample (`--scene`, `--loop SECONDS`, `--steady`, `--camera`,
-`--assets DIR`). Rendering needs a GPU with Vulkan 1.3.
+Cargo consumes options before the first `--`. The app reads `--shot`,
+`--shot-every`, `--ticks`, `--tick-rate` and `--size` before the next
+separator. Scene options follow it. To open a window instead of writing
+images, enable the `renew-app/window` feature.
+
+```sh
+cargo run -p renew-sample-showcase --release --features renew-app/window -- --frames 300 -- --scene day
+```
+
+| Scene options | Available cameras |
+|---|---|
+| `--scene drive` | `--camera chase` (default), `bend` or `cut` |
+| `--scene drive --pad` | `--camera still` (default) or `sweep` |
+| `--scene character` | `--camera follow` (default) or `stairs` |
+
+More capture and simulation examples follow. Fetch the [sample models](#the-sample-models)
+before running either `hero` command.
 
 ```sh
 # one picture: the frame after 64 ticks
@@ -97,9 +135,9 @@ crates do, so none is pinned here.
 | `character.gif` | `--size 1280x720 --tick-rate 50 --shot-every 2 --ticks 166 -- --camera stairs`, 83 frames at 25 a second, started at frame 15; the frame after the last is the first, so the loop has no seam and no blend | 1.1 MB |
 | `day.webp`, `hud.webp` | 1280 x 720 stills at tick 64 | 0.1 MB |
 
-The GIFs are 800 pixels wide (`effects` 720) with an ordered dither, encoded with ffmpeg
-(`palettegen` and `paletteuse`); the platformer's keeps its pixels square, with no dither. Each
-stays near 4 MB or under. Where a loop needs a fade, it sits at the loop's end under a still
+The GIFs use ffmpeg (`palettegen` and `paletteuse`). Most are 800 pixels wide with an
+ordered dither. The table lists exceptions, including the undithered platformer.
+Where a loop needs a fade, it sits at the end under a still
 camera, never on the first frame. The website's MP4 (H.264) and WebM (VP9) loops come from the
 same scenes rendered without `--steady`, at 1280 x 720 and 50 frames a second (64 for
 `wrecking`), with the periods the site lists beside each video.
@@ -112,11 +150,10 @@ the lettering on the boom box reads the right way round.
 
 - The sample reads the sample models and nothing else from disk, and writes only what the app
   framework's flags ask for.
-- The simulation of the physics, platformer, drive and character scenes uses fixed point only;
-  floats appear when poses go to the renderer and in the cameras, which follow the simulated
-  state. The other scenes have no simulation state, so their digest is zero.
-- Every scene is a function of the tick count, so a given `--ticks` always frames the same picture.
-  Pictures are not compared bit for bit: rendering is outside the engine's determinism guarantee.
+- The five headless scenes use fixed-point simulation. Rendering and cameras
+  can use floating point. The other scenes report a zero digest.
+- Keep the inputs and camera settings fixed to reproduce the shot. Compare simulation
+  digests across runs. Pixel values can vary with the graphics driver.
 
 The `[package.metadata.renew]` table in [Cargo.toml](Cargo.toml) is authoritative for manifest
 metadata.

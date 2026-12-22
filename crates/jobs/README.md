@@ -1,8 +1,6 @@
 # renew-jobs
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-[API reference](https://docs.rs/renew-jobs) · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/jobs) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 The engine's parallelism layer: a fixed-size pool of named worker threads
 with a blocking, chunk-granular `parallel_for`. Every parallel workload
@@ -89,3 +87,15 @@ filesystem access are rejected at lint time.
 - **One mutex.** Every cross-thread data edge rides one lock's
   acquire/release; the only atomic is the per-dispatch claim cursor,
   which lives on the dispatcher's stack and cannot outlive its call.
+
+## Using renew-jobs 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-jobs = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-jobs --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.

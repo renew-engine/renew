@@ -1,8 +1,6 @@
 # renew-app
 
-*Part of [renew](https://github.com/renew-engine/renew), a free and open-source game engine in Rust with a deterministic fixed-point simulation, a Vulkan renderer, and a command line with JSON output. Early development: APIs change between releases.*
-
-API reference: `cargo doc -p renew-app --open` · [Engine overview](https://github.com/renew-engine/renew#readme) · [Website](https://renew-engine.github.io/renew/)
+Optional crate in [renew 0.3.0](https://github.com/renew-engine/renew/releases/tag/v0.3.0) · [Source](https://github.com/renew-engine/renew/tree/v0.3.0/crates/app) · [All crates](https://github.com/renew-engine/renew/tree/main/crates) · [Guide](https://renew-engine.github.io/renew/)
 
 The runner a renew game starts from. It owns the window, the GPU device, the fixed-step loop, input,
 audio and pacing, and runs the same game in a window, headless or in capture mode.
@@ -17,7 +15,7 @@ audio and pacing, and runs the same game in a window, headless or in capture mod
 `renew-app` owns the loop and the plumbing — window, device, fixed-step
 schedule, input bookkeeping, audio output, pacing, the command line — so
 that a game is its own code and nothing else. Module metadata (maturity,
-dependencies) is in [`Cargo.toml`](Cargo.toml).
+dependencies) is in [`Cargo.toml`](https://github.com/renew-engine/renew/blob/v0.3.0/crates/app/Cargo.toml).
 
 ## A game in one file
 
@@ -56,18 +54,18 @@ fn main() -> std::process::ExitCode {
 }
 ```
 
-Start from [`examples/template.rs`](examples/template.rs): a complete
+Start from [`examples/template.rs`](https://github.com/renew-engine/renew/blob/v0.3.0/crates/app/examples/template.rs): a complete
 small game laid out the way a larger one is — a deterministic simulation
 module, named actions, interpolation between ticks, a plugin, a resource.
 The others are each one idea:
 
 | Example | Features | |
 |---|---|---|
-| [`spinning_cube`](examples/spinning_cube.rs) | default | the smallest 3D game, drawing by hand through `ctx.gpu` |
-| [`scene`](examples/scene.rs) | `render,canvas` | a lit, shadowed scene through `RenderPlugin`, with a heads-up display over it |
-| [`hud`](examples/hud.rs) | `canvas` | 2D vector drawing through `CanvasPlugin` |
-| [`menu`](examples/menu.rs) | `ui` | a panel of widgets through `UiPlugin` |
-| [`sound`](examples/sound.rs) | `audio-engine` | a tone a second through `AudioPlugin`, on a sound card or the null device |
+| [`spinning_cube`](https://github.com/renew-engine/renew/blob/v0.3.0/crates/app/examples/spinning_cube.rs) | default | the smallest 3D game, drawing by hand through `ctx.gpu` |
+| [`scene`](https://github.com/renew-engine/renew/blob/v0.3.0/crates/app/examples/scene.rs) | `render,canvas` | a lit, shadowed scene through `RenderPlugin`, with a heads-up display over it |
+| [`hud`](https://github.com/renew-engine/renew/blob/v0.3.0/crates/app/examples/hud.rs) | `canvas` | 2D vector drawing through `CanvasPlugin` |
+| [`menu`](https://github.com/renew-engine/renew/blob/v0.3.0/crates/app/examples/menu.rs) | `ui` | a panel of widgets through `UiPlugin` |
+| [`sound`](https://github.com/renew-engine/renew/blob/v0.3.0/crates/app/examples/sound.rs) | `audio-engine` | a tone a second through `AudioPlugin`, on a sound card or the null device |
 
 ```text
 cargo run -p renew-app --example template
@@ -350,3 +348,15 @@ a dedicated server or a simulation test links.
   past `renew-platform`.
 - **Controllers outside a window.** They are polled in windowed runs;
   a headless run sees them only through `Input::inject_gamepad`.
+
+## Using renew-app 0.3.0
+
+To use the tagged source, add this entry to your game's `Cargo.toml`.
+
+```toml
+[dependencies]
+renew-app = { git = "https://github.com/renew-engine/renew", tag = "v0.3.0" }
+```
+
+From the engine checkout, run `cargo doc --no-deps -p renew-app --open` for the API reference.
+This crate is at `bootstrap` maturity. Its API can change between releases.
