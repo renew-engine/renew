@@ -119,7 +119,7 @@ impl World {
                 continue;
             };
             let fat = shape.fat_aabb;
-            let mask = shape.filter.mask;
+            let mask = shape.filter.candidate_mask();
             let trees: &[TreeKind] = if body.kind == BodyKind::Dynamic {
                 &[TreeKind::Static, TreeKind::Kinematic, TreeKind::Dynamic]
             } else {
@@ -639,99 +639,103 @@ impl World {
             let c1 = xf1.apply(centroid);
             let c2 = xf2.apply(centroid);
             for t in trees {
-                self.trees[*t as usize].query(&swept, fast_shape.filter.mask, |_, other| {
-                    let Some(shape) = self.shapes.at(other) else {
-                        return true;
-                    };
-                    if shape.body == body_handle
-                        || shape.sensor
-                        || !shape.filter.should_collide(fast_shape.filter)
-                    {
-                        return true;
-                    }
-                    let Some(other_body) = self.bodies.at(shape.body.index()) else {
-                        return true;
-                    };
-                    if other_body.bullet && other_body.kind == BodyKind::Dynamic {
-                        return true;
-                    }
-                    let oxf = other_body.xf();
-                    if shape.one_way {
-                        // Only a fall onto the top counts: the shape starts
-                        // at or above the platform's highest point and
-                        // moves down.
-                        let up = oxf.rotate(Vec2::Y);
-                        let other_proxy = shape.geometry.proxy();
-                        let mut top = Fixed::MIN;
-                        for p in other_proxy.points() {
-                            top = top.max(oxf.apply(*p).dot(up));
-                        }
-                        top += other_proxy.radius;
-                        let mut bottom = Fixed::MAX;
-                        for p in fast_proxy.points() {
-                            bottom = bottom.min(xf1.apply(*p).dot(up));
-                        }
-                        bottom -= fast_proxy.radius;
-                        if bottom < top - slop || (c2 - c1).dot(up) >= Fixed::ZERO {
+                self.trees[*t as usize].query(
+                    &swept,
+                    fast_shape.filter.candidate_mask(),
+                    |_, other| {
+                        let Some(shape) = self.shapes.at(other) else {
                             return true;
-                        }
-                    }
-                    if let Geometry::ChainSegment(seg) = &shape.geometry {
-                        // Only crossings from the open side count.
-                        let p1 = oxf.apply(seg.segment.point1);
-                        let p2 = oxf.apply(seg.segment.point2);
-                        let e = p2 - p1;
-                        let o1 = e.cross(c1 - p1);
-                        let o2 = e.cross(c2 - p1);
-                        if o1 < Fixed::ZERO || o2 > Fixed::ZERO || o1 == o2 {
-                            return true;
-                        }
-                    }
-                    let other_center = other_body.center.to_vec2();
-                    let input = ToiInput {
-                        proxy_a: shape.geometry.proxy(),
-                        proxy_b: fast_proxy,
-                        sweep_a: Sweep {
-                            local_center: other_body.local_center,
-                            c1: other_center,
-                            c2: other_center,
-                            a1: other_body.angle,
-                            delta_angle: FZERO,
-                        },
-                        sweep_b: sweep,
-                        max_fraction: fraction,
-                    };
-                    let out = time_of_impact(&input, slop);
-                    if matches!(out.state, ToiState::Hit | ToiState::Failed)
-                        && out.fraction > Fixed::ZERO
-                        && out.fraction < fraction
-                    {
-                        fraction = out.fraction;
-                    } else if out.fraction == Fixed::ZERO {
-                        // Already touching at the start: sweep a small core
-                        // around the centroid instead, so sliding along one
-                        // surface does not let the body tunnel through
-                        // another.
-                        let core = ShapeProxy::new(
-                            &[centroid],
-                            fast_shape.geometry.extent_radius() * Fixed::from_ratio(1, 4),
-                        );
-                        let retry = time_of_impact(
-                            &ToiInput {
-                                proxy_b: core,
-                                ..input
-                            },
-                            slop,
-                        );
-                        if matches!(retry.state, ToiState::Hit | ToiState::Failed)
-                            && retry.fraction > Fixed::ZERO
-                            && retry.fraction < fraction
+                        };
+                        if shape.body == body_handle
+                            || shape.sensor
+                            || !shape.filter.should_collide(fast_shape.filter)
                         {
-                            fraction = retry.fraction;
+                            return true;
                         }
-                    }
-                    true
-                });
+                        let Some(other_body) = self.bodies.at(shape.body.index()) else {
+                            return true;
+                        };
+                        if other_body.bullet && other_body.kind == BodyKind::Dynamic {
+                            return true;
+                        }
+                        let oxf = other_body.xf();
+                        if shape.one_way {
+                            // Only a fall onto the top counts: the shape starts
+                            // at or above the platform's highest point and
+                            // moves down.
+                            let up = oxf.rotate(Vec2::Y);
+                            let other_proxy = shape.geometry.proxy();
+                            let mut top = Fixed::MIN;
+                            for p in other_proxy.points() {
+                                top = top.max(oxf.apply(*p).dot(up));
+                            }
+                            top += other_proxy.radius;
+                            let mut bottom = Fixed::MAX;
+                            for p in fast_proxy.points() {
+                                bottom = bottom.min(xf1.apply(*p).dot(up));
+                            }
+                            bottom -= fast_proxy.radius;
+                            if bottom < top - slop || (c2 - c1).dot(up) >= Fixed::ZERO {
+                                return true;
+                            }
+                        }
+                        if let Geometry::ChainSegment(seg) = &shape.geometry {
+                            // Only crossings from the open side count.
+                            let p1 = oxf.apply(seg.segment.point1);
+                            let p2 = oxf.apply(seg.segment.point2);
+                            let e = p2 - p1;
+                            let o1 = e.cross(c1 - p1);
+                            let o2 = e.cross(c2 - p1);
+                            if o1 < Fixed::ZERO || o2 > Fixed::ZERO || o1 == o2 {
+                                return true;
+                            }
+                        }
+                        let other_center = other_body.center.to_vec2();
+                        let input = ToiInput {
+                            proxy_a: shape.geometry.proxy(),
+                            proxy_b: fast_proxy,
+                            sweep_a: Sweep {
+                                local_center: other_body.local_center,
+                                c1: other_center,
+                                c2: other_center,
+                                a1: other_body.angle,
+                                delta_angle: FZERO,
+                            },
+                            sweep_b: sweep,
+                            max_fraction: fraction,
+                        };
+                        let out = time_of_impact(&input, slop);
+                        if matches!(out.state, ToiState::Hit | ToiState::Failed)
+                            && out.fraction > Fixed::ZERO
+                            && out.fraction < fraction
+                        {
+                            fraction = out.fraction;
+                        } else if out.fraction == Fixed::ZERO {
+                            // Already touching at the start: sweep a small core
+                            // around the centroid instead, so sliding along one
+                            // surface does not let the body tunnel through
+                            // another.
+                            let core = ShapeProxy::new(
+                                &[centroid],
+                                fast_shape.geometry.extent_radius() * Fixed::from_ratio(1, 4),
+                            );
+                            let retry = time_of_impact(
+                                &ToiInput {
+                                    proxy_b: core,
+                                    ..input
+                                },
+                                slop,
+                            );
+                            if matches!(retry.state, ToiState::Hit | ToiState::Failed)
+                                && retry.fraction > Fixed::ZERO
+                                && retry.fraction < fraction
+                            {
+                                fraction = retry.fraction;
+                            }
+                        }
+                        true
+                    },
+                );
             }
         }
         if fraction < Fixed::ONE {
@@ -929,36 +933,40 @@ impl World {
                 let sxf = sensor_body.xf();
                 let proxy = sensor.geometry.proxy();
                 for t in trees {
-                    self.trees[*t as usize].query(&sensor.aabb, sensor.filter.mask, |_, other| {
-                        let Some(shape) = self.shapes.at(other) else {
-                            return true;
-                        };
-                        if shape.body == sensor.body
-                            || shape.sensor
-                            || !shape.sensor_events
-                            || !sensor.filter.should_collide(shape.filter)
-                            || !overlaps(&sensor.aabb, &shape.aabb)
-                        {
-                            return true;
-                        }
-                        let Some(ob) = self.bodies.at(shape.body.index()) else {
-                            return true;
-                        };
-                        let out = shape_distance(
-                            &DistanceInput {
-                                proxy_a: proxy,
-                                proxy_b: shape.geometry.proxy(),
-                                xf_a: sxf,
-                                xf_b: ob.xf(),
-                                use_radii: true,
-                            },
-                            &mut SimplexCache::default(),
-                        );
-                        if out.distance <= Fixed::ZERO {
-                            found.push(other);
-                        }
-                        true
-                    });
+                    self.trees[*t as usize].query(
+                        &sensor.aabb,
+                        sensor.filter.candidate_mask(),
+                        |_, other| {
+                            let Some(shape) = self.shapes.at(other) else {
+                                return true;
+                            };
+                            if shape.body == sensor.body
+                                || shape.sensor
+                                || !shape.sensor_events
+                                || !sensor.filter.should_collide(shape.filter)
+                                || !overlaps(&sensor.aabb, &shape.aabb)
+                            {
+                                return true;
+                            }
+                            let Some(ob) = self.bodies.at(shape.body.index()) else {
+                                return true;
+                            };
+                            let out = shape_distance(
+                                &DistanceInput {
+                                    proxy_a: proxy,
+                                    proxy_b: shape.geometry.proxy(),
+                                    xf_a: sxf,
+                                    xf_b: ob.xf(),
+                                    use_radii: true,
+                                },
+                                &mut SimplexCache::default(),
+                            );
+                            if out.distance <= Fixed::ZERO {
+                                found.push(other);
+                            }
+                            true
+                        },
+                    );
                 }
                 found.sort_unstable();
                 found.dedup();
@@ -1006,5 +1014,52 @@ impl World {
         }
         found.clear();
         self.scratch = found;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{BodyDesc, ShapeDesc};
+
+    #[test]
+    fn candidate_pairs_require_a_dynamic_body_and_two_live_compatible_shapes() {
+        let mut world = World::default();
+        let fixed = world.create_body(&BodyDesc::fixed());
+        let actor = world.create_body(&BodyDesc::kinematic());
+        let edge = ShapeDesc::segment(-Vec2::X, Vec2::X);
+        let a = world.create_shape(fixed, &edge).unwrap();
+        let b = world
+            .create_shape(actor, &ShapeDesc::circle(Fixed::ONE))
+            .unwrap();
+        assert!(!world.pair_allowed(a.index(), b.index()));
+        assert!(world.set_body_kind(actor, BodyKind::Dynamic));
+        assert!(world.pair_allowed(a.index(), b.index()));
+        let link = world.create_shape(actor, &edge).unwrap();
+        world.create_contact(a.index(), link.index());
+        assert_eq!(world.contacts().count(), 0);
+        assert!(world.remove_body(actor));
+        assert!(!world.pair_allowed(a.index(), b.index()));
+        world.create_contact(a.index(), b.index());
+        assert!(!world.contact_exists(a.index(), b.index()));
+        assert_eq!(world.contacts().count(), 0);
+    }
+
+    #[test]
+    fn extending_an_island_to_a_sleeper_resets_the_group_timer() {
+        let mut world = World::default();
+        let mut desc = BodyDesc::dynamic();
+        desc.awake = false;
+        let body = world.create_body(&desc);
+        let mut queue = Vec::new();
+        let mut timer = Fixed::ONE;
+        let mut can_sleep = true;
+        for _ in 0..2 {
+            world.visit_island_neighbor(body.index(), 1, &mut queue, &mut can_sleep, &mut timer);
+        }
+        assert_eq!(queue, [body.index()]);
+        assert_eq!(timer, Fixed::ZERO);
+        assert!(can_sleep);
+        assert!(world.body(body).unwrap().is_awake());
     }
 }

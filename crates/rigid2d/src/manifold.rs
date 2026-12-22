@@ -1141,4 +1141,195 @@ mod tests {
         assert_eq!(m.count, 2);
         assert_eq!(m.normal, Vec2::Y);
     }
+
+    #[test]
+    fn thin_edges_and_capsule_ends_have_the_right_depth() {
+        let wall = Geometry::Segment(Segment::new(-Vec2::X, Vec2::X));
+        let ball = Geometry::Circle(Circle::new(Fixed::HALF));
+        let cap = Geometry::Capsule(Capsule::horizontal(Fixed::ONE, Fixed::HALF));
+        assert_eq!(pair_order(&wall, &wall), None);
+        let placed = |a: &Geometry, b: &Geometry, p: Vec2| {
+            collide(
+                a,
+                &Xf::IDENTITY,
+                b,
+                &Xf::new(p, Angle::ZERO),
+                &tol(),
+                &mut SimplexCache::default(),
+            )
+        };
+        assert_eq!(placed(&wall, &wall, Vec2::ZERO).count, 0);
+        for sign in [-1, 1] {
+            for (a, b, offset) in [
+                (&wall, &ball, 3),
+                (&cap, &ball, 4),
+                (&wall, &cap, 5),
+                (&cap, &cap, 6),
+            ] {
+                let p = Vec2::new(Fixed::from_ratio(sign * offset, 2), Fixed::ZERO);
+                let touch = placed(a, b, p);
+                assert_eq!(touch.count, 1);
+                assert_eq!(touch.normal, Vec2::from_ints(sign, 0));
+                assert_eq!(touch.points[0].separation, Fixed::ZERO);
+                assert_eq!(placed(a, b, p + p).count, 0);
+            }
+        }
+        let short = Geometry::Capsule(Capsule::horizontal(Fixed::HALF, Fixed::HALF));
+        for a in [&short, &cap] {
+            for b in [&short, &cap] {
+                for x in -3..=3 {
+                    let p = Vec2::new(Fixed::from_ratio(x, 4), Fixed::ONE);
+                    let m = placed(a, b, p);
+                    assert_eq!(m.normal, Vec2::Y);
+                    assert!(m.points().iter().all(|pt| pt.separation == Fixed::ZERO));
+                }
+            }
+        }
+    }
+    #[test]
+    fn terrain_corners_accept_only_local_unit_normals() {
+        // Sweep both endpoints of a link at crests, troughs and straight joins.
+        // A contact may be handed to the next link but must never face underground.
+        let radius = Fixed::from_ratio(1, 4);
+        let shapes = [
+            Geometry::Capsule(Capsule::horizontal(Fixed::HALF, radius)),
+            Geometry::Polygon(Polygon::new_rounded_box(Fixed::HALF, radius, radius)),
+            Geometry::Polygon(Polygon::new_box(Fixed::HALF, radius)),
+            Geometry::Circle(Circle::new(radius)),
+        ];
+        let base = Segment::new(-Vec2::X, Vec2::X);
+        for slope in [-1, 0, 1] {
+            let link = Geometry::ChainSegment(ChainSegment {
+                ghost1: Vec2::from_ints(-2, slope),
+                segment: base,
+                ghost2: Vec2::from_ints(2, slope),
+                chain: 0,
+            });
+            for shape in &shapes {
+                let mut hits = 0;
+                for turn in 0..8u32 {
+                    let angle = Angle::from_bits(turn << 28);
+                    for y in -3..=8 {
+                        for x in -14..=14 {
+                            let p = Vec2::new(Fixed::from_ratio(x, 8), Fixed::from_ratio(y, 8));
+                            let pose = Xf::new(p, angle);
+                            let m = collide(
+                                &link,
+                                &Xf::IDENTITY,
+                                shape,
+                                &pose,
+                                &tol(),
+                                &mut SimplexCache::default(),
+                            );
+                            if m.count > 0 {
+                                hits += 1;
+                                assert!(m.normal.y >= Fixed::ZERO, "{slope} {shape:?} {p:?} {m:?}");
+                                assert!((m.normal.length() - Fixed::ONE).abs() < tol().linear_slop);
+                                assert!(m.points().iter().all(
+                                    |pt| pt.separation <= tol().speculative + tol().linear_slop
+                                ));
+                            }
+                        }
+                    }
+                }
+                assert!(hits > 0);
+            }
+        }
+    }
+    #[test]
+    fn boxes_slide_past_corners_without_far_contacts() {
+        let a = Geometry::Polygon(Polygon::new_rounded_box(
+            Fixed::HALF,
+            Fixed::HALF,
+            Fixed::HALF,
+        ));
+        let b = Geometry::Polygon(Polygon::new_box(Fixed::HALF, Fixed::HALF));
+        for turn in 0..8u32 {
+            for x in -8..=8 {
+                for y in -8..=8 {
+                    let pos = Vec2::new(Fixed::from_ratio(x, 4), Fixed::from_ratio(y, 4));
+                    let pose = Xf::new(pos, Angle::from_bits(turn << 28));
+                    let m = collide(
+                        &a,
+                        &Xf::IDENTITY,
+                        &b,
+                        &pose,
+                        &tol(),
+                        &mut SimplexCache::default(),
+                    );
+                    if pos.length() < Fixed::ONE {
+                        assert!(m.count > 0);
+                    }
+                    if pos.length() > Fixed::from_int(2) {
+                        assert_eq!(m.count, 0);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn capsule_contacts_are_stable_across_end_order() {
+        let circle = Geometry::Circle(Circle::new(Fixed::HALF));
+        let square = Geometry::Polygon(Polygon::new_box(Fixed::ONE, Fixed::ONE));
+        let far = Xf::new(Vec2::from_ints(2, 2), Angle::ZERO);
+        assert_eq!(
+            collide(
+                &circle,
+                &Xf::IDENTITY,
+                &circle,
+                &far,
+                &tol(),
+                &mut SimplexCache::default()
+            )
+            .count,
+            0
+        );
+        for x in [-1, 1] {
+            for y in [-1, 1] {
+                let diagonal = Vec2::from_ints(x, y) * Fixed::from_ratio(5, 4);
+                let m = collide(
+                    &square,
+                    &Xf::IDENTITY,
+                    &circle,
+                    &Xf::new(diagonal, Angle::ZERO),
+                    &tol(),
+                    &mut SimplexCache::default(),
+                );
+                assert_eq!(m.count, 1);
+                assert!(m.normal.dot(diagonal) > Fixed::ONE);
+            }
+        }
+        let a = Geometry::Capsule(Capsule::horizontal(Fixed::HALF, Fixed::HALF));
+        for sign in [-1, 1] {
+            let v = Vec2::from_ints(sign, 0);
+            let b = Geometry::Capsule(Capsule::new(-v, v, Fixed::HALF));
+            for i in -3..=3 {
+                for k in -3..=3 {
+                    let pose = Xf::new(
+                        Vec2::new(Fixed::from_ratio(i, 4), Fixed::from_ratio(3, 4)),
+                        Angle::from_radians(Fixed::from_ratio(k, 6)),
+                    );
+                    let m = collide(
+                        &a,
+                        &Xf::IDENTITY,
+                        &b,
+                        &pose,
+                        &tol(),
+                        &mut SimplexCache::default(),
+                    );
+                    assert!(m.count > 0);
+                    assert!(m.normal.y > Fixed::ZERO);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn clipping_rejects_incident_edges_beyond_the_end_of_a_reference_face() {
+        let box_shape = Polygon::new_box(Fixed::ONE, Fixed::ONE);
+        let a = Poly::of(&box_shape);
+        let b = Poly::moved(&box_shape, &Xf::new(Vec2::from_ints(4, 4), Angle::ZERO));
+        assert_eq!(clip_polygons(&a, &b, 0, 0, false, &tol()).count, 0);
+    }
 }

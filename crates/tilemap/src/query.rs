@@ -310,10 +310,11 @@ fn skip_empty(
     tiles: &TileLayer,
     cell: TileCoord,
     max_t: Fixed,
+    max_cells: u32,
 ) -> Skip {
     let start = cell.chunk();
     let mut chunk = TileCoord::new(start.x, start.y);
-    for _ in 0..MAX_RAY_CELLS {
+    for _ in 0..max_cells {
         let Some((a, b)) = coarse.exit_edge(chunk) else {
             return Skip::Walk;
         };
@@ -415,6 +416,7 @@ fn trace<R>(
     tiles: &TileLayer,
     ray: &Ray,
     max_t: Fixed,
+    max_cells: u32,
     mut visit: impl FnMut(&Visit<'_, '_>) -> Option<R>,
 ) -> Option<R> {
     let grid = map.grid();
@@ -438,9 +440,9 @@ fn trace<R>(
     let mut cell = walker.start();
     let mut entry: Option<Step> = None;
     let mut t_in = Fixed::ZERO;
-    for _ in 0..MAX_RAY_CELLS {
+    for _ in 0..max_cells {
         let next = match (&coarse, tiles.chunk(cell.chunk()).is_none()) {
-            (Some(c), true) => match skip_empty(&walker, c, tiles, cell, limit) {
+            (Some(c), true) => match skip_empty(&walker, c, tiles, cell, limit, max_cells) {
                 Skip::Resume(step) => Some(step),
                 Skip::Ended => None,
                 Skip::Walk => walker.step(cell),
@@ -489,7 +491,7 @@ pub fn cast_ray(
     mut solid: impl FnMut(TileCoord, Tile) -> bool,
 ) -> Result<Option<RayHit>, MapError> {
     let tiles = map.tile_layer(layer)?;
-    Ok(trace(map, tiles, ray, max_t, |v| {
+    Ok(trace(map, tiles, ray, max_t, MAX_RAY_CELLS, |v| {
         if !solid(v.cell, v.tile) {
             return None;
         }
@@ -604,7 +606,7 @@ pub fn cast_ray_collision_with(
     scratch: &mut RayScratch,
 ) -> Result<Option<RayHit>, MapError> {
     let tiles = map.tile_layer(layer)?;
-    Ok(trace(map, tiles, ray, max_t, |v| {
+    Ok(trace(map, tiles, ray, max_t, MAX_RAY_CELLS, |v| {
         let (t, normal) = hit_shapes(
             map,
             v.walker,
@@ -638,13 +640,24 @@ pub fn line_of_sight(
     layer: LayerId,
     a: TileCoord,
     b: TileCoord,
-    mut blocks: impl FnMut(TileCoord, Tile) -> bool,
+    blocks: impl FnMut(TileCoord, Tile) -> bool,
 ) -> Result<bool, MapError> {
     let tiles = map.tile_layer(layer)?;
+    Ok(clear_path(map.grid(), tiles, a, b, MAX_RAY_CELLS, blocks))
+}
+
+fn clear_path(
+    grid: &Grid,
+    tiles: &TileLayer,
+    a: TileCoord,
+    b: TileCoord,
+    max_cells: u32,
+    mut blocks: impl FnMut(TileCoord, Tile) -> bool,
+) -> bool {
     if a == b {
-        return Ok(true);
+        return true;
     }
-    let grid = map.grid();
+
     let ray = Ray::between(grid.tile_center(a), grid.tile_center(b));
     let walker = Walker::new(grid, &ray);
     let end2 = [
@@ -655,9 +668,9 @@ pub fn line_of_sight(
         cell != a && cell != b && tiles.get(cell).is_some_and(|t| blocks(cell, t))
     };
     let mut cell = walker.start();
-    for _ in 0..MAX_RAY_CELLS {
+    for _ in 0..max_cells {
         if test(cell, tiles) {
-            return Ok(false);
+            return false;
         }
         // Corners lying exactly on the segment: every cell sharing them touches the line.
         let mut corners = [[0; 2]; 6];
@@ -674,19 +687,19 @@ pub fn line_of_sight(
             }
             for &m in grid.neighbours(cell).all() {
                 if grid.polygon_half(m).points().contains(&v) && test(m, tiles) {
-                    return Ok(false);
+                    return false;
                 }
             }
         }
         if cell == b {
-            return Ok(true);
+            return true;
         }
         match walker.step(cell) {
             Some(s) if s.t <= Fixed::ONE => cell = s.cell,
-            _ => return Ok(true),
+            _ => return true,
         }
     }
-    Ok(true)
+    true
 }
 
 #[cfg(test)]
@@ -880,6 +893,197 @@ mod tests {
                 solid
             )
             .expect("layer")
+        );
+    }
+
+    #[test]
+    fn short_walks_stop_before_distant_occupants() {
+        let grid = Grid::orthogonal(1, 1).unwrap();
+        let mut map = TileMap::new(grid);
+        let set = map
+            .add_tile_set(TileSet::new("rock", 1, 1, 1).unwrap())
+            .unwrap();
+        let id = map
+            .add_layer(Layer::Tiles(TileLayer::new("walls")))
+            .unwrap();
+        let start = TileCoord::new(0, 0);
+        let end = TileCoord::new(10, 0);
+        let wall = TileCoord::new(5, 0);
+        map.put(id, wall, Tile::new(set, 0)).unwrap();
+        let tiles = map.tile_layer(id).unwrap();
+        let ray = Ray::between(grid.tile_center(start), grid.tile_center(end));
+        for (limit, expected) in [(3, None), (8, Some(wall))] {
+            assert_eq!(
+                trace(&map, tiles, &ray, Fixed::ONE, limit, |v| Some(v.cell)),
+                expected
+            );
+            assert_eq!(
+                clear_path(&grid, tiles, start, end, limit, |_, _| true),
+                expected.is_none()
+            );
+        }
+        let coarse = grid.chunk_grid().unwrap();
+        let far = TileCoord::new(-200, 0);
+        let origin = grid.tile_center(far);
+        for to in [origin, grid.tile_center(end)] {
+            let ray = Ray::between(origin, to);
+            let jump = skip_empty(
+                &Walker::new(&grid, &ray),
+                &Walker::new(&coarse, &ray),
+                tiles,
+                far,
+                Fixed::ONE,
+                2,
+            );
+            assert!(matches!(jump, Skip::Walk));
+        }
+    }
+
+    #[test]
+    fn tiny_scales_stop_walks_when_the_next_fraction_cannot_be_represented() {
+        let (mut map, layer) = map_with(&["#"]);
+        let grid = Grid::orthogonal(1, 1)
+            .unwrap()
+            .with_scale(Vec2::new(Fixed::EPSILON, Fixed::EPSILON))
+            .unwrap();
+        map.set_grid(grid);
+        let start = TileCoord::new(-8, 0);
+        let end = TileCoord::new(0, 0);
+        let ray = Ray::between(grid.tile_center(start), grid.tile_center(end));
+        assert_eq!(
+            cast_ray(&map, layer, &ray, Fixed::ONE, |_, _| true).unwrap(),
+            None
+        );
+        assert!(line_of_sight(&map, layer, start, end, |_, _| true).unwrap());
+    }
+
+    #[test]
+    fn almost_parallel_rays_ignore_intersections_beyond_the_fraction_range() {
+        let (mut map, layer) = map_with(&["#"]);
+        let patch = Polygon::rect(2, 0, 1, 1).unwrap();
+        map.tile_set_mut(0)
+            .unwrap()
+            .set_collision(1, Some(TileCollision::polygons(vec![patch])))
+            .unwrap();
+        let grid = Grid::orthogonal(16, 16)
+            .unwrap()
+            .with_scale(Vec2::new(Fixed::from_int(32768), Fixed::ONE))
+            .unwrap();
+        map.set_grid(grid);
+        let ray = Ray {
+            origin: Vec2::new(Fixed::HALF, Fixed::HALF),
+            direction: Vec2::new(Fixed::EPSILON, Fixed::from_int(100_000)),
+        };
+        assert_eq!(
+            cast_ray_collision(&map, layer, &ray, Fixed::ONE, u32::MAX).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn low_precision_chunk_guess_falls_back_to_individual_steps() {
+        let (mut map, layer) = map_with(&["#"]);
+        let grid = Grid::orthogonal(1, 1)
+            .unwrap()
+            .with_scale(Vec2::new(Fixed::EPSILON, Fixed::from_bits(2)))
+            .unwrap();
+        map.set_grid(grid);
+        let start = TileCoord::new(-8, 16);
+        let ray = Ray {
+            origin: grid.tile_center(start),
+            direction: Vec2::new(Fixed::from_bits(1024), Fixed::ZERO),
+        };
+        let coarse = grid.chunk_grid().unwrap();
+        let tiles = map.tile_layer(layer).unwrap();
+        let jump = skip_empty(
+            &Walker::new(&grid, &ray),
+            &Walker::new(&coarse, &ray),
+            tiles,
+            start,
+            Fixed::ONE,
+            2,
+        );
+        assert!(matches!(jump, Skip::Walk));
+        assert_eq!(
+            cast_ray(&map, layer, &ray, Fixed::ONE, |_, _| true).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn collision_ray_selects_the_nearest_of_multiple_patches_in_a_cell() {
+        let (mut map, layer) = map_with(&["#"]);
+        let near = Polygon::rect(4, 0, 2, 16).unwrap();
+        let far = Polygon::rect(12, 0, 2, 16).unwrap();
+        let ray = Ray {
+            origin: Vec2::new(Fixed::ZERO, -Fixed::HALF),
+            direction: Vec2::X,
+        };
+        for order in [[near.clone(), far.clone()], [far, near]] {
+            let patches = TileCollision::polygons(order.to_vec());
+            map.tile_set_mut(0)
+                .unwrap()
+                .set_collision(1, Some(patches))
+                .unwrap();
+            let hit = cast_ray_collision(&map, layer, &ray, Fixed::ONE, u32::MAX)
+                .unwrap()
+                .unwrap();
+            assert_eq!(hit.t, Fixed::from_ratio(1, 4));
+            assert_eq!(hit.normal, -Vec2::X);
+        }
+    }
+
+    #[test]
+    fn chunk_boundary_ties_match_cell_walk_in_both_grid_orientations() {
+        let (mut map, layer) = map_with(&["#"]);
+        for grid in [
+            Grid::isometric(2, 2).unwrap(),
+            Grid::orthogonal(2, 2).unwrap(),
+        ] {
+            map.set_grid(grid);
+            for y in [-7, -2, -1, 0, 1, 2, 7] {
+                let ray = Ray::between(
+                    grid.tile_center(TileCoord::new(-48, y)),
+                    grid.tile_center(TileCoord::new(47, -y)),
+                );
+                let mut walked = Vec::new();
+                ray_cells(&grid, &ray, Fixed::ONE, &mut walked);
+                let actual = cast_ray(&map, layer, &ray, Fixed::ONE, |_, _| true).unwrap();
+                assert_eq!(
+                    actual.map(|h| h.cell),
+                    walked.into_iter().find(|&c| c == TileCoord::new(0, 0))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn representable_chunk_time_alone_cannot_resume_a_subpixel_ray() {
+        let (mut map, layer) = map_with(&["#"]);
+        let grid = Grid::orthogonal(1, 1)
+            .unwrap()
+            .with_scale(Vec2::new(Fixed::EPSILON, Fixed::from_bits(2)))
+            .unwrap();
+        map.set_grid(grid);
+        let start = TileCoord::new(-8, 0);
+        let ray = Ray {
+            origin: grid.tile_center(start),
+            direction: Vec2::new(Fixed::from_bits(1024), Fixed::ZERO),
+        };
+        let coarse = grid.chunk_grid().unwrap();
+        let tiles = map.tile_layer(layer).unwrap();
+        let jump = skip_empty(
+            &Walker::new(&grid, &ray),
+            &Walker::new(&coarse, &ray),
+            tiles,
+            start,
+            Fixed::ONE,
+            2,
+        );
+        assert!(matches!(jump, Skip::Walk));
+        assert_eq!(
+            cast_ray(&map, layer, &ray, Fixed::ONE, |_, _| true).unwrap(),
+            None
         );
     }
 }

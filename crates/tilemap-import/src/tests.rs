@@ -1314,3 +1314,512 @@ fn m11_rotations_are_quarter_turns_and_pivots_are_fixed_point() {
     assert_ne!(expected, fx(2.7));
     assert_eq!(npc.position, Vec2::new(expected, Fixed::ZERO));
 }
+
+#[test]
+fn refusals_keep_the_location_and_the_cause() {
+    use renew_tilemap::{GridError, MapError, PolygonError, TileSetError};
+    use std::error::Error;
+    for kind in [
+        tiled_err("{").kind,
+        K::Polygon(PolygonError::TooFewPoints { found: 2 }),
+        K::Grid(GridError::InvalidScale { scale: Vec2::ZERO }),
+        K::Map(MapError::UnknownLayer { layer: LayerId(8) }),
+        K::TileSet(TileSetError::TooManyTiles { count: u32::MAX }),
+    ] {
+        let err = ImportError::new("", kind)
+            .in_file("tiles.tsj")
+            .in_file("level.tmj");
+        let cause = err.source().unwrap().to_string();
+        let full = err.to_string();
+        assert!(full.starts_with("tiles.tsj: document root: "));
+        assert!(!cause.is_empty() && full.ends_with(&cause));
+    }
+    for (kind, detail) in [
+        (K::MissingField, "missing"),
+        (
+            K::WrongType {
+                expected: "a string",
+                found: Kind::Number,
+            },
+            "a string",
+        ),
+        (K::OutOfRange { value: "-9".into() }, "-9"),
+        (
+            K::UnknownValue {
+                value: "junk".into(),
+            },
+            "junk",
+        ),
+        (
+            K::UnknownOrientation {
+                value: "flat".into(),
+            },
+            "flat",
+        ),
+        (
+            K::UnsupportedCompression {
+                method: "bz2".into(),
+            },
+            "bz2",
+        ),
+        (K::CompressedCsv, "base64"),
+        (K::Base64 { offset: 13 }, "13"),
+        (
+            K::DataLength {
+                expected: 12,
+                found: 17,
+            },
+            "17",
+        ),
+        (K::UnknownGid { gid: 55 }, "55"),
+        (K::HexRotation { gid: 1 << 28 }, "0x10000000"),
+        (K::OverlappingTileSets { firstgid: 77 }, "77"),
+        (
+            K::MissingFile {
+                path: "a.tsj".into(),
+            },
+            "a.tsj",
+        ),
+        (K::UnsupportedCollisionShape { shape: "ellipse" }, "ellipse"),
+        (K::TooDeep { limit: 32 }, "32"),
+        (
+            K::Budget {
+                needed: 256,
+                limit: 64,
+            },
+            "256",
+        ),
+        (K::TooManyLayers { limit: 78 }, "78"),
+        (K::StackTooDeep { limit: 3 }, "3"),
+        (
+            K::AtlasTooSmall {
+                tiles: 11,
+                width: 22,
+                height: 44,
+            },
+            "22x44",
+        ),
+        (
+            K::PathEscapes {
+                path: "../outer".into(),
+            },
+            "../outer",
+        ),
+        (K::UnsupportedRotation { degrees: 91.0 }, "91"),
+        (K::DuplicateObjectId { id: 99 }, "99"),
+        (K::UnknownLevel, "level"),
+        (K::UnknownDefinition { uid: 23 }, "23"),
+        (K::UnknownIntGridValue { value: 65 }, "65"),
+        (K::UnalignedTile { x: -7, y: 8 }, "(-7, 8)"),
+        (
+            K::GridSizeMismatch {
+                expected: 32,
+                found: 48,
+            },
+            "48",
+        ),
+        (
+            K::InvalidOption {
+                name: "world_per_pixel",
+            },
+            "world_per_pixel",
+        ),
+    ] {
+        let err = ImportError::new("/a", kind);
+        let line = err.to_string();
+        assert!(line.starts_with("/a: ") && line.contains(detail), "{line}");
+        assert!(err.source().is_none());
+    }
+}
+
+#[test]
+fn gzip_extra_field_is_skipped_before_the_filename() {
+    use crate::CompressionFault as F;
+    use crate::compress::{Method, decompress};
+    let mut packed = crate::compress::gzip_for_test(b"hello", Some("data"), false);
+    packed[3] |= 4;
+    packed.splice(10..10, [3, 0, 1, 2, 3]);
+    assert_eq!(decompress(Method::Gzip, &packed, 5).unwrap(), b"hello");
+    let fault = decompress(Method::Gzip, &packed, 4).unwrap_err();
+    assert!(fault.to_string().contains("deflate"));
+    packed[10] = 255;
+    assert_eq!(decompress(Method::Gzip, &packed, 5), Err(F::Truncated));
+    for (fault, detail) in [
+        (F::BadZlibHeader, "zlib"),
+        (F::BadGzipHeader, "gzip"),
+        (F::PresetDictionary, "dictionary"),
+        (F::HeaderChecksum, "header checksum"),
+        (
+            F::Checksum {
+                stated: 1,
+                computed: 2,
+            },
+            "0x00000002",
+        ),
+        (
+            F::Size {
+                stated: 77,
+                decoded: 23,
+            },
+            "23",
+        ),
+    ] {
+        assert!(fault.to_string().contains(detail));
+    }
+}
+
+#[test]
+fn bad_options_and_bad_numbers_are_distinct() {
+    let text = map_with_layers("");
+    let defaults = ImportOptions::default();
+    for (world_per_pixel, units_per_pixel, max_stacked_tiles, name) in [
+        (Fixed::ZERO, 1, 1, "world_per_pixel"),
+        (Fixed::from_bits(1), 32, 1, "world_per_pixel"),
+        (Fixed::ONE, 0, 1, "units_per_pixel"),
+        (Fixed::ONE, 1, 0, "limits.max_stacked_tiles"),
+    ] {
+        let options = ImportOptions {
+            world_per_pixel,
+            units_per_pixel,
+            limits: crate::ImportLimits {
+                max_stacked_tiles,
+                ..defaults.limits
+            },
+            ..defaults
+        };
+        assert_eq!(
+            tiled_with(&text, &[], &options).unwrap_err().kind,
+            K::InvalidOption { name }
+        );
+    }
+    let options = ImportOptions {
+        world_per_pixel: Fixed::MAX,
+        ..defaults
+    };
+    assert!(matches!(
+        tiled_with(&text, &[], &options).unwrap_err().kind,
+        K::Grid(_)
+    ));
+    let options = ImportOptions {
+        units_per_pixel: 2,
+        ..defaults
+    };
+    let bad = text.replace("\"tilewidth\":16", "\"tilewidth\":2147483647");
+    assert_eq!(
+        tiled_with(&bad, &[], &options).unwrap_err().path,
+        "/tilewidth"
+    );
+    for (value, expected) in [
+        ("-1", "out of range"),
+        ("1.2", "whole number"),
+        ("true", "number"),
+    ] {
+        let err = tiled_err(&map_with_layers(&data_layer(&format!(
+            "[1,{value},2,3,4,0]"
+        ))));
+        assert!(err.to_string().contains(expected), "{err}");
+        assert_eq!(err.path, "/layers/0/data/1");
+    }
+    assert_eq!(
+        crate::common::angle_from_degrees(f64::INFINITY),
+        Angle::ZERO
+    );
+    assert!(!crate::common::atlas_fits(1, [1; 2], 0, 0, 0, [1; 2]));
+    let json = renew_json::Json::parse(b"null").unwrap();
+    let err = renew_json::Json::parse(b"[").unwrap_err();
+    assert_eq!(crate::common::json_kind(&err, json.root()), K::Json(err));
+    assert_eq!(crate::common::kind_name(Kind::Null), "null");
+}
+
+#[test]
+fn worlds_linear_layout_and_tile_fields() {
+    let json = r#"{"defs":{},"worlds":[{"worldLayout":"LinearHorizontal","levels":[{"iid":"a","pxWid":16,"pxHei":32,"layerInstances":[]},{"iid":"b","pxWid":16,"pxHei":32,"layerInstances":[],"fieldInstances":[{"__identifier":"icon","__type":"Tile","__value":{"tilesetUid":17,"x":2,"y":3,"w":1,"h":1}}]}]}]}"#;
+    let map = ldtk(json, LdtkLevel::Iid("b")).unwrap();
+    assert_eq!(map.grid().origin(), Vec2::ZERO);
+    let Some(PropertyValue::Class { class, members }) = map.properties.get("icon") else {
+        panic!()
+    };
+    assert_eq!(class, "Tile");
+    assert_eq!(members.get("tilesetUid"), Some(&PropertyValue::Int(17)));
+    assert_eq!(
+        ldtk(json, LdtkLevel::Iid("c")).unwrap_err().kind,
+        K::UnknownLevel
+    );
+}
+
+#[test]
+fn ldtk_invalid_references_fields_and_grid_values() {
+    let base = ldtk_project(LDTK_LEVEL, false);
+    for (from, to, reason) in [
+        (r#""tileIds":[0,5]"#, r#""tileIds":[8]"#, "out of range"),
+        (r#""__gridSize":16"#, r#""__gridSize":0"#, "out of range"),
+        (r#""layerDefUid":1"#, r#""layerDefUid":99"#, "uid 99"),
+        ("[1,0,3,0,1,0]", "[1]", "expected 6"),
+        ("[1,0,3,0,1,0]", "[1,0,2,0,1,0]", "grid value 2"),
+        (r#""iid":"e-2""#, r#""iid":"e-1""#, "used twice"),
+        (r#""__type":"Tiles""#, r#""__type":"Ice""#, "Ice"),
+        (r#""__type":"Int""#, r#""__type":"Time""#, "Time"),
+        (r#""__value":3"#, r#""empty":3"#, "missing"),
+        (r#""px":[16,0]"#, r#""px":[16,0,0]"#, "expected 2"),
+        (r#""px":[24,32]"#, r#""px":[24]"#, "missing"),
+        (r#""t":4"#, r#""t":4294967295"#, "out of range"),
+        (
+            r#""__pivot":[0.5,1],"#,
+            r#""__pivot":[100000000000000,1],"#,
+            "out of range",
+        ),
+    ] {
+        let err = ldtk(&base.replace(from, to), LdtkLevel::Index(0)).unwrap_err();
+        assert!(err.to_string().contains(reason), "{from} {err}");
+    }
+    let options = ImportOptions {
+        units_per_pixel: 2,
+        ..ImportOptions::default()
+    };
+    for bad in [
+        base.replace(r#""px":[24,32]"#, r#""px":[2147483647,0]"#),
+        base.replace(r#""tileGridSize":16"#, r#""tileGridSize":2147483647"#),
+    ] {
+        assert!(matches!(
+            crate::read_ldtk(bad.as_bytes(), LdtkLevel::Index(0), &mut |_| None, &options)
+                .unwrap_err()
+                .kind,
+            K::OutOfRange { .. }
+        ));
+    }
+    let deep = format!(
+        r#""__type":"{}Int{}","__value":{}1{}"#,
+        "Array<".repeat(34),
+        ">".repeat(34),
+        "[".repeat(34),
+        "]".repeat(34)
+    );
+    let bad = base.replace(r#""__type":"Int","__value":3"#, &deep);
+    assert!(matches!(
+        ldtk(&bad, LdtkLevel::Index(0)).unwrap_err().kind,
+        K::TooDeep { .. }
+    ));
+}
+
+#[test]
+fn legacy_properties_and_template_defaults() {
+    let layer = r##"{"type":"objectgroup","color":"#010203","objects":[{"template":"t.tj"}]}"##;
+    let json = map_with_layers(layer);
+    let t = r#"{"object":{"text":{"text":"note"},"properties":{"skip":null,"list":[null,{"text":"a","b":null}]}}}"#;
+    let map = tiled_with(&json, &[("t.tj", t)], &ImportOptions::default()).unwrap();
+    let obj = &objects(&map, 0)[0];
+    assert!(obj.properties.get("skip").is_none());
+    assert!(matches!(obj.properties.get("list"),Some(PropertyValue::Array(a)) if a.len()==1));
+    for template in [r#"{"tileset":{"firstgid":0}}"#, r#"{"object":{"gid":0}}"#] {
+        let err = tiled_with(&json, &[("t.tj", template)], &ImportOptions::default()).unwrap_err();
+        assert_eq!(err.file.as_deref(), Some("t.tj"));
+    }
+    let json = map_with_layers(&data_layer("[1,2,3,4,5,6]")).replace(
+        ATLAS_SET,
+        r#"{"firstgid":1,"source":"t.tsj"},{"firstgid":5,"source":"t.tsj"}"#,
+    );
+    let map = tiled_with(&json, &[("t.tsj", ATLAS_SET)], &ImportOptions::default()).unwrap();
+    assert_eq!(map.tile_sets().len(), 1);
+    assert_eq!(get(&map, 0, 1, 1), get(&map, 0, 0, 0));
+}
+
+#[test]
+fn collection_tiles_and_wang_aliases() {
+    let read = |s: &str| crate::read_tiled_tileset(s.as_bytes(), &ImportOptions::default());
+    let doc = r#"{"tilewidth":8,"tileheight":8,"tiles":[{"id":2,"image":"x.png","objectgroup":{}}],
+ "wangsets":[{"type":"mixed","colors":[{}],"wangtiles":[{"tileid":2,"wangid":[1,1,1,1,1,1,1,1]}]},
+ {"type":"edge","colors":[{}],"wangtiles":[{"tileid":0,"wangid":[1,0,1,0,1,0,1,0]},{"tileid":2,"wangid":[0,0,0,0,0,0,0,0]}]},
+ {"type":"edge"}]}"#;
+    let set = read(doc).unwrap();
+    assert_eq!(set.tile(2).unwrap().image, "x.png");
+    assert_eq!(set.tile(2).unwrap().terrain().unwrap().set, 0);
+    assert_eq!(set.tile(0).unwrap().terrain().unwrap().center, 1);
+    for (from, to, reason) in [
+        ("corner", "dots", "dots"),
+        ("0.25", "-1", "probability"),
+        (r#""tileid":3"#, r#""tileid":91"#, "91"),
+        (r#""id":0"#, r#""id":4294967295"#, "4294967295"),
+        (r#""type":"class""#, r#""type":"other""#, "other"),
+        (
+            r#""id":1,"x":0"#,
+            r#""id":1,"polyline":[],"x":0"#,
+            "polyline",
+        ),
+        (
+            r#""tileoffset""#,
+            r#""grid":{"orientation":"isometric"},"tileoffset""#,
+            "isometric",
+        ),
+        ("0,1,0,1,0,2,0,1", "0,1,0,1,0,2,0,1,0", "found 9"),
+        ("0,1,0,1,0,2,0,1", "0,1,0,1,0,2,0,9", "9"),
+    ] {
+        let err = read(&TERRAIN_SET.replace(from, to)).unwrap_err();
+        assert!(err.to_string().contains(reason), "{from} {err}");
+    }
+    let many = doc.replace(
+        r#""colors":[{}]"#,
+        &format!(r#""colors":[{}]"#, vec!["{}"; 256].join(",")),
+    );
+    assert!(matches!(read(&many).unwrap_err().kind, K::TileSet(_)));
+}
+
+#[test]
+fn bad_layer_headers_never_silently_change_the_map() {
+    let base = map_with_layers("");
+    for (from, to, reason) in [
+        ("\"map\"", "\"other\"", "other"),
+        ("\"infinite\":false", "\"infinite\":1", "a boolean"),
+        ("\"layers\":[]", "\"layers\":3", "an array"),
+        ("\"layers\":[]", "\"layers\":[3]", "an object"),
+        ("\"layers\":[]", "\"layers\":[{\"type\":3}]", "a string"),
+        ("\"firstgid\":1", "\"firstgid\":0", "out of range"),
+        ("\"width\":3", "\"width\":-3", "out of range"),
+        ("\"tilewidth\":16", "\"tilewidth\":0", "grid refused"),
+        (
+            "\"orientation\":\"orthogonal\"",
+            "\"orientation\":\"staggered\",\"staggeraxis\":\"z\"",
+            "\"z\"",
+        ),
+        (
+            "\"orientation\":\"orthogonal\"",
+            "\"orientation\":\"staggered\",\"staggerindex\":\"none\"",
+            "none",
+        ),
+    ] {
+        let err = tiled_err(&base.replace(from, to));
+        assert!(err.to_string().contains(reason), "{from} {err}");
+    }
+    for (layer, reason) in [
+        (r#"{"type":"void"}"#, "void"),
+        (r#"{"type":"objectgroup","color":"grey"}"#, "grey"),
+        (r#"{"type":"tilelayer","opacity":2}"#, "out of range"),
+        (r#"{"type":"tilelayer","encoding":"zip"}"#, "zip"),
+        (
+            r#"{"type":"tilelayer","chunks":[{"width":2,"height":1,"x":2147483647,"y":0}]}"#,
+            "out of range",
+        ),
+        (
+            r#"{"type":"tilelayer","x":2147483647,"width":2,"height":1,"data":[0,1]}"#,
+            "2147483648",
+        ),
+        (
+            r#"{"type":"group","offsetx":1e14,"layers":[{"type":"group","offsetx":1e14}]}"#,
+            "out of range",
+        ),
+        (
+            r#"{"type":"group","offsety":1e14,"layers":[{"type":"group","offsety":1e14}]}"#,
+            "out of range",
+        ),
+    ] {
+        let err = tiled_err(&map_with_layers(layer));
+        assert!(err.to_string().contains(reason), "{layer} {err}");
+    }
+    let deep = format!(
+        "{}{}",
+        r#"{"type":"group","layers":["#.repeat(35),
+        "]}".repeat(35)
+    );
+    assert!(matches!(
+        tiled_err(&map_with_layers(&deep)).kind,
+        K::Json(_)
+    ));
+    let empty = tiled(
+        r#"{"orientation":"hexagonal","hexsidelength":8,"tilewidth":16,"tileheight":16,"infinite":true}"#,
+    );
+    assert_eq!(empty.layers(), []);
+    let empty = tiled(&map_with_layers(
+        r#"{"type":"objectgroup","color":""},{"type":"group"},{"type":"tilelayer"}"#,
+    ));
+    assert_eq!(empty.layers().len(), 2);
+}
+
+#[test]
+fn cell_payloads_decode_escapes_and_bill_dense_chunks() {
+    let map = tiled(&map_with_layers(
+        r#"{"type":"tilelayer","width":1,"height":1,"encoding":"base64","data":"AQAAAA\u003d\u003d"}"#,
+    ));
+    assert_eq!(get(&map, 0, 0, 0), Some(tile(0, 0)));
+    let flags = tiled(&map_with_layers(&data_layer("[2147483648,0,0,0,0,0]")));
+    assert_eq!(get(&flags, 0, 0, 0), None);
+    let layer = format!(
+        r#"{{"type":"tilelayer","width":9,"height":8,"data":[{}]}}"#,
+        ["1"; 72].join(",")
+    );
+    let json = map_with_layers(&layer).replace("\"infinite\":false", "\"infinite\":true");
+    assert_eq!(get(&tiled(&json), 0, 8, 7), Some(tile(0, 0)));
+    assert!(
+        matches!(tiled_with(&json,&[],&limits(|l|l.max_bytes=4096)).unwrap_err().kind,K::Budget{needed,..} if needed>4096)
+    );
+}
+
+#[test]
+fn ldtk_auto_tiles_and_optional_fields() {
+    let base = ldtk_project(LDTK_LEVEL, false);
+    let project = base
+        .replace("\"__type\":\"Tiles\"", "\"__type\":\"AutoLayer\"")
+        .replace(
+            "\"autoLayerTiles\":[],\"entityInstances\":[]",
+            "\"entityInstances\":[]",
+        )
+        .replace("\"gridTiles\":[{", "\"autoLayerTiles\":[{")
+        .replace("\"__pivot\":[0,0],", "")
+        .replace(",\"fieldInstances\":[]", "")
+        .replace("\"fieldInstances\":[]", "\"other\":[]")
+        .replace("\"layerIid\":\"l\",", "")
+        .replace(
+            "\"Array<Point>\",\"__value\":[",
+            "\"Array<Point>\",\"__value\":[null,",
+        )
+        .replace("\"tileIds\":[5]", "\"extra\":true")
+        .replace("\"entityInstances\":[],", "")
+        .replace(
+            "\"visible\":false,\"intGridCsv\":[1,0,3,0,1,0],\"autoLayerTiles\":[]",
+            r#""visible":false,"intGridCsv":[1,0,3,0,1,0],"autoLayerTiles":[{"t":1,"px":[0,0]}]"#,
+        )
+        .replace(
+            "\"__tilesetDefUid\":null,\n    \"layerDefUid\":1",
+            "\"__tilesetDefUid\":10,\n    \"layerDefUid\":1",
+        )
+        .replace("\"__tilesetDefUid\":null", "\"__tilesetDefUid\":10");
+    let map = ldtk(&project, LdtkLevel::Index(0)).unwrap();
+    assert_eq!(get(&map, 1, 0, 0), Some(tile(0, 1)));
+    assert_eq!(get(&map, 2, 0, 0), Some(tile(0, 0)));
+    let small = r#"{"defs":{"layers":[{"type":"IntGrid","uid":1,"gridSize":16}]},"worldLayout":"Linear","worlds":[{}],"levels":[{"pxWid":16,"pxHei":16,"layerInstances":[{"__type":"Entities","__gridSize":16,"__pxTotalOffsetX":0,"__pxTotalOffsetY":0,"entityInstances":[]},{"__type":"Entities","__gridSize":16,"__pxTotalOffsetX":0,"__pxTotalOffsetY":0,"entityInstances":[]}]}]}"#;
+    let map = ldtk(small, LdtkLevel::Index(0)).unwrap();
+    assert_eq!(map.layers().len(), 2);
+}
+
+#[test]
+fn ldtk_world_coordinates_and_integer_layers_obey_level_limits() {
+    let base = ldtk_project(LDTK_LEVEL, false);
+    let fallback = base.replace(r##","color":"#FF0000""##, "");
+    assert_eq!(
+        get(&ldtk(&fallback, LdtkLevel::Index(0)).unwrap(), 0, 0, 0),
+        Some(tile(1, 0))
+    );
+    let short = base.replace(r#""pxWid":48"#, r#""pxWid":16"#);
+    let err = ldtk(&short, LdtkLevel::Index(0)).unwrap_err();
+    assert!(matches!(
+        err.kind,
+        K::Map(renew_tilemap::MapError::OutOfBounds { .. })
+    ));
+    assert!(err.path.ends_with("/intGridCsv/2"));
+    let large = base.replace(r#""worldX":256"#, r#""worldX":2147483647"#);
+    let opts = ImportOptions {
+        world_per_pixel: Fixed::from_int(100_000),
+        units_per_pixel: 4,
+        ..ImportOptions::default()
+    };
+    let err =
+        crate::read_ldtk(large.as_bytes(), LdtkLevel::Index(0), &mut |_| None, &opts).unwrap_err();
+    assert!(err.path.ends_with("/worldX"), "{err}");
+}
+
+#[test]
+fn entities_only_level_needs_no_tileset_definitions() {
+    let source = r#"{"levels":[{"worldX":0,"worldY":0,"pxWid":32,"pxHei":16,"layerInstances":[{"__type":"Entities","__gridSize":16,"__pxTotalOffsetX":0,"__pxTotalOffsetY":0,"entityInstances":[]}]}]}"#;
+    let map = ldtk(source, LdtkLevel::Index(0)).unwrap();
+    assert_eq!(map.tile_sets(), []);
+    assert_eq!(map.layers().len(), 1);
+    assert_eq!(map.bounds().unwrap().width(), 2);
+}

@@ -75,14 +75,14 @@ fn property_entries(
     }
     for p in list.items()? {
         let name = p.req("name")?.string()?;
-        let value = property(&p, base, 1)?;
+        let value = property(&p, base)?;
         out.push((name, value));
     }
     Ok(out)
 }
 
 /// One typed property: `{name, type, propertytype, value}`.
-fn property(p: &Node<'_>, base: &str, depth: usize) -> Result<PropertyValue, ImportError> {
+fn property(p: &Node<'_>, base: &str) -> Result<PropertyValue, ImportError> {
     p.charge(cost::PROPERTY)?;
     let kind = p.string_or("type", "string")?;
     let value = p.req("value")?;
@@ -95,13 +95,10 @@ fn property(p: &Node<'_>, base: &str, depth: usize) -> Result<PropertyValue, Imp
         "file" => PropertyValue::File(join(base, &value.string()?)),
         "object" => PropertyValue::ObjectRef(value.u32()?),
         "class" => {
-            if depth > MAX_DEPTH {
-                return Err(value.err(K::TooDeep { limit: MAX_DEPTH }));
-            }
             let class = p.string_or("propertytype", "")?;
             PropertyValue::Class {
                 class,
-                members: inferred_members(&value, depth + 1)?,
+                members: inferred_members(&value, 2)?,
             }
         }
         _ => {
@@ -129,10 +126,9 @@ fn inferred(v: &Node<'_>, depth: usize) -> Result<Option<PropertyValue>, ImportE
         return Err(v.err(K::TooDeep { limit: MAX_DEPTH }));
     }
     let kind = v.v.kind();
-    if kind == Kind::Null {
-        return Ok(None);
+    if kind != Kind::Null {
+        v.charge(cost::PROPERTY)?;
     }
-    v.charge(cost::PROPERTY)?;
     Ok(Some(match kind {
         Kind::Null => return Ok(None),
         Kind::Bool => PropertyValue::Bool(v.boolean()?),
@@ -283,12 +279,11 @@ fn read_tile(
     };
     let props = properties(t, base)?;
     let image = t.opt_string("image")?.map(|i| join(base, &i));
-    if let Some(data) = set.tile_mut(id) {
-        data.class = class;
-        data.properties = props;
-        if let Some(image) = image {
-            data.image = image;
-        }
+    let data = set.tile_mut(id).ok_or_else(|| t.out_of_range())?;
+    data.class = class;
+    data.properties = props;
+    if let Some(image) = image {
+        data.image = image;
     }
     if let Some(p) = t.get("probability") {
         let probability = p.fixed()?;

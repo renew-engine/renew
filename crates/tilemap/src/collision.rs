@@ -210,7 +210,10 @@ pub(crate) fn tile_shapes(
     points: &mut Vec<[i64; 2]>,
     mut f: impl FnMut(&[[i64; 2]], Option<Side>, bool),
 ) {
-    let Some(collision) = map.tile_data(tile).and_then(|d| d.collision()) else {
+    let Some((set, collision)) = map
+        .tile_set(tile.set())
+        .and_then(|set| Some((set, set.tile(tile.id())?.collision()?)))
+    else {
         return;
     };
     if collision.layers & mask == 0 {
@@ -225,9 +228,6 @@ pub(crate) fn tile_shapes(
             f(poly.points(), one_way, true);
         }
         CollisionShape::Polygons(polys) => {
-            let Some(set) = map.tile_set(tile.set()) else {
-                return;
-            };
             let (tw, th) = (i64::from(set.tile_width()), i64::from(set.tile_height()));
             let (tw2, th2) = if transform.flip_d() {
                 (th, tw)

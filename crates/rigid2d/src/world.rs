@@ -833,7 +833,7 @@ impl World {
                 };
                 let bounds = shape.fat_aabb;
                 for tree in &self.trees {
-                    tree.query(&bounds, u32::MAX, |_, other| {
+                    tree.query(&bounds, None, |_, other| {
                         if let Some(o) = self.shapes.at(other) {
                             if o.body.index() != bi
                                 && self
@@ -1770,10 +1770,7 @@ impl World {
         let Some(swap) = crate::manifold::pair_order(&a.geometry, &b.geometry) else {
             return;
         };
-        let (sa, sb) = if swap { (sb, sa) } else { (sa, sb) };
-        let (Some(a), Some(b)) = (self.shapes.at(sa), self.shapes.at(sb)) else {
-            return;
-        };
+        let (sa, sb, a, b) = if swap { (sb, sa, b, a) } else { (sa, sb, a, b) };
         let one_way = if a.one_way {
             1
         } else if b.one_way {

@@ -657,4 +657,12 @@ mod tests {
             "{wrapped:?}"
         );
     }
+
+    #[test]
+    fn very_large_determinants_preserve_the_quotient_or_saturate() {
+        assert_eq!(quotient(1 << 110, 1 << 111), Fine::from_ratio(1, 2));
+        assert_eq!(quotient(1 << 110, 1), Fine::MAX);
+        assert_eq!(quotient(-(1 << 110), 1), Fine::MIN);
+        assert_eq!(quotient(0, 0), FZERO);
+    }
 }

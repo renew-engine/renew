@@ -217,10 +217,7 @@ impl Tile {
             return None;
         }
         let packed = id | ((set as u32 + 1) << Self::ID_BITS);
-        match NonZeroU32::new(packed) {
-            Some(v) => Some(Self(v)),
-            None => None,
-        }
+        Self::from_bits(packed)
     }
 
     /// The tile set index.
@@ -279,12 +276,9 @@ impl Tile {
     #[must_use]
     pub const fn from_bits(bits: u32) -> Option<Self> {
         let set_field = (bits >> Self::ID_BITS) & Self::SET_MASK;
-        if set_field == 0 {
-            return None;
-        }
         match NonZeroU32::new(bits) {
-            Some(v) => Some(Self(v)),
-            None => None,
+            Some(v) if set_field != 0 => Some(Self(v)),
+            _ => None,
         }
     }
 }

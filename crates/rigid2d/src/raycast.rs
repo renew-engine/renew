@@ -133,11 +133,19 @@ fn nearer(best: Option<Hit>, candidate: Option<Hit>) -> Option<Hit> {
 fn inside_core(polygon: &Polygon, p: Vec2) -> bool {
     let v = polygon.vertices();
     let n = v.len();
-    n >= 3
-        && (0..n).all(|i| {
-            let e = v[if i + 1 < n { i + 1 } else { 0 }] - v[i];
-            Vec2::new(e.y, -e.x).dot_wide(p - v[i]) <= Wide::ZERO
-        })
+    // A rounded box can collapse to a segment or a point. Every point
+    // on that infinite line then ties all half planes. Leave these ties
+    // to the finite edge and corner tests in contains_local_polygon.
+    let mut interior = false;
+    for i in 0..n {
+        let e = v[if i + 1 < n { i + 1 } else { 0 }] - v[i];
+        let side = Vec2::new(e.y, -e.x).dot_wide(p - v[i]);
+        if side > Wide::ZERO {
+            return false;
+        }
+        interior |= side < Wide::ZERO;
+    }
+    interior
 }
 
 /// The ray against a sharp polygon, by clipping it to each edge's half
@@ -451,5 +459,53 @@ mod tests {
         assert_eq!(p, v(0, 0));
         assert_eq!(n, Vec2::Y);
         assert!(g.ray_cast(HERE, v(0, -2), v(0, 4)).is_none());
+    }
+
+    #[test]
+    fn rays_parallel_to_segments_and_through_degenerate_capsules() {
+        let a = v(1, -1);
+        let b = v(1, 1);
+        let line = Geometry::Segment(crate::Segment::new(a, b));
+        assert!(line.ray_cast(HERE, v(0, 0), Vec2::Y).is_none());
+        assert!(line.ray_cast(HERE, v(-2, 0), Vec2::X).is_none());
+        let p = Geometry::Polygon(Polygon::from_convex_ccw(&[a, b], Fixed::ZERO));
+        assert_eq!(
+            p.ray_cast(HERE, v(0, 0), v(2, 0)),
+            line.ray_cast(HERE, v(0, 0), v(2, 0))
+        );
+        let c = Geometry::Capsule(Capsule::new(a, a, Fixed::HALF));
+        let circle = Geometry::Circle(Circle::new(Fixed::HALF).at(a));
+        assert_eq!(
+            c.ray_cast(HERE, v(0, -1), v(2, 0)),
+            circle.ray_cast(HERE, v(0, -1), v(2, 0))
+        );
+        assert!(circle.ray_cast(HERE, v(0, 0), Vec2::ZERO).is_none());
+        let point = Geometry::Polygon(Polygon::from_convex_ccw(&[a], Fixed::ZERO));
+        assert!(point.ray_cast(HERE, v(0, -1), v(2, 0)).is_none());
+        let square = Geometry::Polygon(Polygon::new_box(Fixed::ONE, Fixed::ONE));
+        assert!(square.ray_cast(HERE, v(-2, 0), v(1, 4)).is_none());
+    }
+
+    #[test]
+    fn collapsed_rounded_boxes_have_a_ray_castable_boundary() {
+        let bar = Geometry::Polygon(Polygon::new_rounded_box(
+            Fixed::ONE,
+            Fixed::ZERO,
+            Fixed::HALF,
+        ));
+        assert!(bar.contains_point(HERE, Vec2::X));
+        assert!(!bar.contains_point(HERE, v(-2, 0)));
+        let (_, point, normal) = bar.ray_cast(HERE, v(-2, 0), v(4, 0)).unwrap();
+        assert_eq!(point, -Vec2::X * Fixed::from_ratio(3, 2));
+        assert_eq!(normal, -Vec2::X);
+        for polygon in [
+            Polygon::new_rounded_box(Fixed::ZERO, Fixed::ZERO, Fixed::HALF),
+            Polygon::from_convex_ccw(&[Vec2::ZERO], Fixed::HALF),
+        ] {
+            let g = Geometry::Polygon(polygon);
+            let (_, p, n) = g.ray_cast(HERE, v(-2, 0), v(4, 0)).unwrap();
+            assert_eq!(p, -Vec2::X * Fixed::HALF);
+            assert_eq!(n, -Vec2::X);
+        }
     }
 }

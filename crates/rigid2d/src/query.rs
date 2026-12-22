@@ -188,7 +188,7 @@ impl World {
     ) {
         let mut going = true;
         for tree in &self.trees {
-            tree.query(aabb, filter.mask, |_, index| {
+            tree.query(aabb, Some(filter.mask), |_, index| {
                 if let Some((shape, xf)) = self.query_shape(index, filter) {
                     going = visit(index, shape, &xf);
                 }
@@ -706,5 +706,91 @@ mod tests {
                 .cast_ray(v(1, -2), v(0, 4), &QueryFilter::ALL)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn visits_can_stop_at_solids_or_sensors() {
+        let (world, [floor, _, _, sensor], _) = scene();
+        for (bounds, expected) in [
+            (Aabb2::new(v(-10, -2), v(10, 6)), floor),
+            (Aabb2::new(v(-1, 4), v(1, 6)), sensor),
+        ] {
+            let mut visits = Vec::new();
+            world.visit_shapes(
+                &bounds,
+                &QueryFilter::ALL.with_sensors(true),
+                |idx, _, _| {
+                    visits.push(world.shape_handle(idx));
+                    false
+                },
+            );
+            assert_eq!(visits, [expected]);
+        }
+    }
+
+    #[test]
+    fn zero_fraction_cast_from_chain_line_is_directional() {
+        let mut world = World::default();
+        let ground = world.create_body(&BodyDesc::fixed());
+        world
+            .create_chain(ground, &ChainDesc::open(vec![v(-5, 0), v(5, 0)]))
+            .unwrap();
+        let ball = Geometry::Circle(Circle::new(Fixed::HALF));
+        let cast = |dir| {
+            world.cast_shape(
+                &ball,
+                Transform2::from_translation(Vec2::ZERO),
+                dir,
+                &QueryFilter::ALL,
+            )
+        };
+        assert_eq!(cast(-Vec2::Y).map(|h| h.fraction), Some(Fixed::ZERO));
+        assert!(cast(Vec2::Y).is_none());
+    }
+
+    #[test]
+    fn exact_queries_reject_fat_bounds_and_choose_the_first_equal_hit() {
+        let mut world = World::default();
+        let body = world.create_body(&BodyDesc::fixed());
+        let shape = ShapeDesc::circle(Fixed::ONE);
+        let first = world.create_shape(body, &shape).unwrap();
+        let second_body = world.create_body(&BodyDesc::dynamic());
+        let next = world.create_shape(second_body, &shape).unwrap();
+        let sensor = world.create_body(&BodyDesc::fixed());
+        world.create_shape(sensor, &shape.as_sensor()).unwrap();
+        let filter = QueryFilter::ALL.with_sensors(true).ignoring(sensor);
+        let mut shapes = Vec::new();
+        world.overlap_point(Vec2::ZERO, &QueryFilter::ALL.ignoring(body), &mut shapes);
+        assert_eq!(shapes, [next]);
+        let corner = Vec2::new(Fixed::from_milli(950), Fixed::from_milli(950));
+        world.overlap_point(corner, &filter, &mut shapes);
+        assert_eq!(shapes, []);
+        let probe = Geometry::Circle(Circle::new(Fixed::from_milli(50)));
+        world.overlap_shape(
+            &probe,
+            Transform2::from_translation(corner),
+            &filter,
+            &mut shapes,
+        );
+        assert_eq!(shapes, []);
+        let outside = Vec2::X * Fixed::from_milli(1010);
+        world.overlap_aabb(Aabb2::new(outside, outside), &filter, &mut shapes);
+        assert_eq!(shapes, []);
+        let start = v(-2, 0);
+        let delta = v(4, 0);
+        let hit = world.cast_shape(&probe, Transform2::from_translation(start), delta, &filter);
+        assert_eq!(hit.map(|h| h.shape), Some(first));
+        assert_eq!(
+            world.cast_ray(start, delta, &filter).map(|h| h.shape),
+            Some(first)
+        );
+        let mut rays = Vec::new();
+        world.cast_ray_all(start, delta, &filter, &mut rays);
+        assert_eq!(
+            rays.iter().map(|h| h.shape).collect::<Vec<_>>(),
+            [first, next]
+        );
+        world.cast_ray_all(corner, delta, &filter, &mut rays);
+        assert_eq!(rays, []);
     }
 }

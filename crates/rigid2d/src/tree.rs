@@ -323,9 +323,10 @@ impl DynamicTree {
         ic
     }
 
-    /// Visits every leaf whose bounds overlap `aabb` and whose layer meets
-    /// `mask`, in a fixed order. The visitor returns `false` to stop.
-    pub fn query(&self, aabb: &Aabb2, mask: u32, mut visit: impl FnMut(i32, u32) -> bool) {
+    /// Visits leaves overlapping `aabb`, pruning by layer when a mask is
+    /// supplied. Without a mask, even layer zero can match a group override.
+    /// The visitor returns `false` to stop.
+    pub fn query(&self, aabb: &Aabb2, mask: Option<u32>, mut visit: impl FnMut(i32, u32) -> bool) {
         if self.root == NULL {
             return;
         }
@@ -336,7 +337,7 @@ impl DynamicTree {
             top -= 1;
             let id = stack[top];
             let node = &self.nodes[id as usize];
-            if node.layer & mask == 0 || !overlaps(&node.aabb, aabb) {
+            if mask.is_some_and(|bits| node.layer & bits == 0) || !overlaps(&node.aabb, aabb) {
                 continue;
             }
             if node.is_leaf() {
@@ -423,7 +424,7 @@ mod tests {
         }
         assert!(tree.height() <= 12, "height {}", tree.height());
         let mut found = Vec::new();
-        tree.query(&bx(10, 0), u32::MAX, |_, user| {
+        tree.query(&bx(10, 0), Some(u32::MAX), |_, user| {
             found.push(user);
             true
         });
@@ -434,19 +435,16 @@ mod tests {
         }
         assert_eq!(tree.len(), 100);
         tree.move_proxy(ids[150], bx(10, 0));
-        let mut found = Vec::new();
-        tree.query(&bx(10, 0), u32::MAX, |_, user| {
-            found.push(user);
-            true
-        });
-        assert_eq!(found, vec![150]);
-        // Masks prune.
-        let mut none = 0;
-        tree.query(&bx(10, 0), 2, |_, _| {
-            none += 1;
-            true
-        });
-        assert_eq!(none, 0);
+
+        // The moved leaf appears only through matching masks.
+        for (mask, expected) in [(u32::MAX, vec![150]), (2, Vec::new())] {
+            let mut found = Vec::new();
+            tree.query(&bx(10, 0), Some(mask), |_, user| {
+                found.push(user);
+                true
+            });
+            assert_eq!(found, expected);
+        }
     }
 
     #[test]
@@ -468,5 +466,27 @@ mod tests {
         );
         hits.sort_unstable();
         assert_eq!(hits.len(), 20);
+    }
+
+    #[test]
+    fn empty_tree_bad_ids_and_early_exit() {
+        let mut tree = DynamicTree::default();
+        assert_eq!(tree.height(), -1);
+        tree.set_layer(-1, 1);
+        tree.move_proxy(-1, bx(0, 0));
+        for i in 0..4 {
+            tree.create_proxy(bx(0, 0), 1, i);
+        }
+        let mut calls = 0;
+        tree.query(&bx(0, 0), None, |_, _| {
+            calls += 1;
+            false
+        });
+        assert_eq!(calls, 1);
+        tree.ray_cast(-Vec2::X, Vec2::from_ints(3, 0), Fixed::ONE, 1, |_, _, _| {
+            calls += 1;
+            Fixed::ZERO
+        });
+        assert_eq!(calls, 2);
     }
 }
