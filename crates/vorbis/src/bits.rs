@@ -160,3 +160,13 @@ mod tests {
         assert_eq!(ilog(u32::MAX), 32);
     }
 }
+
+#[test]
+fn consuming_across_the_accumulator_preserves_the_next_field() {
+    let mut bits = BitReader::new(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert!(bits.consume(32));
+    assert!(bits.consume(24));
+    assert!(bits.consume(16));
+    assert_eq!(bits.read(8), Some(10));
+    assert_eq!(bits.remaining(), 0);
+}

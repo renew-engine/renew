@@ -786,15 +786,10 @@ impl<R: Read + Seek> Mp3Reader<R> {
                 return Ok(None);
             };
             let bytes = [a, b, c, d];
-            match mpeg_layer(bytes) {
-                Some(3) => {}
-                Some(layer) => {
-                    other_layer.get_or_insert(layer);
-                    return Ok(None);
-                }
-                None => return Ok(None),
-            }
             let Some(header) = FrameHeader::parse(bytes) else {
+                if let Some(layer) = mpeg_layer(bytes) {
+                    other_layer.get_or_insert(layer);
+                }
                 return Ok(None);
             };
             let free_len = if header.is_free_format() {
@@ -838,11 +833,8 @@ impl<R: Read + Seek> Mp3Reader<R> {
         let bytes = self
             .input
             .fetch(&mut self.src, p, MAX_FRAME_BYTES + 4, self.audio_end)?;
-        for distance in min..bytes.len().saturating_sub(3) {
-            let Some(&[a, b, c, d]) = bytes.get(distance..distance + 4) else {
-                break;
-            };
-            if let Some(next) = FrameHeader::parse([a, b, c, d])
+        for (distance, &head) in bytes.array_windows::<4>().enumerate().skip(min) {
+            if let Some(next) = FrameHeader::parse(head)
                 && next.is_free_format()
                 && next.version == header.version
                 && next.sample_rate == header.sample_rate
@@ -888,5 +880,52 @@ impl<R: Read + Seek> Mp3Reader<R> {
             offset = loc.end();
         }
         Ok(stereo)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn frames() -> Vec<u8> {
+        let mut frame = vec![0; 417];
+        frame[..4].copy_from_slice(&[0xff, 0xfb, 0x90, 0]);
+        frame.repeat(4)
+    }
+
+    #[test]
+    fn a_missing_seek_index_entry_falls_back_to_walking_the_stream() {
+        let mut reader = Mp3Reader::new(Cursor::new(frames())).unwrap();
+        assert_eq!(reader.locate(2), Ok(834));
+        reader.index.offsets.clear();
+        assert_eq!(reader.locate(2), Ok(834));
+    }
+
+    #[test]
+    fn a_cut_frame_never_writes_past_the_padding_buffer() {
+        let mut reader = Mp3Reader::new(Cursor::new(frames())).unwrap();
+        let loc = reader.next_frame(0).unwrap().unwrap();
+        let mut padding = [9; 16];
+        let got = fetch_frame(&mut reader.input, &mut reader.src, &mut padding, &loc, 36).unwrap();
+        assert_eq!(got, &frames()[..36]);
+        assert_eq!(padding, [9; 16]);
+    }
+
+    #[test]
+    fn a_source_cut_after_the_header_was_buffered_does_not_repeat_old_pcm() {
+        let mut reader = Mp3Reader::new(Cursor::new(frames())).unwrap();
+        // Keep only the first header cached and truncate the source
+        // before the decoder fetches the rest of that frame.
+        reader.input.start = 0;
+        reader.input.len = 4;
+        reader.input.buf[..4].copy_from_slice(&frames()[..4]);
+        reader.src.get_mut().clear();
+        reader.frame_pcm.fill(0.75);
+        let mut output = [1.; 2304];
+        assert_eq!(reader.read(&mut output), Ok(1152));
+        assert_eq!(output, [0.; 2304]);
+        assert_eq!(reader.damaged_frames(), 1);
+        assert_eq!(reader.read(&mut output), Ok(0));
     }
 }

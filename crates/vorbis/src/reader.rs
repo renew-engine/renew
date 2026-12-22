@@ -474,9 +474,7 @@ impl<R: Read + Seek> VorbisReader<R> {
                 if span.offset >= chunk_end {
                     break;
                 }
-                if span.header.serial == self.serial {
-                    found = granule_position(span.header.granule).or(found);
-                }
+                found = granule_position(span.header.granule).or(found);
             }
             pages.limit_search(u64::MAX);
             if pages.checksummed() - checksummed > MAX_TAIL_CHECKSUM_BYTES {
@@ -494,15 +492,11 @@ impl<R: Read + Seek> VorbisReader<R> {
         from: u64,
         limit: u64,
     ) -> Result<Option<(u64, u64, i64)>, VorbisError> {
-        let serial = self.serial;
         let pages = self.packets.pages_mut();
         pages.seek_to(from)?;
         while let Some(span) = pages.next_span()? {
             if span.offset >= limit {
                 return Ok(None);
-            }
-            if span.header.serial != serial {
-                continue;
             }
             if let Some(granule) = granule_position(span.header.granule) {
                 return Ok(Some((span.offset, span.len as u64, granule)));
@@ -530,15 +524,11 @@ impl<R: Read + Seek> VorbisReader<R> {
             }
         }
         // Scan what is left page by page.
-        let serial = self.serial;
         let pages = self.packets.pages_mut();
         pages.seek_to(low)?;
         while let Some(span) = pages.next_span()? {
             if span.offset >= high {
                 break;
-            }
-            if span.header.serial != serial {
-                continue;
             }
             match granule_position(span.header.granule) {
                 Some(granule) if granule <= upper => best = Some((span.offset, granule)),

@@ -77,7 +77,11 @@ pub(crate) fn lookup1_values(entries: u32, dimensions: u32) -> u32 {
         return 0;
     }
     // A first guess from floating point, then corrected exactly.
-    let mut r = f64::from(entries).powf(1.0 / f64::from(dimensions)).floor() as u64;
+    let estimate = f64::from(entries).powf(1.0 / f64::from(dimensions)).floor() as u64;
+    exact_root(entries, dimensions, estimate)
+}
+
+fn exact_root(entries: u32, dimensions: u32, mut r: u64) -> u32 {
     let fits = |r: u64| -> bool {
         let mut product: u64 = 1;
         for _ in 0..dimensions {
@@ -265,10 +269,10 @@ impl Codebook {
                 continue;
             }
             let length = usize::from(length);
-            let Some(depth) = (0..=length).rev().find(|&d| free[d].is_some()) else {
-                return Err(invalid(book, "the codeword lengths overfill the code tree"));
-            };
-            let Some(start) = free[depth].take() else {
+            let Some((depth, start)) = (0..=length)
+                .rev()
+                .find_map(|d| free[d].take().map(|start| (d, start)))
+            else {
                 return Err(invalid(book, "the codeword lengths overfill the code tree"));
             };
             for (d, slot) in free.iter_mut().enumerate().take(length + 1).skip(depth + 1) {
@@ -591,5 +595,98 @@ mod tests {
             Codebook::read(&mut BitReader::new(&w.bytes), 0, &mut budget).unwrap_err(),
             VorbisError::SetupTooLarge
         );
+    }
+
+    #[test]
+    fn ordered_runs_must_fit_the_length_limit_and_entry_count() {
+        for (len, count, reason) in [(32, 0, "past 32"), (1, 3, "overruns")] {
+            let mut w = BitWriter::new();
+            w.write(0x56_4342, 24);
+            w.write(1, 16);
+            w.write(2, 24);
+            w.write(1, 1);
+            w.write(len - 1, 5);
+            w.write(count, 2);
+            let err = Codebook::read(&mut BitReader::new(&w.bytes), 9, &mut budget()).unwrap_err();
+            assert!(
+                matches!(err,VorbisError::InvalidCodebook{book:9,reason:msg} if msg.contains(reason))
+            );
+        }
+    }
+
+    #[test]
+    fn scalar_only_and_unused_books_do_not_supply_vectors() {
+        for len in [0, 1] {
+            let mut w = BitWriter::new();
+            book_header(&mut w, 1, &[len]);
+            w.write(0, 4);
+            let book = Codebook::read(&mut BitReader::new(&w.bytes), 0, &mut budget()).unwrap();
+            let mut r = BitReader::new(&[0]);
+            let mut emitted = 0;
+            assert!(!book.decode_vector(&mut r, 1, |_, _| emitted += 1));
+            assert_eq!(emitted, 0);
+            assert_eq!(r.remaining(), 8 - u64::from(len));
+        }
+    }
+
+    #[test]
+    fn vectors_need_dimensions_and_enough_data_for_all_multiplicands() {
+        for dims in [0, 10] {
+            let mut w = BitWriter::new();
+            book_header(&mut w, dims, &[1]);
+            w.write(2, 4);
+            w.write(0, 32);
+            w.write(0, 32);
+            w.write(0, 5);
+            let err = Codebook::read(&mut BitReader::new(&w.bytes), 0, &mut budget()).unwrap_err();
+            if dims == 0 {
+                assert!(matches!(err, VorbisError::InvalidCodebook { book: 0, .. }));
+            } else {
+                assert_eq!(
+                    err,
+                    VorbisError::HeaderTruncated {
+                        header: crate::Header::Setup
+                    }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn lattice_size_is_exact_even_when_the_estimate_rounds_past_a_power() {
+        assert_eq!(lookup1_values(27, 0), 0);
+        assert_eq!(exact_root(26, 3, 3), 2);
+        assert_eq!(exact_root(27, 3, 2), 3);
+    }
+
+    #[test]
+    fn a_lattice_expanded_on_demand_matches_the_cached_table_including_prefixes() {
+        for (values, sequence) in [(0, true), (8, true), (0, false), (8, false)] {
+            let mut w = BitWriter::new();
+            book_header(&mut w, 2, &[2; 4]);
+            w.write(1, 4);
+            w.write(0, 32);
+            w.write((788 << 21) | 1, 32);
+            w.write(1, 4);
+            w.write(u32::from(sequence), 1);
+            w.write(1, 2);
+            w.write(3, 2);
+            let mut budget = budget();
+            budget.values = values;
+            let book = Codebook::read(&mut BitReader::new(&w.bytes), 0, &mut budget).unwrap();
+            for limit in 0..=2 {
+                let mut r = BitReader::new(&[0b11_01_10_00]);
+                for expected in [[1., 2.], [3., 4.], [1., 4.], [3., 6.]] {
+                    let mut got = Vec::new();
+                    assert!(book.decode_vector(&mut r, limit, |_, v| got.push(v)));
+                    let expected = if sequence {
+                        expected
+                    } else {
+                        [expected[0], expected[1] - expected[0]]
+                    };
+                    assert_eq!(got, &expected[..limit]);
+                }
+            }
+        }
     }
 }

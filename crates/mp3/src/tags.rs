@@ -157,3 +157,12 @@ mod tests {
         assert_eq!(tag.gapless, Some((576, 1234)));
     }
 }
+
+#[test]
+fn a_xing_tag_can_omit_frame_count_and_encoder_name() {
+    let tag = parse_xing(b"Xing\0\0\0\x02\0\0\x01\x80", 0);
+    assert!(tag.vbr);
+    assert_eq!(tag.frames, None);
+    assert_eq!(tag.bytes, Some(384));
+    assert_eq!(tag.gapless, None);
+}

@@ -226,10 +226,21 @@ pub(crate) mod tests {
         assert!(matches!(big_table(14), BigTable::Forbidden));
         let linbits = [1, 2, 3, 4, 6, 8, 10, 13, 4, 5, 6, 7, 8, 9, 11, 13];
         for (select, expected) in (16u8..32).zip(linbits) {
-            let BigTable::Codes(_, l) = big_table(select) else {
-                panic!("table {select} has codes");
-            };
-            assert_eq!(l, expected, "linbits of table {select}");
+            assert!(
+                matches!(big_table(select), BigTable::Codes(_, l) if l == expected),
+                "linbits of table {select}"
+            );
         }
     }
+}
+
+#[test]
+fn a_shared_prefix_reuses_its_branch_and_broken_paths_still_advance() {
+    let table = build::<2>(&[(0, 1, 7), (2, 2, 8), (3, 2, 9)]);
+    assert_eq!(table, [[LEAF | 7, 1], [LEAF | 8, LEAF | 9]]);
+    let mut bits = BitReader::new(&[0x80]);
+    assert_eq!(decode(&mut bits, &table[..1]), 0);
+    assert_eq!(bits.position(), 2);
+    assert_eq!(decode(&mut bits, &table), 7);
+    assert_eq!(bits.position(), 3);
 }

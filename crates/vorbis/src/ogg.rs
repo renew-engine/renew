@@ -510,7 +510,10 @@ impl<R: Read> PacketReader<R> {
         self.gap_pages
     }
 
+    /// Page scans follow the same logical stream as packet assembly.
+    /// Filter before checksumming so other streams cost no CRC work.
     pub(crate) fn pages_mut(&mut self) -> &mut PageReader<R> {
+        self.pages.filter_serial(self.serial);
         &mut self.pages
     }
 
@@ -748,6 +751,99 @@ pub(crate) mod tests {
         // more, and the next page's packet arrives whole.
         let packet = reader.next_packet().unwrap().unwrap();
         assert_eq!(packet.data, &[4]);
+        assert!(reader.next_packet().unwrap().is_none());
+    }
+
+    #[test]
+    fn an_uncontinued_page_discards_a_partial_packet_even_without_a_gap() {
+        let mut file = page(2, 0, 7, 0, &[255], &[7; 255]);
+        file.extend(page(4, 33, 7, 1, &[3], b"new"));
+        let mut reader = PacketReader::new(&file[..]);
+        assert_eq!(reader.serial(), None);
+        assert_eq!(reader.next_packet().unwrap().unwrap().data, b"new");
+        assert_eq!(reader.serial(), Some(7));
+        assert_eq!(reader.into_inner(), &[]);
+    }
+
+    #[test]
+    fn the_page_scanner_retries_interruptions_and_keeps_split_capture_patterns() {
+        use std::io::{self, Read};
+        struct Source<'a>(&'a [u8], Option<ErrorKind>);
+        impl Read for Source<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                if let Some(kind) = self.1.take() {
+                    return Err(kind.into());
+                }
+                let len = buf.len().min(30);
+                self.0.read(&mut buf[..len])
+            }
+        }
+        let mut file = vec![0; 28];
+        file.extend(page(6, 15, 12, 0, &[3], b"end"));
+        let mut reader = PageReader::new(Source(&file, Some(ErrorKind::Interrupted)));
+        let found = reader.next_page().unwrap().unwrap();
+        assert_eq!(found.offset, 28);
+        assert_eq!(found.header.serial, 12);
+        assert_eq!(found.lacing, &[3]);
+        assert_eq!(found.body, b"end");
+        assert!(reader.next_page().unwrap().is_none());
+        let mut broken = PageReader::new(Source(&file, Some(ErrorKind::BrokenPipe)));
+        assert!(matches!(
+            broken.next_page(),
+            Err(VorbisError::Io {
+                kind: ErrorKind::BrokenPipe
+            })
+        ));
+    }
+
+    #[test]
+    fn an_explicit_serial_skips_the_first_logical_stream() {
+        let mut file = page(2, 0, 9, 0, &[3], b"bad");
+        file.extend(page(6, 0, 7, 0, &[3], b"yes"));
+        let mut reader = PacketReader::with_serial(&file[..], 7);
+        assert_eq!(reader.next_packet().unwrap().unwrap().data, b"yes");
+        assert!(reader.next_packet().unwrap().is_none());
+    }
+
+    #[test]
+    fn retrying_after_a_read_failure_keeps_the_packet_prefix() {
+        struct TwoPages {
+            first: Option<Vec<u8>>,
+            second: Option<Vec<u8>>,
+            retry: bool,
+        }
+        impl Read for TwoPages {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                if let Some(first) = self.first.take() {
+                    buf[..first.len()].copy_from_slice(&first);
+                    return Ok(first.len());
+                }
+                if !self.retry {
+                    self.retry = true;
+                    return Err(ErrorKind::WouldBlock.into());
+                }
+                if let Some(second) = self.second.take() {
+                    buf[..second.len()].copy_from_slice(&second);
+                    return Ok(second.len());
+                }
+                Ok(0)
+            }
+        }
+        let mut reader = PacketReader::new(TwoPages {
+            first: Some(page(2, 0, 9, 0, &[255], &[7; 255])),
+            second: Some(page(1, 32, 9, 1, &[1], &[8])),
+            retry: false,
+        });
+        assert!(matches!(
+            reader.next_packet(),
+            Err(VorbisError::Io {
+                kind: ErrorKind::WouldBlock
+            })
+        ));
+        let packet = reader.next_packet().unwrap().unwrap();
+        assert_eq!(packet.data.len(), 256);
+        assert_eq!(&packet.data[..255], &[7; 255]);
+        assert_eq!(packet.data[255], 8);
         assert!(reader.next_packet().unwrap().is_none());
     }
 }

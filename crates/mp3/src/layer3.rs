@@ -759,3 +759,41 @@ impl Hybrid {
         }
     }
 }
+
+#[test]
+fn intensity_positions_use_the_right_channel_table_and_alternate_sides() {
+    let header = FrameHeader::parse([0xff, 0xf3, 0x80, 0x50]).expect("MPEG-2 joint stereo");
+    // All three long-block tables with one bit per first-group value and
+    // zero bits in the other groups, alternating the intensity scale.
+    for (scalefac_compress, count, scale) in [(72, 7, false), (393, 6, true), (494, 8, false)] {
+        let mut r = BitReader::new(&[0xFF; 8]);
+        let mut sf = ScaleFactors::cleared(false);
+        let info = GranuleInfo {
+            scalefac_compress,
+            ..GranuleInfo::default()
+        };
+        read_scalefactors_lsf(&mut r, &info, true, &mut sf);
+        assert_eq!(r.position(), count);
+        assert_eq!(sf.intensity_scale, scale);
+        assert_eq!(&sf.long[..count], &vec![1; count]);
+        assert_eq!(sf.long[count], 0);
+        assert_eq!(intensity_gains(&header, &sf, 1, sf.illegal_long[0]), None);
+        let half = if scale { 2 } else { 4 };
+        assert_eq!(
+            intensity_gains(&header, &sf, 2 * half - 1, 15),
+            Some((0.5, 1.0))
+        );
+        assert_eq!(
+            intensity_gains(&header, &sf, 2 * half, 15),
+            Some((1.0, 0.5))
+        );
+    }
+}
+
+#[test]
+fn an_out_of_range_stereo_band_leaves_both_channels_untouched() {
+    let mut data = [[1.0; 576], [2.0; 576]];
+    let before = data;
+    stereo_band(&mut data, 570..577, None, true);
+    assert_eq!(data, before);
+}
