@@ -16,10 +16,10 @@
 use std::sync::Mutex;
 
 use renew_rhi::{
-    BindEntry, Color, ColorTarget, ColorTargetState, Device, DeviceDesc, DeviceError, Extent,
-    Format, Frame, FramePass, GraphicsPipelineDesc, Image, ImageDesc, ImageRegion, ImageSlice,
-    LayoutEntry, MeshDesc, OffscreenTarget, PipelineError, SamplerInfo, Stages, Target,
-    TargetError, Validation,
+    BindEntry, Color, ColorTarget, ColorTargetState, Device, DeviceDesc, DeviceError, Draw,
+    DrawList, Extent, Format, Frame, FramePass, GraphicsPipelineDesc, Image, ImageDesc,
+    ImageRegion, ImageSlice, LayoutEntry, MeshDesc, OffscreenTarget, PipelineError, SamplerInfo,
+    Stages, StaticBuffer, Target, TargetError, Validation, bytes,
 };
 
 static SOLID_VS: &[u8] = include_bytes!("../shaders/gen_solid.vert.spv");
@@ -39,10 +39,30 @@ struct Capture;
 static CAPTURED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static CAPTURE: Capture = Capture;
 
+thread_local! {
+    static REENTRANT: std::cell::RefCell<Option<StaticBuffer>> = const { std::cell::RefCell::new(None) };
+}
+
 impl renew_diag::Sink for Capture {
     fn write(&self, record: &renew_diag::Record<'_>) {
+        let message = record.message().to_string();
+        if message.contains("queued image uploads deferred again")
+            && let Some(block) = REENTRANT.take()
+        {
+            assert!(
+                block
+                    .update(0, bytes::of_f32(&[0.0, 1.0, 0.0, 1.0]))
+                    .is_ok()
+            );
+            assert!(block.write_deferred(8, bytes::of_f32(&[1.0])).is_ok());
+        }
+        if message.contains("wait-idle after an incomplete upload failed")
+            && let Some(block) = REENTRANT.take()
+        {
+            assert!(block.write_deferred(0, bytes::of_f32(&[1.0])).is_ok());
+        }
         if let Ok(mut captured) = CAPTURED.lock() {
-            captured.push(format!("{} {}", record.level(), record.message()));
+            captured.push(format!("{} {message}", record.level()));
         }
     }
 }
@@ -171,6 +191,52 @@ fn clear_frame(target: &mut OffscreenTarget) -> Result<(), TargetError> {
             BLACK,
         )])],
     })
+}
+
+/// Draw the updated uniform. A stale queued write shows up as the
+/// wrong channel even if the driver reported every later call a success.
+fn check_uniform(
+    device: &Device,
+    target: &mut OffscreenTarget,
+    block: &StaticBuffer,
+    expected: [u8; 4],
+) -> Verdict {
+    let layout = device
+        .create_bind_group_layout(&[LayoutEntry::uniform(0, Stages::FRAGMENT)])
+        .map_err(|error| format!("layout: {error}"))?;
+    let group = device
+        .create_bind_group(&layout, &[BindEntry::uniform_static(0, block, 0, 16)])
+        .map_err(|error| format!("group: {error}"))?;
+    let fill = device
+        .create_graphics_pipeline(
+            &GraphicsPipelineDesc::new(
+                include_bytes!("../shaders/gen_fullscreen.vert.spv"),
+                include_bytes!("../shaders/gen_block.frag.spv"),
+            )
+            .bind_groups(&[&layout])
+            .color_targets(&[ColorTargetState::opaque(UNORM)]),
+        )
+        .map_err(|error| format!("pipeline: {error}"))?;
+    let mut list = DrawList::new();
+    list.push(Draw::new(&fill).bind(0, &group).vertices(0, 3));
+    target
+        .render_frame(&Frame {
+            writes: &[],
+            passes: &[FramePass::new(&[ColorTarget::clear(Target::Surface, BLACK)]).draws(&list)],
+        })
+        .map_err(|error| format!("frame: {error}"))?;
+    let mut pixels = vec![0; target.byte_len()];
+    target.read_back_into(&mut pixels);
+    if pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|pixel| *pixel == expected)
+    {
+        Ok(())
+    } else {
+        Err(format!("expected {expected:?}, got {:?}", &pixels[..4]))
+    }
 }
 
 /// The whole suite, serial by construction: arming a fault is process
@@ -849,6 +915,121 @@ fn every_general_path_failure_is_reported_and_recovered() {
             Ok(())
         }));
     }
+
+    // The target, static buffer and its frame staging come first. A
+    // failed image staging allocation invokes a sink which replaces red
+    // with green synchronously and queues blue for the next frame.
+    verdicts.push(case(
+        "F7",
+        "vkCreateBuffer=ERROR_OUT_OF_HOST_MEMORY@4",
+        |device| {
+            let mut target = target(device)?;
+            let block = device
+                .create_static_buffer_deferred(bytes::of_f32(&[1.0, 0.0, 0.0, 1.0]))
+                .map_err(|error| format!("block: {error}"))?;
+            let image = texture(device)?;
+            image
+                .write_deferred(ImageRegion::level(&image, 0, 0), &texels(77))
+                .map_err(|error| format!("queue: {error}"))?;
+            REENTRANT.set(Some(block.clone()));
+            clear_frame(&mut target).map_err(|error| format!("frame: {error}"))?;
+            if REENTRANT.take().is_some() {
+                return Err("diagnostic never fired".to_string());
+            }
+            check_uniform(device, &mut target, &block, [0, 255, 255, 255])
+        },
+    ));
+
+    // A failed submit leaves the older deferred red intact. Failing
+    // after submission still supersedes it with the newer green.
+    for (name, fault, want, expected) in [
+        (
+            "F8",
+            "vkQueueSubmit2=ERROR_OUT_OF_HOST_MEMORY@2",
+            Want::Creation("vkQueueSubmit2(upload)"),
+            [255, 0, 0, 255],
+        ),
+        (
+            "F9",
+            "vkWaitForFences=TIMEOUT@2",
+            Want::Timeout("vkWaitForFences(upload)"),
+            [0, 255, 0, 255],
+        ),
+        (
+            "F10",
+            "vkResetFences=ERROR_OUT_OF_HOST_MEMORY@2",
+            Want::Creation("vkResetFences(upload)"),
+            [0, 255, 0, 255],
+        ),
+    ] {
+        verdicts.push(case(name, fault, |device| {
+            let mut target = target(device)?;
+            let block = device
+                .create_static_buffer(bytes::of_f32(&[0.0, 0.0, 0.0, 1.0]))
+                .map_err(|error| format!("block: {error}"))?;
+            block
+                .write_deferred(0, bytes::of_f32(&[1.0]))
+                .map_err(|error| format!("red: {error}"))?;
+            check(want, block.update(0, bytes::of_f32(&[0.0, 1.0, 0.0, 1.0])))?;
+            check_uniform(device, &mut target, &block, expected)
+        }));
+    }
+
+    // One-byte writes exhaust the count limit well before the byte
+    // budget. The refused allocation must never reach the driver.
+    verdicts.push(case(
+        "F11",
+        "vkCreateBuffer=ERROR_OUT_OF_HOST_MEMORY@2",
+        |device| {
+            let block = device
+                .create_static_buffer_deferred(&[0])
+                .map_err(|error| format!("block: {error}"))?;
+            for _ in 1..65_536 {
+                block
+                    .write_deferred(0, &[1])
+                    .map_err(|error| format!("queue: {error}"))?;
+            }
+            if device.can_defer_buffer_write(1)
+                || !matches!(
+                    device.create_static_buffer_deferred(&[1]),
+                    Err(TargetError::Unsupported { .. })
+                )
+                || !matches!(
+                    block.write_deferred(0, &[1]),
+                    Err(TargetError::Unsupported { .. })
+                )
+                || block.write_deferred(1, &[]).is_err()
+            {
+                return Err("wrong refusal at the deferred write count limit".to_string());
+            }
+            check(
+                Want::Creation("vkCreateBuffer(static)"),
+                device.create_static_buffer(&[1]),
+            )
+        },
+    ));
+
+    // The failed wait-idle reports synchronously. A red channel
+    // queued by its sink comes after the green submitted above it.
+    verdicts.push(case(
+        "F12",
+        "vkWaitForFences=TIMEOUT@2,vkDeviceWaitIdle=ERROR_OUT_OF_HOST_MEMORY",
+        |device| {
+            let mut target = target(device)?;
+            let block = device
+                .create_static_buffer(bytes::of_f32(&[0.0, 0.0, 0.0, 1.0]))
+                .map_err(|error| format!("block: {error}"))?;
+            REENTRANT.set(Some(block.clone()));
+            check(
+                Want::Timeout("vkWaitForFences(upload)"),
+                block.update(0, bytes::of_f32(&[0.0, 1.0, 0.0, 1.0])),
+            )?;
+            if REENTRANT.take().is_some() {
+                return Err("diagnostic never fired".to_string());
+            }
+            check_uniform(device, &mut target, &block, [255, 255, 0, 255])
+        },
+    ));
 
     let failures: Vec<String> = verdicts.into_iter().filter_map(Result::err).collect();
     assert!(

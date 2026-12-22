@@ -1787,11 +1787,22 @@ impl WindowTarget {
     /// The general path's frame: [`render`](Self::render)'s wait,
     /// acquire, submit and present protocol around the shared recorder,
     /// with an optional copy of the finished surface into `capture`.
+    fn general_frame(
+        &mut self,
+        frame_desc: &crate::vk::frame::Frame<'_>,
+        capture: Option<&mut Vec<u8>>,
+    ) -> Result<PresentOutcome, TargetError> {
+        let slot = self.frame;
+        let result = self.submit_general_frame(frame_desc, capture);
+        self.general[slot].report_upload_error();
+        result
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "one recorded frame; wait, acquire, record, submit, present read top to bottom"
     )]
-    fn general_frame(
+    fn submit_general_frame(
         &mut self,
         frame_desc: &crate::vk::frame::Frame<'_>,
         capture: Option<&mut Vec<u8>>,

@@ -41,7 +41,17 @@ impl PendingBuffers {
         self.writes.len() < MAX_WRITES && len <= QUEUE_LIMIT - self.bytes.len()
     }
 
-    /// A later synchronous update has already landed on the GPU. Any
+    fn check_space(&self, len: usize) -> Result<(), TargetError> {
+        if self.fits(len) {
+            Ok(())
+        } else {
+            Err(TargetError::Unsupported {
+                what: "the deferred buffer upload queue is full",
+            })
+        }
+    }
+
+    /// A later synchronous update has reached the GPU queue. Any
     /// part the queue will write again must carry these newer bytes too.
     fn overlay(&mut self, buffer: &Rc<BufferInner>, offset: usize, bytes: &[u8]) {
         for write in &self.writes {
@@ -96,7 +106,7 @@ impl StaticBuffer {
             return Ok(());
         }
         let device = &inner.shared.device;
-        upload::run(
+        upload::run_tracked(
             &inner.shared,
             bytes.len() as u64,
             &mut |session| {
@@ -124,13 +134,16 @@ impl StaticBuffer {
                 }
             },
             &mut |_| {},
-        )?;
-        inner
-            .shared
-            .pending_buffers
-            .borrow_mut()
-            .overlay(&self.inner, offset, bytes);
-        Ok(())
+            // A fence wait or reset failure does not cancel the submission.
+            // Replaying older queued bytes would undo this update.
+            &mut || {
+                inner
+                    .shared
+                    .pending_buffers
+                    .borrow_mut()
+                    .overlay(&self.inner, offset, bytes);
+            },
+        )
     }
 
     fn check_range(&self, offset: usize, bytes: &[u8]) -> Result<(), TargetError> {
@@ -162,11 +175,7 @@ impl StaticBuffer {
             return Ok(());
         }
         let mut pending = self.inner.shared.pending_buffers.borrow_mut();
-        if !pending.fits(bytes.len()) {
-            return Err(TargetError::Unsupported {
-                what: "the deferred buffer upload queue is full",
-            });
-        }
+        pending.check_space(bytes.len())?;
         let src = pending.bytes.len();
         pending.bytes.extend_from_slice(bytes);
         pending.writes.push(PendingWrite {
@@ -217,6 +226,10 @@ impl Device {
     /// Allocation failures as for [`Self::create_static_buffer`], and
     /// queue limits as for [`StaticBuffer::write_deferred`].
     pub fn create_static_buffer_deferred(&self, bytes: &[u8]) -> Result<StaticBuffer, TargetError> {
+        self.shared
+            .pending_buffers
+            .borrow()
+            .check_space(bytes.len())?;
         let buffer = self.allocate_static_buffer(bytes.len())?;
         buffer.write_deferred(0, bytes)?;
         Ok(buffer)

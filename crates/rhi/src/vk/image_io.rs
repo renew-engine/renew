@@ -358,7 +358,7 @@ fn upload_now(shared: &DeviceShared, items: &[LaneItem<'_>]) -> Result<(), Targe
             }
         },
         &mut |_| {},
-        &mut submitted,
+        &mut || submitted = true,
     );
     // Put the layouts back only when the commands never reached the
     // queue: a submission whose wait timed out still runs, and leaves the
@@ -696,7 +696,7 @@ impl Image {
                 }
             },
             &mut |_| {},
-            &mut submitted,
+            &mut || submitted = true,
         );
         match ran {
             Ok(()) => {
