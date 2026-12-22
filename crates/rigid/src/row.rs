@@ -7,10 +7,11 @@
 //! jv = lin · (v_b - v_a) + ang_a · w_a + ang_b · w_b
 //! ```
 //!
-//! The Jacobian is frozen for the step. Its position error is re-evaluated
+//! A contact's Jacobian is frozen for the step. Its position error is re-evaluated
 //! every substep from the motion the bodies have accumulated since the step
-//! began (`C = c0 + J · Δ`), which is what lets a few substeps hold stiff
-//! joints and deep stacks without rebuilding anything.
+//! began (`C = c0 + J · Δ`), which is what lets a few substeps hold deep stacks
+//! without rebuilding anything. A joint's rows are re-measured within the step
+//! once its bodies have turned (see the solver).
 
 use crate::math::{Hi, HiMat3, HiVec3, bits, sat};
 use renew_fixed::{Fixed, Vec3};
@@ -53,6 +54,9 @@ pub(crate) struct Softness {
     pub mass_scale: Fixed,
     /// How strongly the accumulated impulse is relaxed.
     pub impulse_scale: Fixed,
+    /// `impulse_scale / mass_scale` with 32 fractional bits: a lock row's compliance per
+    /// unit of its inverse effective mass (zero for a rigid row).
+    pub compliance: Hi,
 }
 
 impl Softness {
@@ -65,16 +69,24 @@ impl Softness {
                 bias_rate: Fixed::ZERO,
                 mass_scale: Fixed::ONE,
                 impulse_scale: Fixed::ZERO,
+                compliance: Hi::ZERO,
             };
         }
         let omega = Fixed::PI * hertz * Fixed::from_int(2);
         let a1 = damping_ratio * Fixed::from_int(2) + h * omega;
         let a2 = h * omega * a1;
         let a3 = Fixed::ONE / (Fixed::ONE + a2);
+        let (mass_scale, impulse_scale) = (a2 * a3, a3);
+        let compliance = if mass_scale > Fixed::ZERO && impulse_scale > Fixed::ZERO {
+            Hi(sat((bits(impulse_scale) << 32) / bits(mass_scale)))
+        } else {
+            Hi::ZERO
+        };
         Self {
             bias_rate: crate::math::div(omega, a1),
-            mass_scale: a2 * a3,
-            impulse_scale: a3,
+            mass_scale,
+            impulse_scale,
+            compliance,
         }
     }
 }
@@ -351,16 +363,20 @@ impl Row {
     /// then share the load like parallel springs instead of fighting over it.
     fn set_lock_compliance(&mut self, k: Hi, soft: &Softness) {
         // 1 / a = impulse_scale / mass_scale; zero when the row is rigid.
-        let soft_compliance = if soft.mass_scale > Fixed::ZERO && soft.impulse_scale > Fixed::ZERO {
-            sat(i128::from(k.0) * bits(soft.impulse_scale) / bits(soft.mass_scale))
-        } else {
-            0
-        };
+        let soft_compliance = sat((i128::from(k.0) * i128::from(soft.compliance.0)) >> 32);
         let floor = if k.0 > 0 {
             (k.0 >> LOCK_STIFFEST).max(1)
         } else {
             0
         };
+        if soft_compliance >= floor && soft_compliance > 0 {
+            // The joint softness as it is (the floor does not bind): the soft step's own
+            // coefficients, `m_s / K` and `1 / (1 + a)`, with no division per row.
+            self.gamma = Hi(soft_compliance);
+            self.eff_soft = self.eff * soft.mass_scale;
+            self.impulse_scale = soft.impulse_scale;
+            return;
+        }
         let compliance = soft_compliance.max(floor);
         self.gamma = Hi(compliance);
         let total = k.add(self.gamma);
@@ -496,27 +512,32 @@ impl Row {
         row
     }
 
-    /// Replaces the angular part of the Jacobian (the lever arms have turned) and rebuilds
-    /// everything derived from it, keeping the accumulated impulse. For rigid joint rows.
-    pub(crate) fn set_angular(
+    /// Replaces the Jacobian of a joint row (its bodies have moved and its lever arms turned)
+    /// and rebuilds everything derived from it, keeping the accumulated impulse and the
+    /// bounds in N·s. Joint rows only: a limit keeps the joint limit softness, a spring its
+    /// compliance, a lock its lock compliance.
+    pub(crate) fn set_jacobian(
         &mut self,
         ctx: &RowCtx,
         bodies: &[SolverBody],
+        lin: Vec3,
         ang_a: Vec3,
         ang_b: Vec3,
     ) {
         let carried = self.true_impulse_fine();
+        let old_shift = u32::from(self.shift);
         let (a, b) = (&bodies[self.a as usize], &bodies[self.b as usize]);
-        let ma = a.inv_mass.mul_components(self.lin);
-        let mb = b.inv_mass.mul_components(self.lin);
+        let ma = a.inv_mass.mul_components(lin);
+        let mb = b.inv_mass.mul_components(lin);
         let ia = a.inv_inertia.mul_vec(ang_a);
         let ib = b.inv_inertia.mul_vec(ang_b);
         let k = ma
-            .dot(self.lin)
-            .add(mb.dot(self.lin))
+            .dot(lin)
+            .add(mb.dot(lin))
             .add(ia.dot(ang_a))
             .add(ib.dot(ang_b));
         let shift = unit_shift(k);
+        self.lin = lin;
         self.ang_a = ang_a;
         self.ang_b = ang_b;
         self.ma = ma.shifted_down(shift);
@@ -525,10 +546,37 @@ impl Row {
         self.ib = ib.shifted_down(shift);
         self.shift = shift as u8;
         self.eff = scaled_recip(k, shift);
-        self.eff_soft = self.eff * ctx.joint_soft.mass_scale;
-        // Only the anchor rows of a pinned joint are re-measured, and those are lock rows.
-        debug_assert!(self.lock, "set_angular is for lock rows");
-        self.set_lock_compliance(k, &ctx.joint_soft);
+        if self.lock {
+            self.set_lock_compliance(k, &ctx.joint_soft);
+        } else {
+            match self.kind {
+                RowKind::Spring => {
+                    let total = k.add(self.gamma);
+                    self.eff_soft = scaled_recip(total, shift);
+                    self.impulse_scale = if total.0 > 0 {
+                        Fixed::from_bits(
+                            sat((i128::from(self.gamma.0) << 16) / i128::from(total.0)),
+                        )
+                    } else {
+                        Fixed::ZERO
+                    };
+                }
+                RowKind::Limit => self.eff_soft = self.eff * ctx.limit_soft.mass_scale,
+                RowKind::Motor => self.eff_soft = self.eff,
+            }
+        }
+        // Bounds are kept in N·s; "unbounded" stays unbounded in any unit.
+        let rescale = |v: Fixed| {
+            if v.abs() >= UNBOUNDED || shift == old_shift {
+                v
+            } else if old_shift == 0 {
+                Fixed::from_bits(sat(bits(v) << shift))
+            } else {
+                Fixed::from_bits(crate::math::shr_round(bits(v) << shift, old_shift))
+            }
+        };
+        self.lo = rescale(self.lo);
+        self.hi = rescale(self.hi);
         self.set_true_impulse_fine(carried);
     }
 

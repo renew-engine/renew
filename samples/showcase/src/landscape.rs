@@ -43,14 +43,39 @@ pub(crate) enum Look {
 }
 
 /// Half the side of the terrain, in metres.
-const HALF: f32 = 64.0;
+pub(crate) const HALF: f32 = 64.0;
 
 /// The radius of level lawn around the garden, so every camera in the
 /// scene has a clear view of it.
 const GARDEN_CLEAR: f32 = 26.0;
 
+/// A skid pad: a disc of concrete on level ground cleared of trees,
+/// with a cone at its middle for a car to circle (`drive --pad`).
+#[derive(Clone, Copy)]
+pub(crate) struct Pad {
+    /// The middle of the pad, on its surface.
+    pub(crate) centre: Vec3,
+    /// The pad's radius, metres.
+    pub(crate) radius: f32,
+    /// The radius of the dashed circle painted round the cone, metres.
+    pub(crate) line: f32,
+}
+
+/// The skid pad, south-west of the garden beyond the road's first bend:
+/// its camera stands with the sun behind it and looks back across the
+/// road toward the garden and the hills.
+pub(crate) const SKID_PAD: Pad = Pad {
+    centre: Vec3::new(-46.0, 0.03, -36.0),
+    radius: 12.0,
+    line: 4.7,
+};
+
+/// How far past the pad's edge the ground is level and free of trees,
+/// metres: room for its camera.
+const PAD_CLEAR: f32 = 8.0;
+
 /// The line the road follows across the land, flat at road height.
-fn road_path() -> Path {
+pub(crate) fn road_path() -> Path {
     PathBuilder::new(Vec3::new(-26.0, 0.06, -64.0), Vec3::Z, Vec3::Y)
         .straight(18.0)
         .turn(26.0, 0.7)
@@ -62,9 +87,9 @@ fn road_path() -> Path {
         .build()
 }
 
-/// Rolling hills, flattened to road level near the road and around the
-/// garden at the centre.
-fn terrain(road: &Path) -> Heightfield {
+/// Rolling hills, flattened to road level near the road, around the
+/// garden at the centre and under the skid pad when there is one.
+pub(crate) fn terrain(road: &Path, pad: Option<Pad>) -> Heightfield {
     Heightfield::from_fn(129, 129, 1.0, |x, z| {
         let (wx, wz) = (x - HALF, z - HALF);
         let hills = (wx * 0.07).sin() * (wz * 0.05).cos() * 3.2
@@ -73,7 +98,12 @@ fn terrain(road: &Path) -> Heightfield {
             + 2.4;
         let road_distance = road.closest_point(Vec3::new(wx, 0.0, wz)).distance;
         let centre_distance = (wx * wx + wz * wz).sqrt();
-        let near = (road_distance - 4.5).min(centre_distance - GARDEN_CLEAR);
+        let pad_distance = pad.map_or(f32::MAX, |pad| {
+            Vec2::new(wx - pad.centre.x, wz - pad.centre.z).length() - pad.radius - PAD_CLEAR
+        });
+        let near = (road_distance - 4.5)
+            .min(centre_distance - GARDEN_CLEAR)
+            .min(pad_distance);
         let blend = (near / 14.0).clamp(0.0, 1.0);
         let smooth = blend * blend * (3.0 - 2.0 * blend);
         hills.max(0.0) * smooth - 0.02
@@ -179,7 +209,7 @@ fn tree(seed: u32) -> MeshData {
 
 /// Trees and rocks over the land, kept off the road and out of the
 /// garden.
-fn vegetation(field: &Heightfield, road: &Path) -> Result<MeshData, AppError> {
+fn vegetation(field: &Heightfield, road: &Path, pad: Option<Pad>) -> Result<MeshData, AppError> {
     let mut all = MeshData::default();
     let points = scatter::poisson_disc(
         Vec2::new(2.0, 2.0),
@@ -191,7 +221,13 @@ fn vegetation(field: &Heightfield, road: &Path) -> Result<MeshData, AppError> {
     for (index, p) in points.iter().enumerate() {
         let (x, z) = (p.x - HALF, p.y - HALF);
         let at = Vec3::new(x, field.height_at(p.x, p.y) - 0.1, z);
-        if road.closest_point(at).distance < 7.5 || (x * x + z * z).sqrt() < GARDEN_CLEAR - 2.0 {
+        let on_pad = pad.is_some_and(|pad| {
+            Vec2::new(x - pad.centre.x, z - pad.centre.z).length() < pad.radius + PAD_CLEAR + 1.5
+        });
+        if road.closest_point(at).distance < 7.5
+            || (x * x + z * z).sqrt() < GARDEN_CLEAR - 2.0
+            || on_pad
+        {
             continue;
         }
         let seed = index as u32;
@@ -248,6 +284,89 @@ fn lamps(road: &Path) -> (MeshData, Vec<Vec3>) {
         bulbs.push(foot + Vec3::new(0.0, 3.95, 0.0) + inward * 0.95);
     }
     (posts, bulbs)
+}
+
+/// The skid pad: a slab of concrete with a painted border and an
+/// orange cone at its middle.
+fn pad_mesh(pad: Pad) -> MeshData {
+    let mut all = MeshData::default();
+    let top = pad.centre.y;
+    let paint = [0.86, 0.84, 0.78, 1.0];
+    let slab = tinted(
+        primitives::cylinder(pad.radius, 0.3, 128, true),
+        [0.29, 0.29, 0.28, 1.0],
+    );
+    place(
+        &mut all,
+        &slab,
+        &Mat4::from_translation(Vec3::new(pad.centre.x, top - 0.15, pad.centre.z)),
+    );
+    let border = tinted(
+        primitives::annulus(pad.radius - 0.55, pad.radius - 0.4, 128),
+        paint,
+    );
+    place(
+        &mut all,
+        &border,
+        &Mat4::from_translation(Vec3::new(pad.centre.x, top + 0.01, pad.centre.z)),
+    );
+    // The circle to drive round, in dashes.
+    let dashes = 36;
+    let dash = tinted(
+        primitives::cuboid(Vec3::new(
+            core::f32::consts::TAU * pad.line / dashes as f32 * 0.55,
+            0.004,
+            0.12,
+        )),
+        paint,
+    );
+    for index in 0..dashes {
+        let angle = index as f32 / dashes as f32 * core::f32::consts::TAU;
+        let at = Vec3::new(
+            pad.centre.x + angle.cos() * pad.line,
+            top + 0.008,
+            pad.centre.z + angle.sin() * pad.line,
+        );
+        // Each dash lies along the circle: its long side across the radius's normal.
+        place(
+            &mut all,
+            &dash,
+            &Mat4::from_trs(
+                at,
+                Quat::from_rotation_y(-angle - core::f32::consts::FRAC_PI_2),
+                Vec3::ONE,
+            ),
+        );
+    }
+    let orange = [0.95, 0.32, 0.06, 1.0];
+    let base = tinted(
+        primitives::cuboid(Vec3::new(0.46, 0.04, 0.46)),
+        [0.12, 0.12, 0.13, 1.0],
+    );
+    let foot = Vec3::new(pad.centre.x, top, pad.centre.z);
+    place(
+        &mut all,
+        &base,
+        &Mat4::from_translation(foot + Vec3::new(0.0, 0.02, 0.0)),
+    );
+    // The cone in three bands: orange, a white reflective collar, orange.
+    let bands: [(f32, f32, f32, f32, [f32; 4]); 3] = [
+        (0.04, 0.34, 0.19, 0.12, orange),
+        (0.34, 0.48, 0.12, 0.085, [0.94, 0.94, 0.92, 1.0]),
+        (0.48, 0.72, 0.085, 0.03, orange),
+    ];
+    for (low, high, bottom, top_radius, color) in bands {
+        let band = tinted(
+            primitives::frustum(bottom, top_radius, high - low, 32, 1, true),
+            color,
+        );
+        place(
+            &mut all,
+            &band,
+            &Mat4::from_translation(foot + Vec3::new(0.0, low.midpoint(high), 0.0)),
+        );
+    }
+    all
 }
 
 /// Everything the garden at the centre is drawn with.
@@ -405,6 +524,8 @@ pub(crate) struct Landscape {
     glow: TextureHandle,
     bulbs: Vec<Vec3>,
     garden: Garden,
+    /// The skid pad, when the scene has one.
+    pad: Option<MeshHandle>,
     /// Seconds in one day of the `Cycle` look.
     period: f32,
 }
@@ -429,8 +550,21 @@ impl Landscape {
     }
 
     pub(crate) fn new(renderer: &mut Renderer, look: Look) -> Result<Self, AppError> {
+        Self::build(renderer, look, None)
+    }
+
+    /// The landscape with `pad` laid on level ground among its hills.
+    pub(crate) fn with_pad(
+        renderer: &mut Renderer,
+        look: Look,
+        pad: Pad,
+    ) -> Result<Self, AppError> {
+        Self::build(renderer, look, Some(pad))
+    }
+
+    fn build(renderer: &mut Renderer, look: Look, pad: Option<Pad>) -> Result<Self, AppError> {
         let path = road_path();
-        let field = terrain(&path);
+        let field = terrain(&path, pad);
         let (posts, bulbs) = lamps(&path);
         let glow = glow_pixels(64);
         Ok(Self {
@@ -438,7 +572,7 @@ impl Landscape {
             ground: renderer.create_mesh(&ground(&field)).context("ground")?,
             road_mesh: renderer.create_mesh(&road(&path)).context("road")?,
             plants: renderer
-                .create_mesh(&vegetation(&field, &path)?)
+                .create_mesh(&vegetation(&field, &path, pad)?)
                 .context("vegetation")?,
             posts: renderer.create_mesh(&posts).context("lamp posts")?,
             bulb: renderer
@@ -484,6 +618,9 @@ impl Landscape {
                 .context("glow texture")?,
             bulbs,
             garden: Garden::new(renderer)?,
+            pad: pad
+                .map(|pad| renderer.create_mesh(&pad_mesh(pad)).context("skid pad"))
+                .transpose()?,
             road: path,
             period: 8.0,
         })
@@ -558,9 +695,12 @@ impl Landscape {
             frame.draw(self.bulb, self.lamp_glass, Mat4::from_translation(*bulb));
         }
         self.garden.draw(frame, spin);
+        if let Some(pad) = self.pad {
+            frame.draw(pad, self.painted, Mat4::IDENTITY);
+        }
     }
 
-    fn light_day(frame: &mut Frame) {
+    pub(crate) fn light_day(frame: &mut Frame) {
         frame.sun = Some(DirectionalLight {
             direction: Vec3::new(0.55, -0.42, 0.62).normalize(),
             color: [1.0, 0.9, 0.76],

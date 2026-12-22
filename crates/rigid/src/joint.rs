@@ -361,10 +361,58 @@ impl Joint {
         }
     }
 
+    /// Whether the joint holds its two anchors together (rather than letting them slide
+    /// apart along an axis or to a distance).
+    pub(crate) fn pins(&self) -> bool {
+        match &self.kind {
+            JointKind::Fixed | JointKind::Spherical { .. } | JointKind::Hinge { .. } => true,
+            JointKind::Generic(six) => six.linear == [AxisMotion::Locked; 3],
+            JointKind::Prismatic { .. } | JointKind::Distance { .. } => false,
+        }
+    }
+
+    /// Where along the gap between its anchors (0 at anchor A, 1 at anchor B) every row of
+    /// this joint pushes the two bodies (see [`lever_offsets`]).
+    ///
+    /// All rows of a joint act at one point, so each pair of impulses has a common line of
+    /// action and exerts no net torque: a free jointed assembly keeps its angular momentum.
+    /// (Pushed at anchor A on body A and at anchor B on body B, the two impulses would be
+    /// offset by the gap, and the drift a fast turn opens in every substep would turn the
+    /// assembly against its spin.) The anchor rows then hold the gap along axes that turn
+    /// with that point, at the bodies' angular velocities weighted by the share (the share of
+    /// body A's).
+    ///
+    /// A joint to a static or kinematic body acts at that body's anchor, so a body turning on
+    /// a fixed pivot keeps its angular momentum about the pivot. Between two moving bodies it
+    /// acts at the lighter body's anchor, so the axes turn with the heavier body (midway for
+    /// equal masses). The other way round, the axes of a light part swinging on a heavy
+    /// spinning one turned with the part, and the joint's damping, acting along axes that
+    /// followed neither body's motion through the joint, fed energy into the swing; even a
+    /// share of the part's turn in the axes did. A joint whose anchors slide apart along an
+    /// axis of frame A acts at anchor B, where its rows are the exact rate of change of what
+    /// they hold.
+    pub(crate) fn lever_share(&self, a: &SolverBody, b: &SolverBody) -> Fixed {
+        if !self.pins() {
+            return Fixed::ONE;
+        }
+        let largest = |m: crate::math::HiVec3| m.x.0.max(m.y.0).max(m.z.0).max(0);
+        let (ma, mb) = (largest(a.inv_mass), largest(b.inv_mass));
+        // At the anchor of whichever body cannot move; else at the lighter body's.
+        let at_b = if ma == 0 || mb == 0 { mb == 0 } else { ma < mb };
+        if ma == mb {
+            Fixed::HALF
+        } else if at_b {
+            Fixed::ONE
+        } else {
+            Fixed::ZERO
+        }
+    }
+
     /// Emits this joint's rows for the step, warm-started from the stored impulses.
     ///
-    /// Rows are built once per step from the start-of-step poses of the two bodies. The
-    /// solver never asks a broken joint for rows: it skips them when gathering joints.
+    /// Rows are built once per step from the start-of-step poses of the two bodies, and act
+    /// at the point [`Joint::lever_share`] names. The solver never asks a broken joint for
+    /// rows: it skips them when gathering joints.
     pub(crate) fn build_rows(
         &self,
         ctx: &RowCtx,
@@ -373,7 +421,9 @@ impl Joint {
         out: &mut Vec<Row>,
     ) {
         debug_assert!(!self.broken, "a broken joint emits no rows");
-        let mut e = Emitter::new(self, ctx, a, b, out);
+        let share = self.lever_share(a.state, b.state);
+        let pins = self.pins();
+        let mut e = Emitter::new(self, ctx, a, b, (share, pins), out);
         match &self.kind {
             JointKind::Fixed => {
                 e.point();
@@ -510,23 +560,40 @@ impl Joint {
 
     /// Stores the solved impulses for the next step's warm start and records the
     /// force and torque the joint applied. Returns true if the joint broke.
+    ///
+    /// The anchor rows end the step along axes that have turned with the bodies (see the
+    /// solver); their impulses are stored along the world axes the next step builds them on.
     pub(crate) fn finish(&mut self, rows: &[Row], inv_h: Fixed, arm_b: Vec3) -> bool {
         self.impulses = [crate::math::Hi::ZERO; MAX_JOINT_ROWS];
         let mut force = Vec3::ZERO;
         let mut torque = Vec3::ZERO;
+        // The anchor rows' impulse as a vector in world axes, N·s with 32 fractional bits.
+        let mut anchor = [0i128; 3];
         for row in rows {
-            if let Some(slot) = self.impulses.get_mut(row.slot as usize) {
-                // A spring row whose solve did not converge starts the next step from nothing.
-                *slot = if row.stale {
-                    crate::math::Hi::ZERO
-                } else {
-                    row.true_impulse_fine()
-                };
+            // A spring row whose solve did not converge starts the next step from nothing.
+            let carried = if row.stale {
+                crate::math::Hi::ZERO
+            } else {
+                row.true_impulse_fine()
+            };
+            if row.anchor == AnchorError::Point {
+                for (k, c) in [row.lin.x, row.lin.y, row.lin.z].into_iter().enumerate() {
+                    anchor[k] += (i128::from(carried.0) * i128::from(c.to_bits())) >> 16;
+                }
+            } else if let Some(slot) = self.impulses.get_mut(row.slot as usize) {
+                *slot = carried;
             }
             let impulse = row.true_impulse();
             // Every row pushes body B with a force at the anchor and a torque about it.
             force += row.lin * impulse;
             torque += (row.ang_b - arm_b.cross(row.lin)) * impulse;
+        }
+        if rows.iter().any(|r| r.anchor == AnchorError::Point) {
+            for (k, c) in anchor.into_iter().enumerate() {
+                if let Some(slot) = self.impulses.get_mut(usize::from(SLOT_LIN) + k) {
+                    *slot = crate::math::Hi(crate::math::sat(c));
+                }
+            }
         }
         self.applied_force = crate::math::length(force) * inv_h;
         self.applied_torque = crate::math::length(torque) * inv_h;
@@ -537,6 +604,38 @@ impl Joint {
         }
         broke
     }
+}
+
+/// The widest gap (metres) across which a pinning joint pushes its two bodies at one point.
+///
+/// A joint holding its anchors within this acts at one point between them and keeps the
+/// angular momentum of what it joins (see [`Joint::lever_share`]); the drift a fast spin
+/// opens in a substep is a few centimetres at most below the angular speed cap. A joint torn
+/// open wider (a rope whipping beyond what the substeps hold) pushes each body at its own
+/// anchor instead: lever arms reaching far past the bodies they turn made such a joint
+/// drive itself further apart. Either way the rows are the exact rate of change of the gap
+/// they close, so switching between the two adds no energy; any span in between (a point
+/// part way) would not be, and gained energy.
+pub(crate) const LEVER_REACH: Fixed = Fixed::from_ratio(1, 10);
+
+/// The offsets from anchor A and from anchor B, world space, of the points a joint pushes
+/// bodies A and B at, for the gap `gap` (anchor B minus anchor A), the share `share` from
+/// [`Joint::lever_share`] and whether the joint pins its anchors (`pins`); and whether the
+/// two points are one (then one, else zero).
+pub(crate) fn lever_offsets(gap: Vec3, share: Fixed, pins: bool) -> (Vec3, Vec3, Fixed) {
+    if !pins {
+        return (gap, Vec3::ZERO, Fixed::ONE);
+    }
+    if gap.length_squared() > LEVER_REACH * LEVER_REACH {
+        return (Vec3::ZERO, Vec3::ZERO, Fixed::ZERO);
+    }
+    (gap * share, -(gap * (Fixed::ONE - share)), Fixed::ONE)
+}
+
+/// Which world axis (0, 1, 2 for X, Y, Z) an anchor row (built by `Emitter::point`) holds
+/// the gap along at the start of a step, from its warm-start slot.
+pub(crate) fn anchor_index(slot: u8) -> usize {
+    usize::from(slot.wrapping_sub(SLOT_LIN).min(2))
 }
 
 // Warm-start slots. Each role keeps its slot whether or not the row is emitted this step,
@@ -559,9 +658,10 @@ struct Emitter<'j, 'b, 'o> {
     a: JointBody<'b>,
     b: JointBody<'b>,
     out: &'o mut Vec<Row>,
-    /// Lever arms from each centre of mass to its anchor, world space.
-    ra: Vec3,
-    rb: Vec3,
+    /// Lever arms from each centre of mass to the point every row of the joint acts at,
+    /// world space (see [`Joint::lever_share`]).
+    pa: Vec3,
+    pb: Vec3,
     /// Anchor B minus anchor A, world space.
     gap: Vec3,
     /// World orientation of each joint frame.
@@ -590,10 +690,13 @@ impl<'j, 'b, 'o> Emitter<'j, 'b, 'o> {
         ctx: &'j RowCtx,
         a: JointBody<'b>,
         b: JointBody<'b>,
+        (share, pins): (Fixed, bool),
         out: &'o mut Vec<Row>,
     ) -> Self {
         let ra = a.rot.rotate(joint.frame_a.translation - a.local_com);
         let rb = b.rot.rotate(joint.frame_b.translation - b.local_com);
+        let gap = (b.com + rb) - (a.com + ra);
+        let (off_a, off_b, _) = lever_offsets(gap, share, pins);
         let fa = (a.rot * joint.frame_a.rotation).normalize();
         let fb = (b.rot * joint.frame_b.rotation).normalize();
         let ma = fa.to_mat3();
@@ -603,9 +706,9 @@ impl<'j, 'b, 'o> Emitter<'j, 'b, 'o> {
             a,
             b,
             out,
-            ra,
-            rb,
-            gap: (b.com + rb) - (a.com + ra),
+            pa: ra + off_a,
+            pb: rb + off_b,
+            gap,
             fa,
             fb,
             axes_a: [ma.cols[0], ma.cols[1], ma.cols[2]],
@@ -641,7 +744,7 @@ impl<'j, 'b, 'o> Emitter<'j, 'b, 'o> {
             *a = Fixed::from_bits(crate::math::shr_round(-sum, 48));
         }
         let lin = Vec3::new(alpha[0], alpha[1], alpha[2]);
-        (lin, -u - self.ra.cross(lin), u + self.rb.cross(lin))
+        (lin, -u - self.pa.cross(lin), u + self.pb.cross(lin))
     }
 
     fn push(&mut self, mut row: Row, slot: u8) {
@@ -661,9 +764,11 @@ impl<'j, 'b, 'o> Emitter<'j, 'b, 'o> {
         ((self.a.index, self.a.state), (self.b.index, self.b.state))
     }
 
-    /// Jacobian of `u · (anchor_b - anchor_a)` for a direction fixed in body A.
+    /// Jacobian of `u · (anchor_b - anchor_a)` for a direction fixed in body A. Exact for a
+    /// joint that acts at anchor B, as every joint that uses it does (see
+    /// [`Joint::lever_share`]).
     fn linear_jacobian(&self, u: Vec3) -> (Vec3, Vec3, Vec3) {
-        (u, -(self.ra + self.gap).cross(u), self.rb.cross(u))
+        (u, -self.pa.cross(u), self.pb.cross(u))
     }
 
     fn equality(&mut self, jac: (Vec3, Vec3, Vec3), c0: Fixed, slot: u8) {
@@ -733,20 +838,22 @@ impl<'j, 'b, 'o> Emitter<'j, 'b, 'o> {
         }
     }
 
-    /// Holds the two anchors together: three rows along the world axes.
+    /// Holds the two anchors together: three rows along the world axes, each pushing both
+    /// bodies at the joint's point (see [`Joint::lever_share`]), which the gap they close
+    /// keeps within a few millimetres of either anchor.
     fn point(&mut self) {
         for (i, u) in [Vec3::X, Vec3::Y, Vec3::Z].into_iter().enumerate() {
             let c0 = self.gap.dot(u);
             let (a, b) = self.bodies();
-            let mut row = Row::equality(self.ctx, a, b, u, -self.ra.cross(u), self.rb.cross(u), c0);
+            let mut row = Row::equality(self.ctx, a, b, u, -self.pa.cross(u), self.pb.cross(u), c0);
             row.anchor = AnchorError::Point;
             self.push(row, SLOT_LIN + i as u8);
         }
         // The anchor rows' mass matrix, for `angular`.
         let axes = [Vec3::X, Vec3::Y, Vec3::Z];
         let (state_a, state_b) = (self.a.state, self.b.state);
-        let lever_a = axes.map(|u| self.ra.cross(u));
-        let lever_b = axes.map(|u| self.rb.cross(u));
+        let lever_a = axes.map(|u| self.pa.cross(u));
+        let lever_b = axes.map(|u| self.pb.cross(u));
         let turn_a = lever_a.map(|t| state_a.inv_inertia.mul_vec(t));
         let turn_b = lever_b.map(|t| state_b.inv_inertia.mul_vec(t));
         let masses = [
@@ -907,7 +1014,7 @@ impl<'j, 'b, 'o> Emitter<'j, 'b, 'o> {
     /// Distance between the anchors: a rod, a rope, or a spring with a hard maximum.
     fn distance(&mut self, min: Fixed, max: Fixed, spring: Option<Spring>) {
         let (n, len) = crate::math::normalize(self.gap).unwrap_or((Vec3::Y, Fixed::ZERO));
-        let jac = (n, -self.ra.cross(n), self.rb.cross(n));
+        let jac = (n, -self.pa.cross(n), self.pb.cross(n));
         let (a, b) = self.bodies();
         let first = self.out.len();
         match spring {

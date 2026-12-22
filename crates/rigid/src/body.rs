@@ -239,6 +239,10 @@ pub struct Body {
     pub(crate) com: Vec3,
     pub(crate) lin_vel: Vec3,
     pub(crate) ang_vel: Vec3,
+    /// The velocities the body moved with over the last step (see
+    /// [`Body::step_velocity_at_point`]); reported only, never read by the simulation.
+    pub(crate) step_lin_vel: Vec3,
+    pub(crate) step_ang_vel: Vec3,
     pub(crate) force: Vec3,
     pub(crate) torque: Vec3,
     pub(crate) mass: Fixed,
@@ -290,6 +294,8 @@ impl Body {
             com: position,
             lin_vel: velocity(desc.linear_velocity),
             ang_vel: velocity(desc.angular_velocity),
+            step_lin_vel: Vec3::ZERO,
+            step_ang_vel: Vec3::ZERO,
             force: Vec3::ZERO,
             torque: Vec3::ZERO,
             mass: Fixed::ZERO,
@@ -384,6 +390,17 @@ impl Body {
     #[must_use]
     pub fn velocity_at_point(&self, world_point: Vec3) -> Vec3 {
         self.lin_vel + self.ang_vel.cross(world_point - self.com)
+    }
+
+    /// How fast the body's material at a world point moved over the last step, m/s. For a
+    /// kinematic body moved by [`crate::World::set_kinematic_target`] that is the velocity
+    /// that carried it to the target (its own velocity reads zero once it has arrived); for
+    /// every other body it is the velocity it moved with, which for a dynamic body is its
+    /// velocity at the end of the step. Zero before the first step and for a body that did
+    /// not move (static, asleep).
+    #[must_use]
+    pub fn step_velocity_at_point(&self, world_point: Vec3) -> Vec3 {
+        self.step_lin_vel + self.step_ang_vel.cross(world_point - self.com)
     }
 
     /// Mass in kilograms (zero for static and kinematic bodies), rounded to the 2⁻¹⁶ kg

@@ -23,5 +23,8 @@ simulation = true
 renew-fixed = { version = "0.2.0", path = "../fixed" }
 renew-rigid = { version = "0.2.0", path = "../rigid" }
 
+[dev-dependencies]
+renew-memory = { path = "../core/memory" }
+
 [lints]
 workspace = true

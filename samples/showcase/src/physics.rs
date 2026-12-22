@@ -289,12 +289,19 @@ impl Physics {
             return Ok(());
         };
         let aspect = ctx.gpu.as_ref().map_or(16.0 / 9.0, Gpu::aspect);
+        // `--steady` holds the camera still, so a loop can fade its end
+        // into its start without the picture moving under it.
+        let drift = if ctx.arg_flag("--steady") {
+            0.0
+        } else {
+            seconds
+        };
         let frame = ctx.resources.require_mut::<Frame>()?;
         let camera = if self.anchor.is_some() {
             // From the side, so the whole swing is in the picture.
-            orbit(Vec3::new(0.5, 2.5, 0.5), 9.0, 0.9, 1.0 + seconds * 0.04)
+            orbit(Vec3::new(0.5, 2.5, 0.5), 9.0, 0.9, 1.0 + drift * 0.04)
         } else {
-            orbit(Vec3::new(0.8, 1.0, -0.8), 8.0, 2.6, 0.7 + seconds * 0.05)
+            orbit(Vec3::new(0.8, 1.0, -0.8), 8.0, 2.6, 0.7 + drift * 0.05)
         };
         let fov = if self.anchor.is_some() { 0.75 } else { 0.85 };
         let mut view = View::new(camera, Mat4::perspective(fov, aspect, 0.1, 200.0));

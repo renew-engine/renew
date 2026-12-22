@@ -386,6 +386,82 @@ fn a_chain_released_horizontal_swings_down_without_gaining_energy() {
     assert!(gap < 0.05, "{n} links: joints opened {gap} m");
 }
 
+#[test]
+fn long_ropes_released_horizontal_hold_together_at_the_default_substeps() {
+    // 60 and 100 light links released from horizontal. The free end whips through at tens
+    // of metres per second and its links turn at the speed cap; the joints near it may
+    // open for a moment while that lasts, but the rope must not tear, and once the whip has
+    // passed every joint must be closed again.
+    let lengths: &[usize] = if cfg!(debug_assertions) {
+        &[60]
+    } else {
+        &[60, 100]
+    };
+    for &n in lengths {
+        let mut world = World::new(awake());
+        let root = world.create_body(&BodyDesc::fixed().at(v3(0.0, 60.0, 0.0)));
+        let group = world.new_collision_group();
+        let lying = Quat::from_axis_angle(Vec3::Z, Angle::from_degrees(90));
+        let mut previous = root;
+        let mut links = Vec::new();
+        for i in 0..n {
+            let link =
+                world.create_body(&BodyDesc::dynamic().at(v3(0.2 * (i as f64 + 0.5), 60.0, 0.0)));
+            world
+                .create_collider(
+                    link,
+                    &ColliderDesc::capsule(f(0.06), f(0.03))
+                        .at(Transform3::new(Vec3::ZERO, lying))
+                        .with_mass(f(0.2))
+                        .with_group(group),
+                )
+                .unwrap();
+            let anchor = Transform3::from_translation(v3(0.2 * i as f64, 60.0, 0.0));
+            let ball = JointKind::Spherical {
+                cone: None,
+                twist: None,
+            };
+            world
+                .create_joint(&JointDesc::new(previous, link, ball).at_world(&world, anchor))
+                .unwrap();
+            previous = link;
+            links.push(link);
+        }
+        let start = energy(&world, &links);
+        let (mut gain, mut worst, mut settled) = (0.0f64, 0.0f64, 0.0f64);
+        let total = steps(600, 240);
+        for step in 0..total {
+            world.step(dt());
+            gain = gain.max(energy(&world, &links) - start);
+            let mut gap = 0.0f64;
+            for pair in links.windows(2) {
+                let a = world
+                    .body(pair[0])
+                    .unwrap()
+                    .transform()
+                    .apply(v3(0.1, 0.0, 0.0));
+                let b = world
+                    .body(pair[1])
+                    .unwrap()
+                    .transform()
+                    .apply(v3(-0.1, 0.0, 0.0));
+                gap = gap.max((a - b).length().to_f64());
+            }
+            worst = worst.max(gap);
+            if step + 60 >= total {
+                settled = settled.max(gap);
+            }
+        }
+        assert!(gain < 1.0, "{n} links gained {gain} J");
+        // Before the bounded correction a 60-link rope tore by 23 m, a 100-link one by 27 m.
+        assert!(worst < 0.3, "{n} links: joints opened {worst} m");
+        assert!(
+            settled < 0.06,
+            "{n} links: still open by {settled} m at the end"
+        );
+    }
+}
+
 /// A 20 kg box hanging from a ball joint with `n` 0.5 kg blocks jointed to it on a ring of
 /// radius `ring`. With `group` the blocks share a no-collision group, so a ring too tight for
 /// them (where neighbours overlap) is allowed.
@@ -753,4 +829,297 @@ fn a_ball_past_the_border_of_a_height_field_falls_off() {
     }
     let y = world.body(ball).unwrap().position().y.to_f64();
     assert!(y < -1.0, "the ball was held up past the border at y {y}");
+}
+
+#[test]
+fn short_links_and_a_moderate_end_weight_hold_together_at_the_default_substeps() {
+    // The supported envelope beyond 0.2 m links of equal mass (see the crate README): 30 links
+    // of 5 cm and 50 g, and 60 links of 0.2 m with a 4 kg (20:1) weight at the free end, both
+    // released from horizontal.
+    for (n, link, mass, end) in [(30usize, 0.05f64, 0.05f64, 0.05f64), (60, 0.2, 0.2, 4.0)] {
+        let mut world = World::new(awake());
+        let root = world.create_body(&BodyDesc::fixed().at(v3(0.0, 60.0, 0.0)));
+        let group = world.new_collision_group();
+        let lying = Quat::from_axis_angle(Vec3::Z, Angle::from_degrees(90));
+        let mut previous = root;
+        let mut links = Vec::new();
+        for i in 0..n {
+            let link_body =
+                world.create_body(&BodyDesc::dynamic().at(v3(link * (i as f64 + 0.5), 60.0, 0.0)));
+            let m = if i + 1 == n { end } else { mass };
+            world
+                .create_collider(
+                    link_body,
+                    &ColliderDesc::capsule(f(link * 0.3), f(link * 0.15))
+                        .at(Transform3::new(Vec3::ZERO, lying))
+                        .with_mass(f(m))
+                        .with_group(group),
+                )
+                .unwrap();
+            let anchor = Transform3::from_translation(v3(link * i as f64, 60.0, 0.0));
+            let ball = JointKind::Spherical {
+                cone: None,
+                twist: None,
+            };
+            world
+                .create_joint(&JointDesc::new(previous, link_body, ball).at_world(&world, anchor))
+                .unwrap();
+            previous = link_body;
+            links.push(link_body);
+        }
+        let start = energy(&world, &links);
+        let (mut gain, mut worst) = (0.0f64, 0.0f64);
+        for _ in 0..steps(600, 240) {
+            world.step(dt());
+            gain = gain.max(energy(&world, &links) - start);
+            for pair in links.windows(2) {
+                let a = world
+                    .body(pair[0])
+                    .unwrap()
+                    .transform()
+                    .apply(v3(link / 2.0, 0.0, 0.0));
+                let b = world
+                    .body(pair[1])
+                    .unwrap()
+                    .transform()
+                    .apply(v3(-link / 2.0, 0.0, 0.0));
+                worst = worst.max((a - b).length().to_f64());
+            }
+        }
+        assert!(gain < 1.0, "{n} links of {link} m gained {gain} J");
+        assert!(
+            worst < 0.06,
+            "{n} links of {link} m: joints opened {worst} m"
+        );
+    }
+}
+
+/// Angular momentum about the origin of the bodies, kg·m²/s.
+fn angular_momentum(world: &World, bodies: &[BodyHandle]) -> [f64; 3] {
+    let mut total = [0.0f64; 3];
+    for body in bodies {
+        let b = world.body(*body).unwrap();
+        let m = b.mass().to_f64();
+        let x = b.center_of_mass().to_f32().map(f64::from);
+        let v = b.linear_velocity().to_f32().map(f64::from);
+        // Spin: R (I_local (Rᵀ w)).
+        let local_w = b.rotation().inverse_rotate(b.angular_velocity());
+        let i = b.local_inertia();
+        let local_l = Vec3::new(
+            i.cols[0].x * local_w.x + i.cols[1].x * local_w.y + i.cols[2].x * local_w.z,
+            i.cols[0].y * local_w.x + i.cols[1].y * local_w.y + i.cols[2].y * local_w.z,
+            i.cols[0].z * local_w.x + i.cols[1].z * local_w.y + i.cols[2].z * local_w.z,
+        );
+        let spin = b.rotation().rotate(local_l).to_f32().map(f64::from);
+        let orbit = [
+            x[1] * v[2] - x[2] * v[1],
+            x[2] * v[0] - x[0] * v[2],
+            x[0] * v[1] - x[1] * v[0],
+        ];
+        for k in 0..3 {
+            total[k] += m * orbit[k] + spin[k];
+        }
+    }
+    total
+}
+
+#[test]
+fn a_jointed_assembly_spinning_freely_keeps_its_angular_momentum() {
+    // Zero gravity, no damping, everything set turning as one rigid body about the vertical
+    // axis through the origin: two 1 kg bars welded end to end, the same bars on a ball
+    // joint and on a hinge along the spin axis, two of them on a rod between their centres,
+    // and a 20 kg wheel on a fixed axle at the origin, 5 cm off the wheel's centre (its
+    // angular momentum about the axle is kept). A jointed assembly used to lose half its
+    // spin in two seconds while a single body kept all of it.
+    for spin in [20.0, 60.0] {
+        for case in 0..5 {
+            let mut world = World::new(awake());
+            world.set_gravity(Vec3::ZERO);
+            let mut bodies = Vec::new();
+            if case == 4 {
+                let axle = world.create_body(&BodyDesc::fixed());
+                let wheel = world.create_body(&BodyDesc::dynamic().at(v3(0.05, 0.0, 0.0)));
+                let upright = Quat::from_axis_angle(Vec3::X, Angle::from_degrees(90));
+                world
+                    .create_collider(
+                        wheel,
+                        &ColliderDesc::cylinder(f(0.1), f(0.4))
+                            .at(Transform3::new(Vec3::ZERO, upright))
+                            .with_mass(f(20.0)),
+                    )
+                    .unwrap();
+                // Hinge axis (frame X) along world Y.
+                let frame = Transform3::new(
+                    Vec3::ZERO,
+                    Quat::from_axis_angle(Vec3::Z, Angle::from_degrees(90)),
+                );
+                let hinge = JointKind::Hinge {
+                    limit: None,
+                    motor: None,
+                    spring: None,
+                };
+                world
+                    .create_joint(&JointDesc::new(axle, wheel, hinge).at_world(&world, frame))
+                    .unwrap();
+                bodies.push(wheel);
+            } else {
+                let a = dyn_box(&mut world, v3(-0.2, 0.0, 0.0), v3(0.2, 0.05, 0.05), 1.0);
+                let b = dyn_box(&mut world, v3(0.2, 0.0, 0.0), v3(0.2, 0.05, 0.05), 1.0);
+                let kind = match case {
+                    0 => JointKind::Fixed,
+                    1 => JointKind::Spherical {
+                        cone: None,
+                        twist: None,
+                    },
+                    2 => JointKind::Hinge {
+                        limit: None,
+                        motor: None,
+                        spring: None,
+                    },
+                    _ => JointKind::Distance {
+                        min: f(0.4),
+                        max: f(0.4),
+                        spring: None,
+                    },
+                };
+                let desc = if case == 3 {
+                    JointDesc::new(a, b, kind).with_anchors(Vec3::ZERO, Vec3::ZERO)
+                } else {
+                    let axis = Quat::from_axis_angle(Vec3::Z, Angle::from_degrees(90));
+                    JointDesc::new(a, b, kind).at_world(&world, Transform3::new(Vec3::ZERO, axis))
+                };
+                world.create_joint(&desc).unwrap();
+                bodies.extend([a, b]);
+            }
+            for body in &bodies {
+                world.set_damping(*body, Fixed::ZERO, Fixed::ZERO);
+                let at = world.body(*body).unwrap().center_of_mass();
+                world.set_angular_velocity(*body, v3(0.0, spin, 0.0));
+                world.set_linear_velocity(*body, v3(0.0, spin, 0.0).cross(at));
+            }
+            let start = angular_momentum(&world, &bodies)[1];
+            for _ in 0..steps(120, 30) {
+                world.step(dt());
+            }
+            let end = angular_momentum(&world, &bodies)[1];
+            assert!(
+                (end / start - 1.0).abs() < 0.01,
+                "case {case} spun at {spin} rad/s: angular momentum {start} -> {end}"
+            );
+            let turning = world.body(bodies[0]).unwrap().angular_velocity().y.to_f64();
+            assert!(
+                turning > 0.9 * spin,
+                "case {case} spun at {spin} rad/s turns at {turning} rad/s"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_lightly_pushed_hanging_rope_swings_no_higher_than_it_was_pushed() {
+    // A rope whose links turned slowly enough to keep the rows of the start of the step in
+    // some steps and not in others gained energy at every switch: pushed at 0.1 m/s (a
+    // millijoule), a hanging rope of 20 links swung up to many times that.
+    let (mut world, links) = hanging_rope(awake(), 20, 0.2, 1.0);
+    for _ in 0..60 {
+        world.step(dt());
+    }
+    world.set_linear_velocity(*links.last().unwrap(), v3(0.1, 0.0, 0.0));
+    let gain = worst_gain(&mut world, &links, steps(2400, 600));
+    assert!(
+        gain < 0.0005,
+        "the rope gained {gain} J from a 0.001 J push"
+    );
+}
+
+#[test]
+fn welded_parts_that_overlap_move_as_one_piece() {
+    // 63 blocks welded round a hub on a ring of 1 m overlap their neighbours, and nothing
+    // keeps them from colliding with each other. Solved as joints, their contacts fought the
+    // stiff welds through the hub until it blew apart within a few steps; welded together
+    // they are one rigid body, hanging still or spinning on its ball joint.
+    let (mut world, bodies) = hub(63, true, 1.0, false);
+    let gain = worst_gain(&mut world, &bodies, steps(600, 120));
+    assert!(gain < 0.01, "released, the welded hub gained {gain} J");
+    let speed = max_speed(&world, &bodies);
+    assert!(speed < 0.01, "at rest its parts move at {speed} m/s");
+    let (mut world, bodies) = hub(63, true, 1.0, false);
+    for body in &bodies {
+        let at = world.body(*body).unwrap().center_of_mass() - v3(0.0, 9.0, 0.0);
+        world.set_damping(*body, Fixed::ZERO, Fixed::ZERO);
+        world.set_angular_velocity(*body, v3(0.0, 3.0, 0.0));
+        world.set_linear_velocity(*body, v3(0.0, 3.0, 0.0).cross(at));
+    }
+    let gain = worst_gain(&mut world, &bodies, steps(600, 120));
+    assert!(gain < 0.01, "spun, the welded hub gained {gain} J");
+    let spin = world.body(bodies[0]).unwrap().angular_velocity().y.to_f64();
+    assert!(spin > 2.9, "spun at 3 rad/s it turns at {spin} rad/s");
+}
+
+#[test]
+fn welded_parts_part_when_the_weld_is_removed_and_a_breakable_weld_still_breaks() {
+    // Two 1 kg bars welded end to end and spun in zero gravity turn as one; with the weld
+    // removed each flies off along its own path.
+    let mut world = World::new(awake());
+    world.set_gravity(Vec3::ZERO);
+    let a = dyn_box(&mut world, v3(-0.2, 0.0, 0.0), v3(0.2, 0.05, 0.05), 1.0);
+    let b = dyn_box(&mut world, v3(0.2, 0.0, 0.0), v3(0.2, 0.05, 0.05), 1.0);
+    let weld = world
+        .create_joint(
+            &JointDesc::new(a, b, JointKind::Fixed).at_world(&world, Transform3::IDENTITY),
+        )
+        .unwrap();
+    for body in [a, b] {
+        let at = world.body(body).unwrap().center_of_mass();
+        world.set_angular_velocity(body, v3(0.0, 5.0, 0.0));
+        world.set_linear_velocity(body, v3(0.0, 5.0, 0.0).cross(at));
+    }
+    for _ in 0..30 {
+        world.step(dt());
+    }
+    let apart = |world: &World| {
+        (world.body(b).unwrap().center_of_mass() - world.body(a).unwrap().center_of_mass())
+            .length()
+            .to_f64()
+    };
+    assert!(
+        (apart(&world) - 0.4).abs() < 0.001,
+        "welded: {} apart",
+        apart(&world)
+    );
+    assert!(world.remove_joint(weld));
+    for _ in 0..60 {
+        world.step(dt());
+    }
+    assert!(
+        apart(&world) > 1.0,
+        "unwelded: only {} apart",
+        apart(&world)
+    );
+
+    // A weld with a break threshold is solved as a joint and breaks under a load past it.
+    let mut world = World::new(awake());
+    let a = dyn_box(&mut world, v3(0.0, 5.0, 0.0), v3(0.2, 0.2, 0.2), 1.0);
+    let b = dyn_box(&mut world, v3(0.0, 4.6, 0.0), v3(0.2, 0.2, 0.2), 10.0);
+    let anchor = world.create_body(&BodyDesc::fixed().at(v3(0.0, 5.2, 0.0)));
+    world
+        .create_joint(
+            &JointDesc::new(anchor, a, JointKind::Fixed)
+                .at_world(&world, Transform3::from_translation(v3(0.0, 5.2, 0.0))),
+        )
+        .unwrap();
+    let weak = world
+        .create_joint(
+            &JointDesc::new(a, b, JointKind::Fixed)
+                .at_world(&world, Transform3::from_translation(v3(0.0, 4.8, 0.0)))
+                .with_break(f(50.0), Fixed::ZERO),
+        )
+        .unwrap();
+    for _ in 0..30 {
+        world.step(dt());
+    }
+    assert!(
+        world.joint(weak).unwrap().is_broken(),
+        "98 N on a 50 N weld"
+    );
 }

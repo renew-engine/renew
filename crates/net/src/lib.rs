@@ -1,6 +1,28 @@
-//! The lockstep datagram codec: a self-describing wire format for
-//! inputs-only multiplayer, and a reader that refuses everything it does
-//! not understand.
+//! Multiplayer networking without a socket: the lockstep datagram codec,
+//! and beside it connections, reliable channels, state replication,
+//! client prediction and rollback.
+//!
+//! The lockstep codec is a self-describing wire format for inputs-only
+//! multiplayer, and a reader that refuses everything it does not
+//! understand. The rest of the crate serves the other common designs:
+//!
+//! - [`connection`]: a client and server with a stateless challenge
+//!   handshake against address spoofing, version and layout checks,
+//!   timeouts, keepalives, and clean or abrupt disconnects.
+//! - [`transport`]: acknowledged packets, round-trip and loss estimation,
+//!   reliable-ordered, reliable-unordered, unreliable-sequenced and
+//!   unreliable channels, fragmentation, and a prioritised send budget.
+//! - [`replicate`]: quantisation, snapshots delta-compressed against the
+//!   last acknowledged baseline with per-client interest and priority, and
+//!   interpolation buffers.
+//! - [`predict`]: client prediction, server reconciliation, the server's
+//!   input queue and the client's tick pacing.
+//! - [`rollback`]: input delay, prediction of remote inputs, rollback and
+//!   resimulation through caller callbacks, and desync detection.
+//! - [`codec`]: the bounds-checked readers and writers they share.
+//!
+//! None of it opens a socket or reads a clock: bytes arrive and leave as
+//! slices, and time is a number of microseconds the caller passes in.
 //!
 //! A world too large to replicate as state is nearly free to replicate as
 //! "everybody pressed these buttons". That is the whole premise, and this
@@ -25,7 +47,7 @@
 //! assert_eq!(read.header.addressing(), addressing);
 //! ```
 //!
-//! # Contract
+//! # Contract of the lockstep codec
 //!
 //! - **State never crosses this wire.** Only inputs do. What a legal
 //!   input *is* remains the game's question: inputs are opaque
@@ -75,11 +97,17 @@
 #![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
 mod chat;
+pub mod codec;
+pub mod connection;
 mod desync;
 mod lobby;
 mod params;
 mod peer;
+pub mod predict;
+pub mod replicate;
+pub mod rollback;
 mod session;
+pub mod transport;
 pub mod wire;
 
 pub use chat::{

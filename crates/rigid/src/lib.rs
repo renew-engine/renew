@@ -45,6 +45,7 @@
 mod body;
 mod bvh;
 mod ccd;
+mod cluster;
 mod collider;
 mod contact;
 mod direct;
@@ -76,7 +77,7 @@ pub use joint::{
     AngularDrive, AxisMotion, Joint, JointDesc, JointKind, Limit, Motor, SixDof, Spring,
 };
 pub use mesh::{HeightField, TriMesh};
-pub use query::{PointHit, QueryFilter, RayHit, ShapeContact, ShapeHit};
+pub use query::{PointHit, QueryFilter, QueryScratch, RayHit, ShapeContact, ShapeHit};
 pub use renew_physics3d::{Aabb, Filter};
 pub use shape::Shape;
 pub use world::{Diagnostics, World, WorldConfig};

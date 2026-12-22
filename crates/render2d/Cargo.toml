@@ -1,6 +1,6 @@
 [package]
 name = "renew-render2d"
-description = "Batched 2D sprites over the rendering crate: one atlas, one pipeline, one instanced draw per frame"
+description = "2D rendering over the rendering crate: batched sprites in painter's or sorted order, tile layers, 2D lighting with shadows, and screen passes"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,7 +13,7 @@ documentation = "https://docs.rs/renew-render2d"
 homepage.workspace = true
 
 [package.metadata.renew]
-purpose = "Batched 2D sprites over the rendering crate: one atlas, one pipeline, one instanced draw per frame."
+purpose = "2D rendering over the rendering crate: batched sprites in painter's or sorted order, tile layers, 2D lighting with shadows, and screen passes."
 maturity = "bootstrap"
 core = false
 extension_points = []
@@ -29,6 +29,7 @@ renew-rhi = { version = "0.2.0", path = "../rhi", default-features = false }
 
 [dev-dependencies]
 renew-memory = { path = "../core/memory" }
+renew-image = { path = "../image" }
 proptest = "1.11"
 
 [features]

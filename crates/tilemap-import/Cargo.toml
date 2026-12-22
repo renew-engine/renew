@@ -22,6 +22,8 @@ extension_points = []
 [dependencies]
 renew-tilemap = { version = "0.2.0", path = "../tilemap" }
 renew-json = { version = "0.2.0", path = "../json" }
+renew-fixed = { version = "0.2.0", path = "../fixed" }
+renew-png = { version = "0.2.0", path = "../png" }
 
 [lints]
 workspace = true

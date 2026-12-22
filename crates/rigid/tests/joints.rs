@@ -290,18 +290,29 @@ fn a_chain_of_links_stays_together() {
     for _ in 0..300 {
         world.step(dt());
     }
-    // The chain swings from its pivot; every link is still a link length from its neighbour.
+    // The chain swings from its pivot and its free end whips round; every link still hangs
+    // from its neighbour's end: the joint's two anchors together, and no link farther than a
+    // link length from its neighbour.
     let mut before = Vec3::ZERO;
+    let mut end = Vec3::ZERO;
     for (i, body) in links.iter().enumerate() {
-        let p = world.body(*body).unwrap().position();
+        let b = world.body(*body).unwrap();
+        let p = b.position();
         let gap = (p - before).length();
         let expected = if i == 0 { f(1, 10) } else { f(2, 10) };
         assert!(
-            (gap - expected).abs() < f(3, 100),
+            gap < expected + f(3, 100),
             "link {i} is {} from the previous",
             gap.to_f32()
         );
-        assert!(world.body(*body).unwrap().linear_velocity().length() < Fixed::from_int(12));
+        let start = b.transform().apply(v(-f(1, 10), Fixed::ZERO, Fixed::ZERO));
+        assert!(
+            (start - end).length() < f(3, 100),
+            "joint {i} is open by {}",
+            (start - end).length().to_f32()
+        );
+        end = b.transform().apply(v(f(1, 10), Fixed::ZERO, Fixed::ZERO));
+        assert!(b.linear_velocity().length() < Fixed::from_int(12));
         before = p;
     }
 }

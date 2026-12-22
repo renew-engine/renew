@@ -73,7 +73,9 @@ while let Some(event) = audio.poll_event() { /* VoiceFinished, Marker, Looped, .
   counts commands waiting for the audio thread; growing while `clock`
   stands still means the output is gone.
 - **Nothing a file claims is believed.** Both WAV readers check every
-  declared length against the bytes present, and refuse by name.
+  declared length against the bytes present, and refuse by name; the
+  Ogg Vorbis and MP3 decoders (`renew-vorbis`, `renew-mp3`) treat every
+  byte as hostile, conceal damage inside the audio, and never panic.
 - **Conventions.** Gains are linear, times are seconds unless a name
   says frames, positions are metres in a right-handed +Y-up world, and
   the listener's right is `forward x up`. The mix is stereo inside; a
@@ -124,9 +126,12 @@ while let Some(event) = audio.poll_event() { /* VoiceFinished, Marker, Looped, .
   noise from speed and slip, wind, an enveloped tone.
 - **Streaming** — `Decoder` (pull frames, seek) is pumped ahead on the
   game thread into a lock-free ring, so a stream is never held decoded.
-  `WavDecoder` streams WAV; any other codec plugs in by implementing
-  the trait or wrapping two closures in `FnDecoder`, from a crate that
-  knows both — neither needs to know the other.
+  `WavDecoder` streams WAV, `OggVorbisDecoder` Ogg Vorbis (more than
+  two channels folded to stereo by layout) and `Mp3Decoder` MP3, from
+  bytes in memory or, with `from_reader`, any seekable source such as a
+  file; `open_stream` picks one from the bytes. Any other codec plugs in by implementing the
+  trait or wrapping two closures in `FnDecoder`. The compressed decoders
+  allocate nothing once open, when reading or when seeking.
 - **Music** (`music`) — tracks with tempo, intro + loop, layered stems
   that start on one frame, playlists that cross-fade or join
   gaplessly, transitions on the next beat, bar or end of the loop,
@@ -135,7 +140,18 @@ while let Some(event) = audio.poll_event() { /* VoiceFinished, Marker, Looped, .
 - **Formats** (`wave`) — WAV PCM 8/16/24/32, float 32/64, IMA and
   Microsoft ADPCM, the extensible header, `smpl` loop points and `cue `
   markers; fold-down and fold-up of channels; conversion to the device
-  rate at load; writers for PCM16 and float.
+  rate at load; writers for PCM16 and float. Ogg Vorbis
+  (`load_ogg`, `decode_ogg`; channels beyond two in the WAV order, and
+  folded to stereo at load by where each sits: centre and LFE to both
+  sides, side and back channels to their own; `LOOPSTART` with
+  `LOOPLENGTH` or `LOOPEND` tags become the loop region) and MP3
+  (`load_mp3`, `decode_mp3`; MPEG-1, 2 and 2.5 Layer III, gapless when
+  the file records its encoder delay and padding); `load_encoded` /
+  `decode_encoded` recognise WAV, Ogg Vorbis and MP3 from their bytes
+  (`sniff`), MP3 also after leading padding and inside RIFF WAVE. The
+  `load_*` calls refuse a compressed file longer than
+  `EngineConfig::max_load_seconds` (600 by default) with the codec's
+  `TooLong` error: such a file belongs in a stream.
 - **Analysis** (`analysis`) — peak, RMS, a single-frequency probe, a
   magnitude spectrum, zero-crossing count, largest step: what the tests
   judge the engine by, and what a level or spectrum display reads.
@@ -151,8 +167,14 @@ while let Some(event) = audio.poll_event() { /* VoiceFinished, Marker, Looped, .
   on buses. No reverse playback, time-stretching or pitch-shifting
   effect, and no loop counts (a loop runs until told to stop).
 - The bus graph is built by calls; there is no saved mixer layout.
-- No compressed formats of its own (no Ogg Vorbis, MP3 or FLAC decoder)
-  — only the seam they plug into.
+- No FLAC or Opus decoder, and no MP3 layers I and II. Streams play
+  mono or stereo, so a multichannel Ogg Vorbis stream is folded to
+  stereo (a loaded sound folds the same way at load).
+  `SoundData::to_stereo` keeps its older rule for WAV files (odd channels
+  right, even left, except 5.1).
+- Compressed files are decoded on the calling thread: `load_*` all at
+  once, streams in `update`. Nothing decodes in the audio callback, but
+  nothing decodes on a worker either.
 - Streams are decoded by `AudioEngine::update`; a game that stalls its
   main thread for longer than `stream_buffer_seconds` will hear a gap
   and get a `StreamUnderrun` event. At most 4096 passes of a stream's
@@ -191,7 +213,13 @@ read at 7.9x cost 0.8–1.2%. And `tests/engine_stress.rs` runs the two halves a
 other on two threads until every voice started is accounted for. The
 strict WAV reader carries byte-layout anchors, property tests and a
 replayed fuzz corpus; the wide one is fed damaged files of every
-flavour it reads.
+flavour it reads. `tests/codecs.rs` checks recognition, the load limit and multichannel
+folding on streams built in code, and loads, streams, seeks and plays
+every Ogg Vorbis and MP3 file in `$RENEW_CODEC_CORPUS` against a
+reference decode beside it (skipped when the variable is unset, since the
+files are not part of the repository). `tests/codecs_zero_alloc.rs` holds
+the compressed stream decoders to the allocation contract on streams
+built in code, and on corpus files when present.
 
 ## Manifest
 

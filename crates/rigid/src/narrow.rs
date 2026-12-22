@@ -34,6 +34,10 @@ pub(crate) struct NarrowScratch {
     clip: ClipScratch,
     per_triangle: Vec<Manifold>,
     sides: Vec<TriangleSide>,
+    /// Every contact point each triangle found (the corners of its patch, before the
+    /// patch was cut to four), and each triangle's index and range in it.
+    tri_points: Vec<ContactPoint>,
+    tri_ranges: Vec<(u32, u32, u32)>,
     merged: Vec<ContactPoint>,
 }
 
@@ -66,11 +70,120 @@ fn dot128(a: Vec3, b: Vec3) -> i128 {
     bits(a.x) * bits(b.x) + bits(a.y) * bits(b.y) + bits(a.z) * bits(b.z)
 }
 
-/// Keeps at most four of `candidates`: the deepest, then the ones that spread the patch
-/// widest. Spread is measured in the contact plane (across `normal`), so a point that is
-/// merely higher or lower than another adds nothing; between two points over the same
+/// How far, in the contact plane, a candidate may lie off the hull of the others and still
+/// count as on its edge (metres): half a millimetre.
+const HULL_TOLERANCE: Fixed = Fixed::from_bits(33);
+
+/// Reduces `candidates` to the corners of their convex hull in the contact plane (across
+/// `normal`), dropping every point inside it or on one of its edges (to within
+/// [`HULL_TOLERANCE`]); of points over the same spot the deepest is kept.
+///
+/// A body lying across a seam of a flat mesh gets points where its face crosses the seam,
+/// on the straight edge between two corners. They carry no load the corners do not, and
+/// the selection below, which starts from the deepest point, would trade a corner for one
+/// of them whenever the body rocked by a hair: the patch would lose a corner and the body
+/// would tip toward it. Points on a planar patch are deepest at a corner of the hull, so
+/// no depth is lost. Gift wrapping in place: no memory beyond `candidates`.
+fn keep_hull(candidates: &mut Vec<ContactPoint>, normal: Vec3) {
+    let n = candidates.len();
+    if n <= 4 {
+        return;
+    }
+    let (t1, t2) = tangents(normal);
+    let base = candidates[0].point;
+    let flat = |c: &ContactPoint| -> (i128, i128) {
+        let d = c.point - base;
+        (bits(d.dot(t1)), bits(d.dot(t2)))
+    };
+    let tol = bits(HULL_TOLERANCE);
+    let l1 = |p: (i128, i128), q: (i128, i128)| (p.0 - q.0).abs() + (p.1 - q.1).abs();
+    // Start from the point farthest from the centroid: the farthest point of a set from any
+    // point is a corner of its hull, never one in the middle of an edge (the lowest point in
+    // some order can be: one a hair below a nearly level edge).
+    let (mut cx, mut cy) = (0i128, 0i128);
+    for c in candidates.iter() {
+        let p = flat(c);
+        cx += p.0;
+        cy += p.1;
+    }
+    let count = n as i128;
+    let (cx, cy) = (cx / count, cy / count);
+    let reach = |c: &ContactPoint| {
+        let p = flat(c);
+        let (dx, dy) = (p.0 - cx, p.1 - cy);
+        dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
+    };
+    let mut start = 0;
+    for i in 1..n {
+        if reach(&candidates[i]) > reach(&candidates[start]) {
+            start = i;
+        }
+    }
+    // Of the points over the start, the deepest stands for them.
+    let origin = flat(&candidates[start]);
+    for i in 0..n {
+        if l1(flat(&candidates[i]), origin) <= tol
+            && candidates[i].separation < candidates[start].separation
+        {
+            start = i;
+        }
+    }
+    candidates.swap(0, start);
+    let first = flat(&candidates[0]);
+    let mut kept = 1;
+    let mut current = first;
+    for _ in 0..n {
+        // The next corner: the point every other one lies to the left of (counter-clockwise
+        // walk); of points in line with the edge, the farthest, then the deepest.
+        let mut next: Option<usize> = None;
+        for j in 0..n {
+            let q = flat(&candidates[j]);
+            // Points over the start stand for it; only the start itself closes the walk.
+            if l1(q, current) <= tol || (j != 0 && l1(q, first) <= tol) {
+                continue;
+            }
+            let Some(b) = next else {
+                next = Some(j);
+                continue;
+            };
+            let pb = flat(&candidates[b]);
+            let (ex, ey) = (pb.0 - current.0, pb.1 - current.1);
+            let cross = ex
+                .saturating_mul(q.1 - current.1)
+                .saturating_sub(ey.saturating_mul(q.0 - current.0));
+            let reach = tol.saturating_mul(l1(pb, current));
+            if cross < -reach {
+                next = Some(j);
+            } else if cross <= reach {
+                let (far_q, far_b) = (l1(q, current), l1(pb, current));
+                if far_q > far_b + tol
+                    || (far_q + tol >= far_b && candidates[j].separation < candidates[b].separation)
+                {
+                    next = Some(j);
+                }
+            }
+        }
+        let Some(b) = next else {
+            break;
+        };
+        if b < kept {
+            // Back at a corner already taken: the walk has closed.
+            break;
+        }
+        candidates.swap(kept, b);
+        current = flat(&candidates[kept]);
+        kept += 1;
+    }
+    candidates.truncate(kept);
+}
+
+/// Keeps at most four of `candidates`: the corners of their hull in the contact plane (see
+/// [`keep_hull`]), and of more than four of those the deepest, then the ones that spread the
+/// patch widest. Spread is measured in the contact plane (across `normal`), so a point that
+/// is merely higher or lower than another adds nothing; between two points over the same
 /// spot the deeper one is kept.
-fn reduce_points(candidates: &[ContactPoint], normal: Vec3, manifold: &mut Manifold) {
+fn reduce_points(candidates: &mut Vec<ContactPoint>, normal: Vec3, manifold: &mut Manifold) {
+    keep_hull(candidates, normal);
     if candidates.len() <= 4 {
         for c in candidates {
             manifold.push(*c);
@@ -630,13 +743,15 @@ fn separating_axis(
         }
     }
     // A face of B must beat A's best by a hair, an edge pair by more: near-ties would
-    // otherwise flip the normal between steps.
+    // otherwise flip the normal between steps. A triangle's face is the exception: it wins
+    // a near-tie, so a body resting on a mesh is held along the surface's own normal, the
+    // same on every triangle of a flat floor, rather than along its own tilting face.
     let face_bias = Fixed::from_ratio(1, 2000);
     let edge_bias = Fixed::from_ratio(1, 500);
-    let mut threshold = if best.is_some() {
-        best_sep + face_bias
-    } else {
-        Fixed::MIN
+    let mut threshold = match (&best, b.core) {
+        (None, _) => Fixed::MIN,
+        (Some(_), Core::Triangle) => best_sep - face_bias,
+        (Some(_), _) => best_sep + face_bias,
     };
     for i in 0..face_count(b) {
         let (n, offset) = face_plane(b, i, a.center);
@@ -940,6 +1055,8 @@ fn build_manifold(
         next,
         candidates,
     } = s;
+    // Left holding every point of a clipped patch (see `convex_vs_triangles`), empty otherwise.
+    candidates.clear();
     let mut found = *axis;
     let (id_a, normal_a) = supporting_feature(a, found.normal, face_a);
     let (id_b, normal_b) = supporting_feature(b, -found.normal, face_b);
@@ -1300,6 +1417,8 @@ fn convex_vs_triangles(
         clip,
         per_triangle,
         sides,
+        tri_points,
+        tri_ranges,
         merged,
     } = s;
     let Some(proxy) = Proxy::new(convex, &local, buf_a) else {
@@ -1307,6 +1426,8 @@ fn convex_vs_triangles(
     };
     per_triangle.clear();
     sides.clear();
+    tri_points.clear();
+    tri_ranges.clear();
     let mut visit = |tri: &Triangle| {
         let near = Triangle {
             v: [tri.v[0] - shift, tri.v[1] - shift, tri.v[2] - shift],
@@ -1331,6 +1452,16 @@ fn convex_vs_triangles(
         }
         if let Ok(Some(mut m)) = found {
             m.sub = tri.index;
+            // Merging below works from all the points of each triangle's patch: cut to four
+            // per triangle first, a body lying across a seam could lose a corner of its
+            // support to a point on the seam.
+            let from = tri_points.len() as u32;
+            if clip.candidates.is_empty() {
+                tri_points.extend_from_slice(m.points());
+            } else {
+                tri_points.extend_from_slice(&clip.candidates);
+            }
+            tri_ranges.push((tri.index, from, tri_points.len() as u32));
             per_triangle.push(m);
             sides.push(TriangleSide {
                 normal: near.normal,
@@ -1369,35 +1500,58 @@ fn convex_vs_triangles(
             }
         }
     }
+    // Triangle indices are unique, so sorting both lists by them keeps them aligned.
     per_triangle.sort_unstable_by_key(|m| m.sub);
+    tri_ranges.sort_unstable_by_key(|r| r.0);
     let to_world = soup_pose.rotation.to_mat3();
     // Merge triangles that push the same way.
     let same_normal = Fixed::from_ratio(999, 1000);
-    let same_point = Fixed::from_ratio(1, 250_000);
+    // Points on a shared edge come out of both triangles within rounding of each other; points
+    // further apart than that are kept for `keep_hull` to choose among (a corner and a point
+    // two millimetres along its edge are not the same point).
+    let same_point = Fixed::from_bits(8);
     for i in 0..per_triangle.len() {
         if per_triangle[i].count == 0 {
             continue;
         }
         let seed = per_triangle[i];
         merged.clear();
-        merged.extend_from_slice(seed.points());
-        for other in &mut per_triangle[i + 1..] {
+        let (_, from, to) = tri_ranges[i];
+        merged.extend_from_slice(&tri_points[from as usize..to as usize]);
+        for j in i + 1..per_triangle.len() {
+            let other = &mut per_triangle[j];
             if other.count == 0 || other.normal.dot(seed.normal) < same_normal {
                 continue;
             }
-            for p in other.points() {
-                // Neighbouring triangles report the point on their shared edge twice.
-                if !merged
-                    .iter()
-                    .any(|q| (q.point - p.point).length_squared() <= same_point)
-                {
-                    let mut p = *p;
-                    p.feature ^= other.sub.wrapping_mul(0x9E37_79B9);
-                    merged.push(p);
-                }
+            let (_, from, to) = tri_ranges[j];
+            for p in &tri_points[from as usize..to as usize] {
+                let mut p = *p;
+                p.feature ^= other.sub.wrapping_mul(0x9E37_79B9);
+                merged.push(p);
             }
             other.count = 0;
         }
+        // Neighbouring triangles report the points on their shared edges twice: keep one of
+        // each. Sorted along X, a point need only be compared with the kept ones less than
+        // `same_point` before it, so a body over thousands of triangles costs no square.
+        merged.sort_unstable_by_key(|p| (p.point.x, p.point.z, p.point.y, p.feature));
+        let mut kept = 0;
+        for k in 0..merged.len() {
+            let p = merged[k];
+            let duplicate = merged[..kept]
+                .iter()
+                .rev()
+                .take_while(|q| p.point.x - q.point.x <= same_point)
+                .any(|q| {
+                    (q.point.y - p.point.y).abs() <= same_point
+                        && (q.point.z - p.point.z).abs() <= same_point
+                });
+            if !duplicate {
+                merged[kept] = p;
+                kept += 1;
+            }
+        }
+        merged.truncate(kept);
         let mut manifold = Manifold {
             normal: to_world * seed.normal,
             sub: seed.sub,

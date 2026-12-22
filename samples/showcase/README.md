@@ -3,7 +3,8 @@
 The pictures and loops on the engine's front page and website, made by the engine. One binary on
 the app framework (`renew-app`) renders every scene headless through capture mode. The scene
 renderer and its post-processing chain draw the 3D frame; particle effects and the 2D canvas draw
-into the same submission.
+into the same submission. The platformer draws its own frame with the 2D renderer
+(`renew-render2d`).
 
 | Scene | What it shows | Engine features |
 |---|---|---|
@@ -12,11 +13,14 @@ into the same submission.
 | `showroom` | Five glTF sample models on glossy pedestals: a lantern, a boom box, a sci-fi helmet, a toy car, a corset on a stand. | Every map the files carry (base colour, metallic-roughness, normal, occlusion, emissive). A high-dynamic-range studio panorama generated in code is the sky the metals reflect and the source of the ambient light. Two spot lights, one with soft shadows. |
 | `effects` | A fire in the garden's urn on a snowy night. | `renew-particles` inside the renderer's frame: fire, smoke, sparks, snowfall and two light ribbons, depth-tested against the scene. Fifty-one lights: 24 street lamps, 24 fireflies, two shadowed spot lights and the fire's flickering point light. The camera rides a closed Catmull-Rom path from `renew-camera`. |
 | `cycle` | A whole day over the generated landscape. | The sun sets, 24 street lamps fade in with their glow and emissive glass, the moon crosses, the sun rises. Sky, fog, ambient light and bloom follow the sun. Terrain, road, kerbs, lane dashes and scattered trees come from `renew-geom`. |
-| `wrecking` | A 785 kg ball on a 4.46 m rope swings through a brick wall. | `renew-rigid` in Q47.16 fixed point at 64 ticks a second: 62 bricks, a distance joint that can go slack, continuous collision on the ball. 256 ticks end with digest `287cc8b495be1624`, in capture mode and headless. |
+| `wrecking` | A 785 kg ball on a 4.46 m rope swings through a brick wall. | `renew-rigid` in Q47.16 fixed point at 64 ticks a second: 62 bricks, a distance joint that can go slack, continuous collision on the ball. 256 ticks end with the same digest in capture mode and headless. |
 | `day` | The generated landscape in afternoon light. | Chunked terrain, a road swept along a path, Poisson-disc trees and rocks, PBR and cel-shaded props, cascaded shadows, height fog, bloom, ambient occlusion, FXAA. |
 | `night` | The landscape at night. | Fifty lights (24 lamps, 24 fireflies, two shadowed spots), emissive bulbs, additive glow billboards. |
 | `hud` | A heads-up display over the 3D frame. | `renew-canvas`: gradient bars, a clipped minimap that draws the road, cooldown sweeps, a crosshair. |
-| `physics` | A steel ball through a brick wall. | 62 bricks and a ball in fixed point; 192 ticks end with digest `657036584b5b2a90`. |
+| `physics` | A steel ball through a brick wall. | 62 bricks and a ball in fixed point; 192 ticks end with the same digest in capture mode and headless. |
+| `platformer` | A pixel-art level at night: a runner pushes crates, jumps across plank platforms, crosses a rope bridge over a chasm of crystals, climbs a ruin past a beetle and runs through a crystal cave. | `renew-render2d` at 400 x 225, scaled up by whole pixels with a sub-pixel camera that follows the runner: tile layers and sprites with normal maps, 2D point lights (torches, lanterns, crystals, fireflies) with soft occluder shadows, negative lights that keep the moonlight out of the cave, four parallax layers. A `renew-tilemap` map auto-tiled from two 47-tile blob sets; its outlines and one-way platforms become `renew-rigid2d` chains and boxes. The runner is the 2D character mover on a script of runs and jumps; it pushes crates and its weight sags a bridge of fifteen planks on revolute joints. Two creatures share one `renew-ai` behaviour tree: patrol, notice the runner, alert, chase. All art is drawn in code. |
+| `drive` | A buggy does a burnout, launches and slides through the bends of the landscape's road; with `--pad` it slides round and round a cone on a skid pad beside the road. | `renew-vehicle`: a 1050 kg rear-drive buggy with magic-formula tyres, a five-speed gearbox, a locked rear axle and 0.38 m of suspension travel, driven by an autopilot (pure pursuit, speed planned from the road's curvature). Coil-over springs and wishbones stretch every frame and the front wheels steer. Smoke (`renew-particles`) and skid-mark ribbons follow each wheel's skid reading. The terrain is a height field and the road a triangle mesh in the `renew-rigid` world. A trackside camera hands over to a `renew-camera` chase rig; `--camera bend` holds a still camera on the first slide (marks and smoke fade there, so the loop closes) and `--camera cut` cuts from the chase to it. On the pad the driver holds the tail 29 degrees out with the throttle (a PI loop on the slip angle) and the circle with the steering (tracking the turning rate the circle wants); once settled, at 50 ticks a second, every lap takes 5.08 s. A still camera with a long lens watches the whole circle; `--camera sweep` swings it round the cone and back over three laps. |
+| `character` | A wooden mannequin runs a course: stairs, a shuttle platform over a gap, a ramp, two crates to push, a hurdle. | `renew-character`: the kinematic controller and its movement layer over the `renew-rigid` world. Eight 0.2 m steps, a kinematic shuttle moved by `set_kinematic_target`, a 22 degree ramp, 30 kg crates. The figure is posed from the controller every frame: stride from distance walked, two-bone leg IK onto the floor, lean, landing dip, arms forward while pushing. A follow camera on critically damped springs; `--camera stairs` holds a still camera on the stairs. A warm low sun with crisp shadows and ACES tone mapping. |
 
 ## The sample models
 
@@ -48,7 +52,7 @@ CC BY 4.0: [licence text](https://creativecommons.org/licenses/by/4.0/).
 ## Running it
 
 Flags before `--` belong to the app framework (`--shot`, `--shot-every`, `--ticks`, `--tick-rate`,
-`--size`); flags after it belong to the sample (`--scene`, `--loop SECONDS`, `--steady`,
+`--size`); flags after it belong to the sample (`--scene`, `--loop SECONDS`, `--steady`, `--camera`,
 `--assets DIR`). Rendering needs a GPU with Vulkan 1.3.
 
 ```sh
@@ -58,13 +62,25 @@ cargo run -p renew-sample-showcase --release -- --shot hero.png --ticks 64 -- --
 cargo run -p renew-sample-showcase --release -- --shot hero.png --tick-rate 50 --shot-every 1 --ticks 200 -- --scene hero --loop 4
 # the physics scenes without a GPU print the same digest as a capture run
 cargo run -p renew-sample-showcase --release -- --headless --ticks 256 -- --scene wrecking
+# so do the platformer, drive and character scenes
+cargo run -p renew-sample-showcase --release -- --headless --tick-rate 50 --ticks 400 -- --scene platformer
 ```
 
 `--loop` sets the period of `hero`, `toon`, `showroom`, `effects` and `cycle`. Everything in those
 scenes moves on that period: the fox runs a whole number of strides per lap and one lap per period,
 the exhibits turn and return, the camera path closes. The frames of one period therefore loop
 without a seam. Particles do not repeat, so the `effects` loop cross-fades the frames after one
-period into its first frames. `--steady` holds the camera still.
+period into its first frames. `--steady` holds the camera still, in the physics scenes too.
+`platformer`, `drive` and `character` play once from the first tick and ignore `--loop`. Their
+loops do not fade. `drive --pad` circles a cone: once the slide has settled every lap is the
+same, the tyre smoke is drawn from the same random numbers each lap (two smoke emitters a wheel
+take turns, the idle one restarted with the same seed every 5.08 s) and the skid marks last
+exactly two laps, so one lap's frames loop. `drive --camera bend` and `character --camera stairs`
+hold a still camera on a stretch the car or the figure enters and leaves, so the last frame leads
+into the first; the platformer's loop cuts back to an earlier moment; the character lap ends on
+the shot it opens with. Their timings are in seconds, so they play the same at any tick rate; the
+simulation, and so the digest, depends on the rate. Their digests change whenever the physics
+crates do, so none is pinned here.
 
 ## The committed media
 
@@ -73,15 +89,20 @@ period into its first frames. `--steady` holds the camera still.
 | `hero.gif` | `--loop 4 --steady`, 200 frames at 50 a second, shown at 25 | 1.8 MB |
 | `toon.gif` | `--loop 4 --steady`, the same | 1.0 MB |
 | `showroom.gif` | `--loop 5 --steady`, 250 frames, shown at 20 a second | 4.5 MB |
-| `effects.gif` | `--loop 4 --steady`, 330 frames: 100 to light the fire, 200 for the loop, 30 cross-faded into its start; shown at 20 a second | 5.0 MB |
+| `effects.gif` | `--tick-rate 50 --shot-every 3 --ticks 270 -- --loop 3 --steady`: 33 frames to light the fire, 50 for the loop at 16.7 a second, the 5 after them faded into the loop's last frames; 720 wide | 3.9 MB |
 | `cycle.gif` | `--loop 6 --steady --shot-every 2`, 150 frames, shown at 12.5 a second | 4.5 MB |
-| `wrecking.gif` | `--ticks 256 --shot-every 2`, 128 frames at 32 a second, the last 16 cross-faded into the first; shown at 25 | 4.3 MB |
+| `wrecking.gif` | `--shot-every 2 --ticks 280 -- --steady`, 128 frames at 32 a second, shown at 25; the 12 after them faded into the loop's last frames, under a still camera | 3.1 MB |
+| `platformer.gif` | `--size 800x450 --tick-rate 60 --shot-every 3 --ticks 360`, frames 40 to 119 (80 at 20 a second), from the crates to the bridge; the loop cuts back to the start, no blend; 96 colours, no dither | 4.0 MB |
+| `drive.gif` | `--size 1280x720 --tick-rate 50 --shot-every 2 --ticks 3400 -- --pad`, frames 1554 to 1680: one lap, 127 at 25 a second, once the slide has settled; the frame after the last is the first, so the loop has no seam and no blend; 680 wide in 192 colours | 3.8 MB |
+| `character.gif` | `--size 1280x720 --tick-rate 50 --shot-every 2 --ticks 166 -- --camera stairs`, 83 frames at 25 a second, started at frame 15; the frame after the last is the first, so the loop has no seam and no blend | 1.1 MB |
 | `day.webp`, `hud.webp` | 1280 x 720 stills at tick 64 | 0.1 MB |
 
-The GIFs are 800 pixels wide with an ordered dither, encoded with ffmpeg (`palettegen` and
-`paletteuse`). The website's MP4 (H.264) and WebM (VP9) loops come from the same scenes rendered
-without `--steady`, at 1280 x 720 and 50 frames a second (64 for `wrecking`), with the periods the
-site lists beside each video.
+The GIFs are 800 pixels wide (`effects` 720) with an ordered dither, encoded with ffmpeg
+(`palettegen` and `paletteuse`); the platformer's keeps its pixels square, with no dither. Each
+stays near 4 MB or under. Where a loop needs a fade, it sits at the loop's end under a still
+camera, never on the first frame. The website's MP4 (H.264) and WebM (VP9) loops come from the
+same scenes rendered without `--steady`, at 1280 x 720 and 50 frames a second (64 for
+`wrecking`), with the periods the site lists beside each video.
 
 The model scenes view the world through a mirrored view matrix. The engine's projection puts world
 +X on the left of the picture when looking down -Z; the extra mirror restores the usual layout, so
@@ -91,8 +112,9 @@ the lettering on the boom box reads the right way round.
 
 - The sample reads the sample models and nothing else from disk, and writes only what the app
   framework's flags ask for.
-- The physics scenes' simulation uses fixed point only; floats appear when poses go to the
-  renderer. The other scenes have no simulation state, so their digest is zero.
+- The simulation of the physics, platformer, drive and character scenes uses fixed point only;
+  floats appear when poses go to the renderer and in the cameras, which follow the simulated
+  state. The other scenes have no simulation state, so their digest is zero.
 - Every scene is a function of the tick count, so a given `--ticks` always frames the same picture.
   Pictures are not compared bit for bit: rendering is outside the engine's determinism guarantee.
 
