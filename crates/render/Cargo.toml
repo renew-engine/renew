@@ -25,19 +25,19 @@ default = ["present"]
 present = ["renew-rhi/present"]
 
 [dependencies]
-renew-rhi = { version = "0.2.0", path = "../rhi", default-features = false }
-renew-math = { version = "0.2.0", path = "../core/math" }
-renew-mesh = { version = "0.2.0", path = "../mesh" }
-renew-post = { version = "0.2.0", path = "../post" }
-renew-diag = { version = "0.2.0", path = "../core/diag" }
+renew-rhi = { version = "0.3.0", path = "../rhi", default-features = false }
+renew-math = { version = "0.3.0", path = "../core/math" }
+renew-mesh = { version = "0.3.0", path = "../mesh" }
+renew-post = { version = "0.3.0", path = "../post" }
+renew-diag = { version = "0.3.0", path = "../core/diag" }
 
 # The showcase example writes its picture as a PNG.
 [dev-dependencies]
-renew-png = { version = "0.2.0", path = "../png" }
+renew-png = { version = "0.3.0", path = "../png" }
 # The frame test counts heap activity across steady frames.
-renew-memory = { version = "0.2.0", path = "../core/memory" }
+renew-memory = { version = "0.3.0", path = "../core/memory" }
 # The window test opens one small window to run `render_window` for real.
-renew-platform = { version = "0.2.0", path = "../core/platform" }
+renew-platform = { version = "0.3.0", path = "../core/platform" }
 
 # Runs without the test harness: the window loop owns the main thread.
 [[test]]

@@ -52,7 +52,7 @@ net = []
 # Unconditional, not behind the `window` feature: a headless build still
 # needs to name a key, and the whole point of the extraction is that
 # taking the vocabulary does not mean taking a clock.
-renew-event = { version = "0.2.0", path = "../event" }
+renew-event = { version = "0.3.0", path = "../event" }
 
 # Explicit feature selection: both Linux backends and the window-handle
 # interop. Wayland client-side decorations are deliberately OFF — the
@@ -81,7 +81,7 @@ cpal = { version = "=0.18.1", optional = true, default-features = false }
 # Not optional: the file sink in `diag.rs` is part of this crate's
 # always-available surface. The audio seam also uses it, which is why
 # this line used to be optional.
-renew-diag = { version = "0.2.0", path = "../diag" }
+renew-diag = { version = "0.3.0", path = "../diag" }
 
 # Android resolves the same pinned winit with its activity glue compiled
 # in — the NativeActivity flavor: pure Rust, no Java build step (the

@@ -698,7 +698,7 @@ checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 
 [[package]]
 name = "hello-engine"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-frame",
 ]
@@ -1582,7 +1582,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "renew-ai"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
  "renew-nav",
@@ -1591,14 +1591,14 @@ dependencies = [
 
 [[package]]
 name = "renew-anim"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
 ]
 
 [[package]]
 name = "renew-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-asset",
  "renew-assets",
@@ -1628,14 +1628,14 @@ dependencies = [
 
 [[package]]
 name = "renew-asset"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "renew-assets"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-asset",
  "renew-diag",
@@ -1645,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "renew-audio"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-memory",
@@ -1656,7 +1656,7 @@ dependencies = [
 
 [[package]]
 name = "renew-bench"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "criterion",
  "renew-anim",
@@ -1684,7 +1684,7 @@ dependencies = [
 
 [[package]]
 name = "renew-camera"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-math",
@@ -1692,7 +1692,7 @@ dependencies = [
 
 [[package]]
 name = "renew-canvas"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-diag",
  "renew-font",
@@ -1703,7 +1703,7 @@ dependencies = [
 
 [[package]]
 name = "renew-character"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
  "renew-memory",
@@ -1712,7 +1712,7 @@ dependencies = [
 
 [[package]]
 name = "renew-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-asset",
@@ -1729,22 +1729,22 @@ dependencies = [
 
 [[package]]
 name = "renew-csv"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-curve"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-math",
 ]
 
 [[package]]
 name = "renew-diag"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-ecs"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-memory",
@@ -1752,25 +1752,25 @@ dependencies = [
 
 [[package]]
 name = "renew-event"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-fixed"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "renew-font"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-png",
 ]
 
 [[package]]
 name = "renew-frame"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-memory",
@@ -1778,7 +1778,7 @@ dependencies = [
 
 [[package]]
 name = "renew-geom"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-math",
  "renew-mesh",
@@ -1789,7 +1789,7 @@ dependencies = [
 
 [[package]]
 name = "renew-image"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-jpeg",
  "renew-png",
@@ -1797,7 +1797,7 @@ dependencies = [
 
 [[package]]
 name = "renew-input"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-event",
@@ -1805,7 +1805,7 @@ dependencies = [
 
 [[package]]
 name = "renew-jobs"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-diag",
@@ -1815,11 +1815,11 @@ dependencies = [
 
 [[package]]
 name = "renew-jpeg"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-json"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-memory",
@@ -1827,7 +1827,7 @@ dependencies = [
 
 [[package]]
 name = "renew-l10n"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-csv",
  "renew-json",
@@ -1835,14 +1835,14 @@ dependencies = [
 
 [[package]]
 name = "renew-math"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "renew-mcp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-assets",
  "renew-cli",
@@ -1852,14 +1852,14 @@ dependencies = [
 
 [[package]]
 name = "renew-memory"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "renew-mesh"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-json",
@@ -1869,7 +1869,7 @@ dependencies = [
 
 [[package]]
 name = "renew-model"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-anim",
  "renew-fixed",
@@ -1882,11 +1882,11 @@ dependencies = [
 
 [[package]]
 name = "renew-mp3"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-nav"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
  "renew-rng",
@@ -1894,7 +1894,7 @@ dependencies = [
 
 [[package]]
 name = "renew-net"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-fixed",
@@ -1904,7 +1904,7 @@ dependencies = [
 
 [[package]]
 name = "renew-particles"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-curve",
@@ -1916,7 +1916,7 @@ dependencies = [
 
 [[package]]
 name = "renew-physics2d"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-ecs",
@@ -1925,7 +1925,7 @@ dependencies = [
 
 [[package]]
 name = "renew-physics3d"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-ecs",
@@ -1934,7 +1934,7 @@ dependencies = [
 
 [[package]]
 name = "renew-platform"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cpal",
  "raw-window-handle",
@@ -1945,14 +1945,14 @@ dependencies = [
 
 [[package]]
 name = "renew-png"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "renew-post"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-math",
  "renew-memory",
@@ -1962,7 +1962,7 @@ dependencies = [
 
 [[package]]
 name = "renew-render"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-diag",
  "renew-math",
@@ -1976,7 +1976,7 @@ dependencies = [
 
 [[package]]
 name = "renew-render2d"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-image",
@@ -1987,7 +1987,7 @@ dependencies = [
 
 [[package]]
 name = "renew-render3d"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-memory",
@@ -1996,7 +1996,7 @@ dependencies = [
 
 [[package]]
 name = "renew-replay"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-event",
  "renew-trace",
@@ -2004,7 +2004,7 @@ dependencies = [
 
 [[package]]
 name = "renew-rhi"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ash",
  "ash-window",
@@ -2017,7 +2017,7 @@ dependencies = [
 
 [[package]]
 name = "renew-rigid"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
  "renew-physics3d",
@@ -2025,14 +2025,14 @@ dependencies = [
 
 [[package]]
 name = "renew-rigid2d"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
 ]
 
 [[package]]
 name = "renew-rng"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-memory",
@@ -2040,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "renew-sample-chess"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-platform",
  "renew-sample-chess-rules",
@@ -2048,14 +2048,14 @@ dependencies = [
 
 [[package]]
 name = "renew-sample-chess-rules"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-frame",
 ]
 
 [[package]]
 name = "renew-sample-cube"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-camera",
@@ -2073,7 +2073,7 @@ dependencies = [
 
 [[package]]
 name = "renew-sample-cube-world"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
  "renew-frame",
@@ -2083,7 +2083,7 @@ dependencies = [
 
 [[package]]
 name = "renew-sample-glide"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-audio",
  "renew-event",
@@ -2106,7 +2106,7 @@ dependencies = [
 
 [[package]]
 name = "renew-sample-glide-world"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-ecs",
  "renew-frame",
@@ -2116,7 +2116,7 @@ dependencies = [
 
 [[package]]
 name = "renew-sample-hello-triangle"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-frame",
  "renew-math",
@@ -2128,7 +2128,7 @@ dependencies = [
 
 [[package]]
 name = "renew-sample-input-echo"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-frame",
  "renew-input",
@@ -2139,7 +2139,7 @@ dependencies = [
 
 [[package]]
 name = "renew-sample-leap"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
  "renew-platform",
@@ -2148,7 +2148,7 @@ dependencies = [
 
 [[package]]
 name = "renew-sample-leap-world"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-ecs",
  "renew-fixed",
@@ -2159,7 +2159,7 @@ dependencies = [
 
 [[package]]
 name = "renew-sample-showcase"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-ai",
  "renew-anim",
@@ -2186,7 +2186,7 @@ dependencies = [
 
 [[package]]
 name = "renew-save"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-json",
  "renew-platform",
@@ -2194,7 +2194,7 @@ dependencies = [
 
 [[package]]
 name = "renew-scene"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-ecs",
@@ -2204,7 +2204,7 @@ dependencies = [
 
 [[package]]
 name = "renew-snapshot"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-math",
@@ -2213,14 +2213,14 @@ dependencies = [
 
 [[package]]
 name = "renew-tilemap"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
 ]
 
 [[package]]
 name = "renew-tilemap-import"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
  "renew-json",
@@ -2230,7 +2230,7 @@ dependencies = [
 
 [[package]]
 name = "renew-trace"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-memory",
@@ -2238,7 +2238,7 @@ dependencies = [
 
 [[package]]
 name = "renew-ui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-fixed",
@@ -2248,7 +2248,7 @@ dependencies = [
 
 [[package]]
 name = "renew-ui-render"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-canvas",
@@ -2263,7 +2263,7 @@ dependencies = [
 
 [[package]]
 name = "renew-vehicle"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
  "renew-memory",
@@ -2272,7 +2272,7 @@ dependencies = [
 
 [[package]]
 name = "renew-volume"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "renew-fixed",
@@ -2282,11 +2282,11 @@ dependencies = [
 
 [[package]]
 name = "renew-vorbis"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-world"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-ecs",
  "renew-fixed",
@@ -2636,7 +2636,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vk-fault-layer"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ash",
 ]

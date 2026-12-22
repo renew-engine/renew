@@ -23,14 +23,14 @@ extension_points = []
 # sweep against one cell at a time — the candidates come from the lattice
 # rather than from a broadphase, which is what a uniform grid makes free.
 [dependencies]
-renew-fixed = { version = "0.2.0", path = "../fixed" }
+renew-fixed = { version = "0.3.0", path = "../fixed" }
 # default-features = false: the sweep needs the geometry — box against
 # box, and when — and has no bodies to name. Its cells are its own. The
 # default would bring the collider world and, through it, the entity
 # storage into every consumer of a voxel volume, which is how a removability
 # cell found this: a volume that cannot be built without the ECS is not a
 # storage crate.
-renew-physics3d = { version = "0.2.0", path = "../physics3d", default-features = false }
+renew-physics3d = { version = "0.3.0", path = "../physics3d", default-features = false }
 
 # Property tests for arbitrary write sequences — the containers row of the
 # testing table — and the counting allocator for the allocation gate, which

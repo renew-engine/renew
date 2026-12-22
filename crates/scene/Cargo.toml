@@ -26,8 +26,8 @@ simulation = true
 # crate. One would make the GPU cell strip the hierarchy, so the
 # engine's own evidence would read "no parenting without a GPU".
 [dependencies]
-renew-ecs = { version = "0.2.0", path = "../ecs" }
-renew-fixed = { version = "0.2.0", path = "../fixed" }
+renew-ecs = { version = "0.3.0", path = "../ecs" }
+renew-fixed = { version = "0.3.0", path = "../fixed" }
 
 # The propagation is a relation over arbitrary trees, which is the
 # testing table's row for properties rather than examples. The counting

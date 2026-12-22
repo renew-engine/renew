@@ -20,8 +20,8 @@ extension_points = []
 simulation = true
 
 [dependencies]
-renew-fixed = { version = "0.2.0", path = "../fixed" }
-renew-physics3d = { version = "0.2.0", path = "../physics3d", default-features = false }
+renew-fixed = { version = "0.3.0", path = "../fixed" }
+renew-physics3d = { version = "0.3.0", path = "../physics3d", default-features = false }
 
 [lints]
 workspace = true

@@ -77,15 +77,19 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "renew-asset"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-audio"
-version = "0.2.0"
+version = "0.3.0"
+dependencies = [
+ "renew-mp3",
+ "renew-vorbis",
+]
 
 [[package]]
 name = "renew-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-asset",
  "renew-audio",
@@ -101,23 +105,23 @@ dependencies = [
 
 [[package]]
 name = "renew-diag"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-event"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-fixed"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-font"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-frame"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-fuzz"
@@ -137,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "renew-image"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-jpeg",
  "renew-png",
@@ -145,27 +149,31 @@ dependencies = [
 
 [[package]]
 name = "renew-jpeg"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-json"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-math"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-mesh"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-json",
  "renew-math",
 ]
 
 [[package]]
+name = "renew-mp3"
+version = "0.3.0"
+
+[[package]]
 name = "renew-nav"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
  "renew-rng",
@@ -173,14 +181,15 @@ dependencies = [
 
 [[package]]
 name = "renew-net"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "renew-fixed",
  "renew-frame",
 ]
 
 [[package]]
 name = "renew-platform"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-diag",
  "renew-event",
@@ -188,15 +197,15 @@ dependencies = [
 
 [[package]]
 name = "renew-png"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-rng"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-save"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-json",
  "renew-platform",
@@ -204,15 +213,19 @@ dependencies = [
 
 [[package]]
 name = "renew-trace"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "renew-ui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "renew-fixed",
  "renew-frame",
 ]
+
+[[package]]
+name = "renew-vorbis"
+version = "0.3.0"
 
 [[package]]
 name = "shlex"

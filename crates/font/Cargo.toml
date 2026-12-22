@@ -22,7 +22,7 @@ simulation = false
 [dependencies]
 
 [dev-dependencies]
-renew-png = { version = "0.2.0", path = "../png" }
+renew-png = { version = "0.3.0", path = "../png" }
 
 [lints]
 workspace = true
