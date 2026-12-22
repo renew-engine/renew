@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Physics: deterministic fixed-point rigid bodies | renew game engine</title>
-<meta name="description" content="renew-rigid: 3D rigid-body physics in Q47.16 fixed point that reproduces bit for bit, with eight collider shapes, joints including a driven six-axis joint, queries, events and continuous collision.">
+<meta name="description" content="Simulate 2D and 3D rigid bodies in fixed point. Move a capsule over stairs and platforms or drive a vehicle with suspension and tyre grip.">
 <link rel="canonical" href="https://renew-engine.github.io/renew/features/physics.html">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -13,14 +13,14 @@
 <meta property="og:site_name" content="renew">
 <meta property="og:url" content="https://renew-engine.github.io/renew/features/physics.html">
 <meta property="og:title" content="Physics: deterministic fixed-point rigid bodies">
-<meta property="og:description" content="renew-rigid: 3D rigid-body physics in Q47.16 fixed point that reproduces bit for bit, with eight collider shapes, joints including a driven six-axis joint, queries, events and continuous collision.">
+<meta property="og:description" content="Simulate 2D and 3D rigid bodies in fixed point. Move a capsule over stairs and platforms or drive a vehicle with suspension and tyre grip.">
 <meta property="og:image" content="https://renew-engine.github.io/renew/og/physics.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Physics: deterministic fixed-point rigid bodies">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Physics: deterministic fixed-point rigid bodies">
-<meta name="twitter:description" content="renew-rigid: 3D rigid-body physics in Q47.16 fixed point that reproduces bit for bit, with eight collider shapes, joints including a driven six-axis joint, queries, events and continuous collision.">
+<meta name="twitter:description" content="Simulate 2D and 3D rigid bodies in fixed point. Move a capsule over stairs and platforms or drive a vehicle with suspension and tyre grip.">
 <meta name="twitter:image" content="https://renew-engine.github.io/renew/og/physics.png">
 <link rel="icon" href="../favicon.ico" sizes="48x48">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
@@ -70,20 +70,21 @@
 <main id="main">
 <article class="page"><div class="text">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Features</a> / <span>Physics</span></nav>
-<h1>Physics: deterministic fixed-point rigid bodies</h1>
+<h1>Fixed-point physics in 2D and 3D</h1>
 <p class="lead">Rigid-body dynamics in Q47.16 fixed point. The same calls in the same order give the same World::digest() on every machine, and a cloned world replays identically, which rollback and lockstep networking need.</p>
 </div>
 <div class="wide"><figure class="shot "><img src="../media/physics.webp" width="1280" height="720" loading="lazy" decoding="async" alt="A steel ball breaking through a brick wall, bricks tumbling across a checkered floor"></figure></div>
 <div class="text">
 <h2>What exists</h2>
-<ul class="ticks"><li>Dynamic, kinematic and static bodies with mass and inertia computed from colliders; damping, gravity scale, axis locks, speed caps.</li><li>Colliders: sphere, capsule, box, cylinder, convex hull, triangle mesh, height field and plane, combined into compounds.</li><li>Materials with friction, restitution, combine rules, rolling and spinning resistance; layers, masks, groups and sensors.</li><li>A substepped solver with sleeping islands and continuous collision for fast bodies.</li><li>Joints: fixed, spherical, hinge, prismatic, distance and a six-axis joint with an angular drive; breakable joints.</li><li>Articulated figures for physically driven characters and ragdolls.</li><li>Ray casts, shape casts, overlaps and closest-point queries; contact and trigger events in a defined order.</li><li>2D and 3D collision detection (renew-physics2d, renew-physics3d) for games that need only collisions.</li></ul>
+<ul class="ticks"><li>Dynamic, kinematic and static bodies with mass and inertia computed from colliders; damping, gravity scale, axis locks, speed caps.</li><li>Colliders: sphere, capsule, box, cylinder, convex hull, triangle mesh, height field and plane, combined into compounds.</li><li>Materials with friction, restitution, combine rules, rolling and spinning resistance; layers, masks, groups and sensors.</li><li>A substepped solver with sleeping islands and continuous collision for fast bodies.</li><li>Joints: fixed, spherical, hinge, prismatic, distance and a six-axis joint with an angular drive; breakable joints.</li><li>Articulated figures for physically driven characters and ragdolls.</li><li>Ray casts, shape casts, overlaps and closest-point queries; contact and trigger events in a defined order.</li><li>2D and 3D collision detection (renew-physics2d, renew-physics3d) for games that need only collisions.</li><li>A capsule controller steps up stairs, rides moving platforms and pushes dynamic bodies.</li><li>A vehicle model combines suspension and tyre forces with a drivetrain, gearbox and differential.</li><li><a href="2d.html">2D rigid bodies</a> include terrain chains, joints, continuous collision and a character mover.</li></ul>
 <h2>Not there yet</h2>
-<ul><li>Character controllers and vehicles.</li><li>2D rigid-body dynamics.</li><li>Soft bodies and cloth.</li><li>Separate static and dynamic friction, and rotational tunnelling protection in continuous collision.</li></ul>
+<ul><li>Soft bodies and cloth.</li><li>Separate static and dynamic friction, and rotational tunnelling protection in continuous collision.</li></ul>
 <h2>Status</h2>
-<p>renew-rigid is new in this release; the collision crates and fixed-point maths are established. renew as a whole is in early development; APIs change between releases.</p>
+<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-rigid --open</code> from the repository for the current API. Links to docs.rs cover earlier published versions.</p>
 <h2>Crates</h2>
-<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/rigid"><code>renew-rigid</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/physics3d"><code>renew-physics3d</code></a> · <a href="https://docs.rs/renew-physics3d">API</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/physics2d"><code>renew-physics2d</code></a> · <a href="https://docs.rs/renew-physics2d">API</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/fixed"><code>renew-fixed</code></a> · <a href="https://docs.rs/renew-fixed">API</a></li></ul>
+<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/rigid"><code>renew-rigid</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/physics3d"><code>renew-physics3d</code></a> · <a href="https://docs.rs/renew-physics3d">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/physics2d"><code>renew-physics2d</code></a> · <a href="https://docs.rs/renew-physics2d">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/fixed"><code>renew-fixed</code></a> · <a href="https://docs.rs/renew-fixed">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/rigid2d"><code>renew-rigid2d</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/character"><code>renew-character</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/vehicle"><code>renew-vehicle</code></a></li></ul>
 <h2>Try it</h2><pre><code>cargo run -p renew-sample-showcase --release -- --shot crash.png --ticks 120 -- --scene physics</code></pre>
+<p>Watch the <a href="../showcase.html">platformer, character controller and vehicle</a> in the showcase.</p>
 <p class="more"><a href="./">All feature areas</a></p>
 </div></article>
 </main>

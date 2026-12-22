@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>renew: a free, open-source deterministic game engine in Rust</title>
-<meta name="description" content="renew is a free, open-source game engine in Rust with deterministic fixed-point simulation, Vulkan rendering, physics, animation, navigation and UI, a command line with JSON output and an MCP server.">
+<meta name="description" content="renew is a free, open-source Rust game engine with fixed-point physics, 2D and 3D rendering, game AI, multiplayer, audio, a JSON command line and an MCP server.">
 <link rel="canonical" href="https://renew-engine.github.io/renew/">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -13,14 +13,14 @@
 <meta property="og:site_name" content="renew">
 <meta property="og:url" content="https://renew-engine.github.io/renew/">
 <meta property="og:title" content="renew: a free, open-source deterministic game engine in Rust">
-<meta property="og:description" content="renew is a free, open-source game engine in Rust with deterministic fixed-point simulation, Vulkan rendering, physics, animation, navigation and UI, a command line with JSON output and an MCP server.">
+<meta property="og:description" content="renew is a free, open-source Rust game engine with fixed-point physics, 2D and 3D rendering, game AI, multiplayer, audio, a JSON command line and an MCP server.">
 <meta property="og:image" content="https://renew-engine.github.io/renew/og/home.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="renew, a free and open-source game engine in Rust">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="renew: a free, open-source deterministic game engine in Rust">
-<meta name="twitter:description" content="renew is a free, open-source game engine in Rust with deterministic fixed-point simulation, Vulkan rendering, physics, animation, navigation and UI, a command line with JSON output and an MCP server.">
+<meta name="twitter:description" content="renew is a free, open-source Rust game engine with fixed-point physics, 2D and 3D rendering, game AI, multiplayer, audio, a JSON command line and an MCP server.">
 <meta name="twitter:image" content="https://renew-engine.github.io/renew/og/home.png">
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -60,13 +60,13 @@
    },
    "runtimePlatform": "Rust 1.97 or newer",
    "license": "https://www.apache.org/licenses/LICENSE-2.0",
-   "version": "0.1.1",
+   "version": "0.3.0",
    "author": {
     "@type": "Organization",
     "name": "renew-engine",
     "url": "https://github.com/renew-engine"
    },
-   "keywords": "game engine, Rust, open source, deterministic simulation, fixed point, lockstep, Vulkan, PBR, physics, animation, navigation, CLI, headless, AI coding assistants"
+   "keywords": "game engine, Rust, open source, deterministic simulation, fixed point, lockstep, Vulkan, PBR, physics, animation, navigation, tile maps, game AI, multiplayer, rollback, CLI, headless, AI coding assistants"
   },
   {
    "@type": "SoftwareApplication",
@@ -75,7 +75,7 @@
    "applicationCategory": "DeveloperApplication",
    "applicationSubCategory": "Game engine",
    "operatingSystem": "Windows, Linux, macOS",
-   "softwareVersion": "0.1.1",
+   "softwareVersion": "0.3.0",
    "license": "https://www.apache.org/licenses/LICENSE-2.0",
    "offers": {
     "@type": "Offer",
@@ -109,7 +109,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wide bar">
-    <a class="brand" href="" aria-label="renew home"><svg class="lockup" viewBox="0 0 207.4 34.7" width="104" height="17.4" aria-hidden="true" focusable="false"><defs><clipPath id="b1"><circle cx="67" cy="76" r="28.5"/></clipPath><clipPath id="b2"><circle cx="205" cy="76" r="28.5"/></clipPath></defs><g transform="translate(-4.42,-4.42)" fill="none" stroke="currentColor"><g transform="scale(0.68)" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round"><path d="M10,44 L10,22 A12,12 0 0 1 22,10 L42,10 A12,12 0 0 1 54,22 L54,42 A12,12 0 0 1 42,54 L32,54 A8,8 0 0 1 24,46 L24,26"/></g><g transform="translate(54.1,7.51) scale(0.5)" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"><g transform="translate(0,-47.5)"><path d="M4.5,47.5 V104.5"/><path d="M4.5,76 A24,24 0 0 1 28.5,52"/><path d="M43,76 H100" clip-path="url(#b1)"/><path d="M91,76 A24,24 0 1 0 86.66,89.77"/><path d="M114,104.5 V74 A22,22 0 0 1 158,74 V104.5"/><path d="M181,76 H238" clip-path="url(#b2)"/><path d="M229,76 A24,24 0 1 0 224.66,89.77"/><path d="M249,49 L264.5,92.5 L280,58.4 L295.5,92.5 L311,49"/></g></g></g></svg></a>
+    <a class="brand" href="./" aria-label="renew home"><svg class="lockup" viewBox="0 0 207.4 34.7" width="104" height="17.4" aria-hidden="true" focusable="false"><defs><clipPath id="b1"><circle cx="67" cy="76" r="28.5"/></clipPath><clipPath id="b2"><circle cx="205" cy="76" r="28.5"/></clipPath></defs><g transform="translate(-4.42,-4.42)" fill="none" stroke="currentColor"><g transform="scale(0.68)" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round"><path d="M10,44 L10,22 A12,12 0 0 1 22,10 L42,10 A12,12 0 0 1 54,22 L54,42 A12,12 0 0 1 42,54 L32,54 A8,8 0 0 1 24,46 L24,26"/></g><g transform="translate(54.1,7.51) scale(0.5)" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"><g transform="translate(0,-47.5)"><path d="M4.5,47.5 V104.5"/><path d="M4.5,76 A24,24 0 0 1 28.5,52"/><path d="M43,76 H100" clip-path="url(#b1)"/><path d="M91,76 A24,24 0 1 0 86.66,89.77"/><path d="M114,104.5 V74 A22,22 0 0 1 158,74 V104.5"/><path d="M181,76 H238" clip-path="url(#b2)"/><path d="M229,76 A24,24 0 1 0 224.66,89.77"/><path d="M249,49 L264.5,92.5 L280,58.4 L295.5,92.5 L311,49"/></g></g></g></svg></a>
     <nav aria-label="Main"><ul><li><a href="features/">Features</a></li><li><a href="showcase.html">Showcase</a></li><li><a href="ai-assistants.html">AI assistants</a></li><li><a href="benchmarks.html">Benchmarks</a></li><li><a href="determinism.html">Determinism</a></li><li><a href="getting-started.html">Get started</a></li><li><a href="faq.html">FAQ</a></li><li><a href="https://github.com/renew-engine/renew">GitHub</a></li></ul></nav>
     <button id="theme" class="theme" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
   </div>
@@ -126,19 +126,22 @@
 </section>
 
 <section class="band"><div class="text">
-  <div class="status"><p><strong>Early development.</strong> The published crates are at 0.1.1, APIs change without notice, and no crate has reached <code>stable</code> maturity. Everything on this site exists in the repository and runs. Pages say where a feature is partial.</p></div>
+  <div class="status"><p><strong>Early development.</strong> This site covers the <a href="https://github.com/renew-engine/renew/releases/tag/v0.3.0">0.3.0 source release</a>. The 27 crates published on crates.io remain at 0.1.1. APIs can change and no crate has reached <code>stable</code> maturity.</p></div>
 </div><div class="wide">
   <h2 class="label">Main features</h2>
   <div class="trio">
-    <div><h3>Deterministic simulation</h3><p>Q47.16 fixed-point arithmetic, a fixed timestep over integer nanoseconds, a defined iteration order and seeded randomness. On every commit, CI compares simulation digests from five targets with each other. <a href="determinism.html">How it works</a>.</p></div>
+    <div><h3>Deterministic simulation</h3><p>Q47.16 fixed-point arithmetic, a fixed timestep over integer nanoseconds, a defined iteration order and seeded randomness. CI compares 21 digests across five targets, including six gameplay histories. <a href="determinism.html">How it works</a>.</p></div>
     <div><h3>Command line and MCP server</h3><p>One <code>renew</code> binary builds, tests, runs, screenshots, records, replays, benchmarks and packs assets, headless, with <code>--json</code> on every command. The <code>renew-mcp</code> server gives AI coding assistants the same operations. <a href="ai-assistants.html">Using renew with an AI assistant</a>.</p></div>
-    <div><h3>Modular crates</h3><p>49 crates for rendering, physics, animation, navigation, UI, audio, input, assets and saves. You can leave any crate outside the five-crate core out of a build.</p></div>
+    <div><h3>Modular crates</h3><p>The 0.3.0 source contains 57 engine crates. Five form the core and 52 are optional. CI runs 119 dependency checks.</p></div>
   </div>
 </div></section>
 
 <section class="band"><div class="wide">
   <h2 class="label">Showcase</h2>
   <div class="gallery">
+    <figure class="shot "><img src="media/platformer.webp" width="1280" height="720" loading="lazy" decoding="async" alt="A torchlit pixel-art platformer with a hooded runner and stone platforms"><figcaption><b>2D platformer.</b> Lit tiles, a jointed bridge and enemies on patrol.</figcaption></figure>
+    <figure class="shot "><img src="media/character.webp" width="1280" height="720" loading="lazy" decoding="async" alt="A wooden mannequin on a course with stairs and a moving platform"><figcaption><b>Character controller.</b> Stairs, moving platforms and dynamic crates.</figcaption></figure>
+    <figure class="shot "><img src="media/drive.webp" width="1280" height="720" loading="lazy" decoding="async" alt="A blue rally buggy circling a cone on a skid pad"><figcaption><b>Vehicle.</b> Suspension, steering and tyre slip.</figcaption></figure>
     <figure class="shot "><img src="media/night.webp" width="1280" height="720" loading="lazy" decoding="async" alt="The landscape at night: street lamps glowing with bloom, fireflies over the garden, spot lights and blue fog"><figcaption><b>Night.</b> Fifty lights, emissive bulbs and bloom.</figcaption></figure>
     <figure class="shot "><img src="media/physics.webp" width="1280" height="720" loading="lazy" decoding="async" alt="A steel ball smashing through a brick wall, bricks scattering"><figcaption><b>Physics.</b> Fixed-point rigid bodies at 64 ticks a second.</figcaption></figure>
     <figure class="shot "><img src="media/hud.webp" width="1280" height="720" loading="lazy" decoding="async" alt="A HUD over the landscape: vitals, a minimap, ability slots with cooldowns, a crosshair"><figcaption><b>HUD.</b> The 2D canvas over the finished 3D frame.</figcaption></figure>
@@ -148,7 +151,7 @@
 
 <section class="band"><div class="wide">
   <h2 class="label">Features</h2>
-  <div class="cards"><a class="card" href="features/rendering.html"><h3>Rendering</h3><p>Forward+ HDR over Vulkan: PBR and cel materials, cascaded shadows, clustered lights, sky, fog and a full post-processing chain.</p></a><a class="card" href="features/physics.html"><h3>Physics</h3><p>Fixed-point 3D rigid bodies: eight collider shapes, joints, queries, events and continuous collision, reproducible bit for bit.</p></a><a class="card" href="features/animation.html"><h3>Animation</h3><p>Fixed-point skeletal animation: clips, blending, state machines, inverse kinematics, physics hand-over and retargeting.</p></a><a class="card" href="features/navigation.html"><h3>Navigation</h3><p>A*, jump-point search, flow fields, navigation-mesh baking and crowds with local avoidance, all deterministic.</p></a><a class="card" href="features/ui.html"><h3>2D, UI and text</h3><p>A GPU vector canvas, a UI framework with layout, themes and gamepad navigation, and TrueType/OpenType text.</p></a><a class="card" href="features/world.html"><h3>Gameplay objects</h3><p>Entities, queries, change detection, events, a 3D hierarchy and an ordered per-tick schedule.</p></a><a class="card" href="features/audio.html"><h3>Audio</h3><p>Voices, 3D sound with Doppler, a bus graph with effects and ducking, synthesis, streaming and music.</p></a><a class="card" href="features/input.html"><h3>Input</h3><p>Keyboard, mouse and gamepads as named actions, with rebinding, players, and record and replay.</p></a><a class="card" href="features/content.html"><h3>Assets and data</h3><p>glTF, OBJ, STL and PLY import; PNG, JPEG, WebP, EXR and more; hot reload, packs, saves and localisation.</p></a><a class="card" href="features/procedural.html"><h3>Procedural and effects</h3><p>Primitives, paths, sweeps, terrain and scattering; easing, springs and noise; particles, trails and ribbons.</p></a><a class="card" href="features/app.html"><h3>App framework</h3><p>One game type, three ways to run: windowed, headless with a digest, or capture mode writing PNGs.</p></a><a class="card" href="determinism.html"><h3>Simulation core</h3><p>Q47.16 fixed point, a fixed timestep over integer nanoseconds, seeded random streams, and input recording and replay.</p></a></div>
+  <div class="cards"><a class="card" href="features/rendering.html"><h3>Rendering</h3><p>Forward+ HDR over Vulkan: PBR and cel materials, cascaded shadows, clustered lights, sky, fog and a full post-processing chain.</p></a><a class="card" href="features/physics.html"><h3>Physics</h3><p>Simulate 2D and 3D rigid bodies in fixed point. Move a capsule over stairs and platforms or drive a vehicle with suspension and tyre grip.</p></a><a class="card" href="features/2d.html"><h3>2D worlds</h3><p>Build a level with Tiled or LDtk, light it with normal-mapped sprites and give it fixed-point rigid bodies.</p></a><a class="card" href="features/animation.html"><h3>Animation</h3><p>Fixed-point skeletal animation: clips, blending, state machines, inverse kinematics, physics hand-over and retargeting.</p></a><a class="card" href="features/navigation.html"><h3>Navigation</h3><p>A*, jump-point search, flow fields, navigation-mesh baking and crowds with local avoidance, all deterministic.</p></a><a class="card" href="features/ai.html"><h3>Game AI</h3><p>Build agents with behaviour trees, hierarchical state machines, utility scores, goal planning and perception.</p></a><a class="card" href="features/ui.html"><h3>2D, UI and text</h3><p>A GPU vector canvas, a UI framework with layout, themes and gamepad navigation, and TrueType/OpenType text.</p></a><a class="card" href="features/world.html"><h3>Gameplay objects</h3><p>Entities, queries, change detection, events, a 3D hierarchy and an ordered per-tick schedule.</p></a><a class="card" href="features/audio.html"><h3>Audio</h3><p>Play WAV, MP3 and Ogg Vorbis, stream music, position voices in 3D and route them through buses with effects and ducking.</p></a><a class="card" href="features/input.html"><h3>Input</h3><p>Keyboard, mouse and gamepads as named actions, with rebinding, players, and record and replay.</p></a><a class="card" href="features/content.html"><h3>Assets and data</h3><p>glTF, OBJ, STL and PLY import; PNG, JPEG, WebP, EXR and more; hot reload, packs, saves and localisation.</p></a><a class="card" href="features/procedural.html"><h3>Procedural and effects</h3><p>Primitives, paths, sweeps, terrain and scattering; easing, springs and noise; particles, trails and ribbons.</p></a><a class="card" href="features/app.html"><h3>App framework</h3><p>One game type, three ways to run: windowed, headless with a digest, or capture mode writing PNGs.</p></a><a class="card" href="features/multiplayer.html"><h3>Multiplayer</h3><p>Exchange inputs in lockstep or send snapshots from a server. Predict local movement, reconcile corrections and replay late inputs.</p></a><a class="card" href="determinism.html"><h3>Simulation core</h3><p>Q47.16 fixed point, a fixed timestep over integer nanoseconds, seeded random streams, and input recording and replay.</p></a></div>
   <p class="more"><a href="features/">Every area, with what exists and what does not yet</a></p>
 </div></section>
 
@@ -166,7 +169,7 @@ cargo run --bin renew -- modules --json</code></pre>
 </div></section>
 <section class="band"><div class="text">
 <h2 class="label">Benchmarks</h2>
-<p>Medians from the engine's own criterion benchmark suite on an Intel Core i7-14700K with 64 GB of RAM under Windows 11. The <a href="benchmarks.html">benchmarks page</a> lists every number with its spread, the machine and the method.</p>
+<p>Medians measured on 15 December 2026, before 0.3.0, from the engine's own criterion benchmark suite on an Intel Core i7-14700K with 64 GB of RAM under Windows 11. The <a href="benchmarks.html">benchmarks page</a> lists every number with its spread, the machine and the method.</p>
 <div class="tablewrap"><table><thead><tr><th>Benchmark</th><th class="n">Median</th></tr></thead><tbody><tr><td>Physics step, 100 resting boxes</td><td class="n">391.4 µs</td></tr><tr><td>Physics step, 400 resting boxes</td><td class="n">1.73 ms</td></tr><tr><td>A* path across a 256 x 256 grid</td><td class="n">5.88 ms</td></tr><tr><td>Crowd tick, 400 agents</td><td class="n">568.8 µs</td></tr><tr><td>Animation tick, 100 characters x 60 joints</td><td class="n">712.8 µs</td></tr><tr><td>Canvas page, 2,700 primitives (recording)</td><td class="n">125.1 µs</td></tr><tr><td>PNG decode, 1024 x 1024 RGBA</td><td class="n">41.53 ms</td></tr><tr><td>Audio mix, 64 voices, 21.3 ms block</td><td class="n">511.6 µs</td></tr></tbody></table></div>
 </div></section>
 <section class="band"><div class="text">
@@ -174,7 +177,7 @@ cargo run --bin renew -- modules --json</code></pre>
   <dl class="faq">
     <dt>Is renew free?</dt><dd>Yes. It is open source under Apache-2.0, free for commercial use, with no royalties.</dd>
     <dt>Is it ready for a production game?</dt><dd>No. It is in early development and APIs change between releases.</dd>
-    <dt>Which platforms?</dt><dd>Windows, Linux and macOS run the full test suite; Android and iOS compile and pass the determinism check on an emulator and a simulator.</dd>
+    <dt>Which platforms?</dt><dd>CI runs the workspace suite on Windows, Linux and macOS. Mobile determinism checks run on an Android emulator and an iOS simulator.</dd>
   </dl>
   <p class="more"><a href="faq.html">All questions</a></p>
 </div></section>

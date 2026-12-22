@@ -76,13 +76,13 @@
 
 <div class="text">
 <h2>What exists</h2>
-<ul class="ticks"><li>A* over any graph, incremental and budgeted per tick; bidirectional Dijkstra; distance fields toward goal sets.</li><li>A path service that queues requests with priorities and cancellation and works through them on a budget.</li><li>Grids with per-cell costs and dynamic obstacles, jump-point search, flow fields and path smoothing.</li><li>Waypoint graphs with precomputed next-hop tables.</li><li>Navigation meshes with a voxel baker, area costs and string-pulled paths.</li><li>Crowds with local avoidance, separation, walls and stuck detection, on a grid or a navigation mesh.</li></ul>
+<ul class="ticks"><li>A* over any graph, incremental and budgeted per tick; bidirectional Dijkstra; distance fields toward goal sets.</li><li>A path service that queues requests with priorities and cancellation and works through them on a budget.</li><li>Grids with per-cell costs and dynamic obstacles, jump-point search, flow fields and path smoothing.</li><li>Waypoint graphs with precomputed next-hop tables.</li><li>Navigation meshes with a voxel baker, area costs and string-pulled paths.</li><li>Crowds with local avoidance, separation, walls and stuck detection, on a grid or a navigation mesh.</li><li>Use <a href="ai.html">game AI</a> to decide when to patrol or pursue a target. Navigation handles the route.</li></ul>
 <h2>Not there yet</h2>
 <ul><li>Hierarchical grid search.</li><li>Contour simplification and a separate height-detail mesh in the baker.</li><li>A saved file format for meshes, grids or tables.</li></ul>
 <h2>Status</h2>
-<p>New in this release. renew as a whole is in early development; APIs change between releases.</p>
+<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-nav --open</code> from the repository for the current API. Links to docs.rs cover earlier published versions.</p>
 <h2>Crates</h2>
-<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/nav"><code>renew-nav</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/fixed"><code>renew-fixed</code></a> · <a href="https://docs.rs/renew-fixed">API</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/rng"><code>renew-rng</code></a> · <a href="https://docs.rs/renew-rng">API</a></li></ul>
+<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/nav"><code>renew-nav</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/fixed"><code>renew-fixed</code></a> · <a href="https://docs.rs/renew-fixed">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/rng"><code>renew-rng</code></a> · <a href="https://docs.rs/renew-rng">API 0.1.1</a></li></ul>
 
 <p class="more"><a href="./">All feature areas</a></p>
 </div></article>

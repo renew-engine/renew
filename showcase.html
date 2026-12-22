@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Showcase: scenes rendered by renew | renew game engine</title>
-<meta name="description" content="Scenes rendered headless by the renew game engine: a skinned glTF character, a toon look, a PBR showroom, particle effects at night, a procedural world from day to night and a fixed-point wrecking ball, with the commands that make them.">
+<meta name="description" content="Watch nine scenes rendered by renew, including a 2D platformer, a character controller and a drifting buggy. Each clip includes a command to capture the scene.">
 <link rel="canonical" href="https://renew-engine.github.io/renew/showcase.html">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -13,14 +13,14 @@
 <meta property="og:site_name" content="renew">
 <meta property="og:url" content="https://renew-engine.github.io/renew/showcase.html">
 <meta property="og:title" content="Showcase: scenes rendered by renew">
-<meta property="og:description" content="Scenes rendered headless by the renew game engine: a skinned glTF character, a toon look, a PBR showroom, particle effects at night, a procedural world from day to night and a fixed-point wrecking ball, with the commands that make them.">
+<meta property="og:description" content="Watch nine scenes rendered by renew, including a 2D platformer, a character controller and a drifting buggy. Each clip includes a command to capture the scene.">
 <meta property="og:image" content="https://renew-engine.github.io/renew/og/showcase.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="renew, a free and open-source game engine in Rust">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Showcase: scenes rendered by renew">
-<meta name="twitter:description" content="Scenes rendered headless by the renew game engine: a skinned glTF character, a toon look, a PBR showroom, particle effects at night, a procedural world from day to night and a fixed-point wrecking ball, with the commands that make them.">
+<meta name="twitter:description" content="Watch nine scenes rendered by renew, including a 2D platformer, a character controller and a drifting buggy. Each clip includes a command to capture the scene.">
 <meta name="twitter:image" content="https://renew-engine.github.io/renew/og/showcase.png">
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -52,7 +52,7 @@
   {
    "@type": "CollectionPage",
    "name": "Showcase: scenes rendered by renew",
-   "description": "Scenes rendered headless by the renew game engine: a skinned glTF character, a toon look, a PBR showroom, particle effects at night, a procedural world from day to night and a fixed-point wrecking ball, with the commands that make them.",
+   "description": "Watch nine scenes rendered by renew, including a 2D platformer, a character controller and a drifting buggy. Each clip includes a command to capture the scene.",
    "url": "https://renew-engine.github.io/renew/showcase.html",
    "inLanguage": "en",
    "hasPart": [
@@ -63,6 +63,30 @@
      "contentUrl": "https://renew-engine.github.io/renew/media/hero.mp4",
      "thumbnailUrl": "https://renew-engine.github.io/renew/media/hero.webp",
      "uploadDate": "2026-12-15"
+    },
+    {
+     "@type": "VideoObject",
+     "name": "renew showcase: 2D platformer",
+     "description": "A torch lights up the runner and the tiles as the camera follows the action. The runner pushes crates and crosses a rope bridge built from fifteen jointed planks in renew-rigid2d. Two creatures share a renew-ai behaviour tree that switches from patrol to pursuit. renew-render2d draws the scene at 400 x 225, with four parallax layers, normal maps and soft shadows.",
+     "contentUrl": "https://renew-engine.github.io/renew/media/platformer.mp4",
+     "thumbnailUrl": "https://renew-engine.github.io/renew/media/platformer.webp",
+     "uploadDate": "2026-12-22"
+    },
+    {
+     "@type": "VideoObject",
+     "name": "renew showcase: Character controller",
+     "description": "A wooden mannequin climbs stairs, rides a moving platform, pushes crates and jumps a hurdle. renew-character moves a capsule through the fixed-point world. The distance walked sets the stride, and two-bone inverse kinematics puts each foot on the ground.",
+     "contentUrl": "https://renew-engine.github.io/renew/media/character.mp4",
+     "thumbnailUrl": "https://renew-engine.github.io/renew/media/character.webp",
+     "uploadDate": "2026-12-22"
+    },
+    {
+     "@type": "VideoObject",
+     "name": "renew showcase: Vehicle",
+     "description": "A rear-wheel-drive buggy holds a power slide for three laps. renew-vehicle models the suspension, tyres, five-speed gearbox and locked rear axle. Each wheel reports its own skid, which controls the smoke and the marks on the road. Omit --pad to drive on the landscape road.",
+     "contentUrl": "https://renew-engine.github.io/renew/media/drive.mp4",
+     "thumbnailUrl": "https://renew-engine.github.io/renew/media/drive.webp",
+     "uploadDate": "2026-12-22"
     },
     {
      "@type": "VideoObject",
@@ -83,10 +107,10 @@
     {
      "@type": "VideoObject",
      "name": "renew showcase: Particle effects",
-     "description": "Fire, smoke, sparks, snowfall and two light ribbons from renew-particles, drawn inside the scene renderer's frame and depth-tested against it. Fifty-one lights: 24 street lamps, 24 fireflies, two shadowed spot lights and the fire's flickering point light. The camera rides a closed Catmull-Rom path from renew-camera.",
+     "description": "renew-particles draws fire, smoke, sparks, falling snow and two ribbons of light. Scene depth hides particles behind solid objects as the camera follows a closed path. The fire, 24 lamps, 24 fireflies and two spotlights light the scene.",
      "contentUrl": "https://renew-engine.github.io/renew/media/effects.mp4",
      "thumbnailUrl": "https://renew-engine.github.io/renew/media/effects.webp",
-     "uploadDate": "2026-12-15"
+     "uploadDate": "2026-12-22"
     },
     {
      "@type": "VideoObject",
@@ -99,10 +123,10 @@
     {
      "@type": "VideoObject",
      "name": "renew showcase: Physics",
-     "description": "A 785 kg ball on a 4.46 m rope joint and 62 bricks, simulated by renew-rigid in Q47.16 fixed point at 64 ticks a second. After 256 ticks the world's digest is 287cc8b495be1624, the same headless and rendered.",
+     "description": "A 785 kg ball swings into a wall of 62 bricks. renew-rigid simulates the bodies and the rope joint in Q47.16 fixed point at 64 ticks a second. The camera stays still so you can follow the falling bricks.",
      "contentUrl": "https://renew-engine.github.io/renew/media/wrecking.mp4",
      "thumbnailUrl": "https://renew-engine.github.io/renew/media/wrecking.webp",
-     "uploadDate": "2026-12-15"
+     "uploadDate": "2026-12-22"
     }
    ]
   }
@@ -113,7 +137,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wide bar">
-    <a class="brand" href="" aria-label="renew home"><svg class="lockup" viewBox="0 0 207.4 34.7" width="104" height="17.4" aria-hidden="true" focusable="false"><defs><clipPath id="b1"><circle cx="67" cy="76" r="28.5"/></clipPath><clipPath id="b2"><circle cx="205" cy="76" r="28.5"/></clipPath></defs><g transform="translate(-4.42,-4.42)" fill="none" stroke="currentColor"><g transform="scale(0.68)" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round"><path d="M10,44 L10,22 A12,12 0 0 1 22,10 L42,10 A12,12 0 0 1 54,22 L54,42 A12,12 0 0 1 42,54 L32,54 A8,8 0 0 1 24,46 L24,26"/></g><g transform="translate(54.1,7.51) scale(0.5)" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"><g transform="translate(0,-47.5)"><path d="M4.5,47.5 V104.5"/><path d="M4.5,76 A24,24 0 0 1 28.5,52"/><path d="M43,76 H100" clip-path="url(#b1)"/><path d="M91,76 A24,24 0 1 0 86.66,89.77"/><path d="M114,104.5 V74 A22,22 0 0 1 158,74 V104.5"/><path d="M181,76 H238" clip-path="url(#b2)"/><path d="M229,76 A24,24 0 1 0 224.66,89.77"/><path d="M249,49 L264.5,92.5 L280,58.4 L295.5,92.5 L311,49"/></g></g></g></svg></a>
+    <a class="brand" href="./" aria-label="renew home"><svg class="lockup" viewBox="0 0 207.4 34.7" width="104" height="17.4" aria-hidden="true" focusable="false"><defs><clipPath id="b1"><circle cx="67" cy="76" r="28.5"/></clipPath><clipPath id="b2"><circle cx="205" cy="76" r="28.5"/></clipPath></defs><g transform="translate(-4.42,-4.42)" fill="none" stroke="currentColor"><g transform="scale(0.68)" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round"><path d="M10,44 L10,22 A12,12 0 0 1 22,10 L42,10 A12,12 0 0 1 54,22 L54,42 A12,12 0 0 1 42,54 L32,54 A8,8 0 0 1 24,46 L24,26"/></g><g transform="translate(54.1,7.51) scale(0.5)" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"><g transform="translate(0,-47.5)"><path d="M4.5,47.5 V104.5"/><path d="M4.5,76 A24,24 0 0 1 28.5,52"/><path d="M43,76 H100" clip-path="url(#b1)"/><path d="M91,76 A24,24 0 1 0 86.66,89.77"/><path d="M114,104.5 V74 A22,22 0 0 1 158,74 V104.5"/><path d="M181,76 H238" clip-path="url(#b2)"/><path d="M229,76 A24,24 0 1 0 224.66,89.77"/><path d="M249,49 L264.5,92.5 L280,58.4 L295.5,92.5 L311,49"/></g></g></g></svg></a>
     <nav aria-label="Main"><ul><li><a href="features/">Features</a></li><li><a href="showcase.html" aria-current="page">Showcase</a></li><li><a href="ai-assistants.html">AI assistants</a></li><li><a href="benchmarks.html">Benchmarks</a></li><li><a href="determinism.html">Determinism</a></li><li><a href="getting-started.html">Get started</a></li><li><a href="faq.html">FAQ</a></li><li><a href="https://github.com/renew-engine/renew">GitHub</a></li></ul></nav>
     <button id="theme" class="theme" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
   </div>
@@ -122,12 +146,21 @@
 <section class="page"><div class="text">
 <p class="eyebrow">Showcase</p>
 <h1>Scenes rendered by the engine</h1>
-<p class="lead">Every scene here is rendered headless by <a href="https://github.com/renew-engine/renew/tree/main/samples/showcase"><code>samples/showcase</code></a> through the app framework's capture mode, the scene renderer and its post-processing chain. Nothing is painted over or composited.</p>
-<p>Each video is one seamless loop at 1280 x 720 and 50 frames a second (64 for the physics scene), encoded as H.264 and VP9. The character and the showroom use public glTF sample models that <code>fetch-assets.sh</code> downloads and checks against pinned SHA-256 hashes; they are credited at the end of this page. Run any command below from a clone of the repository to make the same frames.</p>
+<p class="lead">These nine scenes run in <a href="https://github.com/renew-engine/renew/tree/main/samples/showcase"><code>samples/showcase</code></a>. Each command captures PNG frames from the game without opening a window.</p>
+<p>Run the commands from the 0.3.0 source tree. The clips show selected frames at 1280 x 720 and 50 frames a second (64 for the wrecking ball). The animated glTF character and the showroom use the models credited below. Run <code>fetch-assets.sh</code> in the sample directory to download them and check their hashes first.</p>
 </div></section>
 <section class="scene"><div class="wide"><video class="shot" autoplay muted loop playsinline preload="metadata" width="1280" height="720" poster="media/hero.webp" aria-label="A low-poly red fox runs laps across a sunlit lawn at golden hour, with conifers and long tree shadows behind it"><source src="media/hero.webm" type="video/webm"><source src="media/hero.mp4" type="video/mp4"></video></div><div class="text">
 <h2>Animated character</h2><p>A skinned glTF fox runs laps at golden hour. <code>renew-model</code> uploads its mesh, material and texture, turns its node hierarchy into a fixed-point <code>renew-anim</code> skeleton and samples the run clip into a skinning palette every frame. Four soft shadow cascades, height fog, bloom, ambient occlusion, depth of field that follows the fox, ACES tone mapping. The fox runs a whole number of strides per lap, so the loop has no seam.</p>
 <pre><code>cargo run -p renew-sample-showcase --release -- --shot hero.png --tick-rate 50 --shot-every 1 --ticks 200 -- --scene hero --loop 4</code></pre></div></section>
+<section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/platformer.webp" aria-label="A pixel-art night level: a hooded runner pushes a stack of crates, jumps across plank platforms past a green slime, crosses a sagging rope bridge over a chasm lit by glowing crystals, climbs through a torch-lit stone ruin past a charging beetle and runs on through a crystal cave"><source src="media/platformer.webm" type="video/webm"><source src="media/platformer.mp4" type="video/mp4"></video></div><div class="text">
+<h2>2D platformer</h2><p>A torch lights up the runner and the tiles as the camera follows the action. The runner pushes crates and crosses a rope bridge built from fifteen jointed planks in <code>renew-rigid2d</code>. Two creatures share a <code>renew-ai</code> behaviour tree that switches from patrol to pursuit. <code>renew-render2d</code> draws the scene at 400 x 225, with four parallax layers, normal maps and soft shadows.</p>
+<pre><code>cargo run -p renew-sample-showcase --release -- --shot platformer.png --size 1600x900 --tick-rate 50 --shot-every 1 --ticks 905 -- --scene platformer</code></pre></div></section>
+<section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/character.webp" aria-label="A wooden artist's mannequin climbs a flight of steps, rides a yellow shuttle platform across a gap, pushes a wooden crate off a ledge, walks down a ramp, pushes a second crate across a tiled floor and jumps a low red hurdle"><source src="media/character.webm" type="video/webm"><source src="media/character.mp4" type="video/mp4"></video></div><div class="text">
+<h2>Character controller</h2><p>A wooden mannequin climbs stairs, rides a moving platform, pushes crates and jumps a hurdle. <code>renew-character</code> moves a capsule through the fixed-point world. The distance walked sets the stride, and two-bone inverse kinematics puts each foot on the ground.</p>
+<pre><code>cargo run -p renew-sample-showcase --release -- --shot character.png --tick-rate 50 --shot-every 1 --ticks 1300 -- --scene character</code></pre></div></section>
+<section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/drive.webp" aria-label="A blue rally buggy with a roll cage slides sideways round and round an orange cone on a concrete skid pad beside a country road, its tail held out and its rear tyres smoking and laying dark rings of skid marks, while the camera swings slowly round the pad and back"><source src="media/drive.webm" type="video/webm"><source src="media/drive.mp4" type="video/mp4"></video></div><div class="text">
+<h2>Vehicle</h2><p>A rear-wheel-drive buggy holds a power slide for three laps. <code>renew-vehicle</code> models the suspension, tyres, five-speed gearbox and locked rear axle. Each wheel reports its own skid, which controls the smoke and the marks on the road. Omit <code>--pad</code> to drive on the landscape road.</p>
+<pre><code>cargo run -p renew-sample-showcase --release -- --shot drive.png --tick-rate 50 --shot-every 1 --ticks 3870 -- --scene drive --pad --camera sweep</code></pre></div></section>
 <section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/toon.webp" aria-label="The same fox and lawn cel-shaded, with flat bands of light and dark ink outlines on the fox and the trees"><source src="media/toon.webm" type="video/webm"><source src="media/toon.mp4" type="video/mp4"></video></div><div class="text">
 <h2>Toon shading</h2><p>The same shot cel-shaded: two light bands and a rim light over the fox's own texture, ink outlines on the fox and the land, and the post chain's outline pass from depth and normals.</p>
 <pre><code>cargo run -p renew-sample-showcase --release -- --shot toon.png --tick-rate 50 --shot-every 1 --ticks 200 -- --scene toon --loop 4</code></pre></div></section>
@@ -135,14 +168,14 @@
 <h2>PBR showroom</h2><p>Five glTF sample models with every map their files carry: base colour, metallic-roughness, normal, occlusion and emissive. A high-dynamic-range studio panorama generated in code is the sky the metal reflects and the source of the ambient light. A soft-shadowed key spot light and a cool rim light.</p>
 <pre><code>cargo run -p renew-sample-showcase --release -- --shot showroom.png --tick-rate 50 --shot-every 1 --ticks 400 -- --scene showroom --loop 8</code></pre></div></section>
 <section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/effects.webp" aria-label="A fire burns in a stone urn at night while snow falls, sparks and smoke rise and two blue light ribbons circle the urn"><source src="media/effects.webm" type="video/webm"><source src="media/effects.mp4" type="video/mp4"></video></div><div class="text">
-<h2>Particle effects</h2><p>Fire, smoke, sparks, snowfall and two light ribbons from <code>renew-particles</code>, drawn inside the scene renderer's frame and depth-tested against it. Fifty-one lights: 24 street lamps, 24 fireflies, two shadowed spot lights and the fire's flickering point light. The camera rides a closed Catmull-Rom path from <code>renew-camera</code>.</p>
+<h2>Particle effects</h2><p><code>renew-particles</code> draws fire, smoke, sparks, falling snow and two ribbons of light. Scene depth hides particles behind solid objects as the camera follows a closed path. The fire, 24 lamps, 24 fireflies and two spotlights light the scene.</p>
 <pre><code>cargo run -p renew-sample-showcase --release -- --shot effects.png --tick-rate 50 --shot-every 1 --ticks 530 -- --scene effects --loop 8</code></pre></div></section>
 <section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/cycle.webp" aria-label="A generated landscape with a winding road, trees and a garden passes from afternoon through sunset to a lamp-lit night and back to day"><source src="media/cycle.webm" type="video/webm"><source src="media/cycle.mp4" type="video/mp4"></video></div><div class="text">
 <h2>Procedural world, day to night</h2><p>Terrain, a road swept along a path with kerbs and lane dashes, and trees and rocks scattered by Poisson disc, all generated by <code>renew-geom</code>. Over one period the sun sets, 24 street lamps fade in, the moon crosses and the sun rises. Sky, fog, ambient light and bloom follow the sun.</p>
 <pre><code>cargo run -p renew-sample-showcase --release -- --shot cycle.png --tick-rate 50 --shot-every 1 --ticks 600 -- --scene cycle --loop 12</code></pre></div></section>
 <section class="scene"><div class="wide"><video class="shot" muted loop playsinline controls preload="none" width="1280" height="720" poster="media/wrecking.webp" aria-label="A steel wrecking ball on a rope swings through a brick wall and the bricks tumble onto a checkered floor"><source src="media/wrecking.webm" type="video/webm"><source src="media/wrecking.mp4" type="video/mp4"></video></div><div class="text">
-<h2>Physics</h2><p>A 785 kg ball on a 4.46 m rope joint and 62 bricks, simulated by <code>renew-rigid</code> in Q47.16 fixed point at 64 ticks a second. After 256 ticks the world's digest is <code>287cc8b495be1624</code>, the same headless and rendered.</p>
-<pre><code>cargo run -p renew-sample-showcase --release -- --shot wrecking.png --shot-every 1 --ticks 384 -- --scene wrecking</code></pre></div></section>
+<h2>Physics</h2><p>A 785 kg ball swings into a wall of 62 bricks. <code>renew-rigid</code> simulates the bodies and the rope joint in Q47.16 fixed point at 64 ticks a second. The camera stays still so you can follow the falling bricks.</p>
+<pre><code>cargo run -p renew-sample-showcase --release -- --shot wrecking.png --shot-every 1 --ticks 384 -- --scene wrecking --steady</code></pre></div></section>
 <section class="scene"><div class="text">
 <h2>Models and licences</h2>
 <p>The character and the showroom use models from the <a href="https://github.com/KhronosGroup/glTF-Sample-Assets">Khronos glTF Sample Assets</a> at commit <code>6927e3f72051</code>. They are not part of the repository. The Fox's rigging, animation and glTF conversion are under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, credited in the table below. Everything else shown is generated in code by the engine.</p>

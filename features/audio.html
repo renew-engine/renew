@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Audio: voices, 3D sound, buses and effects | renew game engine</title>
-<meta name="description" content="renew-audio: an audio engine with voices, 3D positioning, a bus graph with effects and ducking, synthesis, streaming and music, mixed with no allocation on the audio thread.">
+<meta name="description" content="Play WAV, MP3 and Ogg Vorbis, stream music, position voices in 3D and route them through buses with effects and ducking.">
 <link rel="canonical" href="https://renew-engine.github.io/renew/features/audio.html">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -13,14 +13,14 @@
 <meta property="og:site_name" content="renew">
 <meta property="og:url" content="https://renew-engine.github.io/renew/features/audio.html">
 <meta property="og:title" content="Audio: voices, 3D sound, buses and effects">
-<meta property="og:description" content="renew-audio: an audio engine with voices, 3D positioning, a bus graph with effects and ducking, synthesis, streaming and music, mixed with no allocation on the audio thread.">
+<meta property="og:description" content="Play WAV, MP3 and Ogg Vorbis, stream music, position voices in 3D and route them through buses with effects and ducking.">
 <meta property="og:image" content="https://renew-engine.github.io/renew/og/audio.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Audio: voices, 3D sound, buses and effects">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Audio: voices, 3D sound, buses and effects">
-<meta name="twitter:description" content="renew-audio: an audio engine with voices, 3D positioning, a bus graph with effects and ducking, synthesis, streaming and music, mixed with no allocation on the audio thread.">
+<meta name="twitter:description" content="Play WAV, MP3 and Ogg Vorbis, stream music, position voices in 3D and route them through buses with effects and ducking.">
 <meta name="twitter:image" content="https://renew-engine.github.io/renew/og/audio.png">
 <link rel="icon" href="../favicon.ico" sizes="48x48">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
@@ -70,20 +70,21 @@
 <main id="main">
 <article class="page"><div class="text">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Features</a> / <span>Audio</span></nav>
-<h1>Audio: voices, 3D sound, buses and effects</h1>
+<h1>Audio playback, streaming and 3D sound</h1>
 <p class="lead">An audio engine split into a game-side handle and an audio-thread renderer. It can run against a real device or offline, deterministically, with no device at all.</p>
 </div>
 
 <div class="text">
 <h2>What exists</h2>
-<ul class="ticks"><li>Voices with volume, pan, pitch, looping, loop regions, fades and seeking; a voice budget with virtual voices.</li><li>3D positioning for speakers or headphones, with distance attenuation and Doppler.</li><li>A bus graph with sends, effects, ducking, pause and slow motion per bus.</li><li>Synthesis and procedural generators, streaming, sound containers and a music player.</li><li>WAV reading (PCM and float) and offline rendering for tests and tools.</li></ul>
+<ul class="ticks"><li>Voices with volume, pan, pitch, looping, loop regions, fades and seeking; a voice budget with virtual voices.</li><li>3D positioning for speakers or headphones, with distance attenuation and Doppler.</li><li>A bus graph with sends, effects, ducking, pause and slow motion per bus.</li><li>Synthesis and procedural generators, streaming, sound containers and a music player.</li><li>WAV reading (PCM and float) and offline rendering for tests and tools.</li><li>Load MP3 and Ogg Vorbis files into clips or stream them. The game thread decodes compressed audio before the audio thread mixes it.</li></ul>
 <h2>Not there yet</h2>
-<ul><li>Compressed formats: no Ogg Vorbis, MP3 or FLAC decoder yet, only the seam they plug into.</li><li>Surround output (5.1, 7.1) and measured-HRTF convolution.</li><li>Per-voice effect chains beyond a low-pass filter.</li></ul>
+<ul><li>FLAC and Opus decoding.</li><li>Surround output (5.1, 7.1) and measured-HRTF convolution.</li><li>Per-voice effect chains beyond a low-pass filter.</li></ul>
 <h2>Status</h2>
-<p>Established and extended in this release. renew as a whole is in early development; APIs change between releases.</p>
+<p>This page describes the 0.3.0 source. APIs can change. Run <code>cargo doc -p renew-audio --open</code> from the repository for the current API. Links to docs.rs cover earlier published versions.</p>
 <h2>Crates</h2>
-<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/audio"><code>renew-audio</code></a> · <a href="https://docs.rs/renew-audio">API</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/core/platform"><code>renew-platform</code></a> · <a href="https://docs.rs/renew-platform">API</a></li></ul>
+<ul class="crates"><li><a href="https://github.com/renew-engine/renew/tree/main/crates/audio"><code>renew-audio</code></a> · <a href="https://docs.rs/renew-audio">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/core/platform"><code>renew-platform</code></a> · <a href="https://docs.rs/renew-platform">API 0.1.1</a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/mp3"><code>renew-mp3</code></a></li><li><a href="https://github.com/renew-engine/renew/tree/main/crates/vorbis"><code>renew-vorbis</code></a></li></ul>
 
+<h2>Try it</h2><pre><code>cargo test -p renew-audio -p renew-mp3 -p renew-vorbis</code></pre>
 <p class="more"><a href="./">All feature areas</a></p>
 </div></article>
 </main>
