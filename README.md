@@ -31,7 +31,7 @@ Apache-2.0.
 | Features | rendering, physics, animation, navigation, UI, audio, input, assets, saves, procedural geometry |
 | Tooling | the `renew` CLI (`--json` on every command), the `renew-mcp` MCP server, project templates with `AGENTS.md` |
 | Platforms | Windows, Linux and macOS; the simulation also runs on Android and iOS |
-| Status | early development, version 0.2.0, no editor |
+| Status | early development, version 0.3.0, no editor |
 
 > [!IMPORTANT]
 > **Early development.** The published crates are at 0.1.1, APIs change without notice, and no
@@ -147,7 +147,7 @@ game in one file.
 
 An AI coding assistant can build a game with renew and check its own work without anyone watching
 the screen. This is what the project means by *AI-first*: every operation works headless, from the
-command line, with machine-readable output. The engine itself has no AI features.
+command line, with machine-readable output. For in-game decision making, see [renew-ai](crates/ai/README.md).
 
 | An assistant needs | renew gives it |
 |---|---|
@@ -179,34 +179,34 @@ Client configuration for project files, JSON maps, command-line clients and TOML
 
 ## Features
 
-In the status column, *established* crates have been in the tree since the first releases and are
-covered by the CI matrix described [below](#the-engine). *New* crates landed in this release, are
-at `bootstrap` maturity and have their own tests, and are not yet in that matrix.
+All engine crates are covered by the [removability checks](#the-engine). The [release notes](RELEASES.md)
+list changes by version.
 
-| Area | What exists | Crates | Status |
-|---|---|---|---|
-| Rendering | Forward+ HDR renderer over Vulkan: metallic-roughness PBR and a cel model with outlines; a sun with cascaded shadows; point and spot lights with optional shadows; sky, fog, GPU skinning, instancing, billboards, debug drawing, render targets and extra views. Sprites and plain indexed geometry for simpler renderers. | `render` `rhi` `render2d` `render3d` `camera` | new (`render`); established |
-| Post-processing | Exposure, bloom, light streaks, tone mapping, grading and LUTs, vignette, grain, FXAA, sharpening, ambient occlusion, ink outlines, fog, depth of field, motion blur, stylised looks. | `post` | new |
-| 2D, UI and text | A GPU vector canvas (shapes, gradients, images, text, clipping); a UI framework with flex, grid and anchor layout, themes, a widget set and gamepad navigation; TrueType and OpenType fonts with distance-field text and layout. | `canvas` `ui` `ui-render` `font` | new (`canvas`, `font`); established |
-| Physics | Fixed-point 3D rigid bodies: eight collider shapes, joints including a driven six-axis joint, queries, events, continuous collision. 2D and 3D collision detection for simpler games. | `rigid` `physics2d` `physics3d` | new (`rigid`); established |
-| Animation | Fixed-point skeletal animation: clips, blending, layers, a state-machine graph, inverse kinematics, physics hand-over, retargeting. | `anim` | new |
-| Navigation and AI movement | A*, jump-point search, flow fields, waypoint graphs, navigation-mesh baking and crowds with local avoidance, all deterministic. | `nav` | new |
-| Gameplay objects | A world of entities and components with queries, change detection, events, a 3D hierarchy and an ordered schedule; sparse-set storage and transform propagation underneath. | `world` `ecs` `scene` | new (`world`); established |
-| Procedural content | Over twenty primitives, paths and sweeps, extrusion and lathes, mesh operations, simplification and LOD chains, terrain, scattering, a triangle BVH; easing, curves, springs, tweens and noise. | `geom` `curve` | new |
-| Particles and effects | Modular emitters, forces, collision, sub-emitters, trails and ribbons, effects saved as data, and a renderer for them. | `particles` | established, extended |
-| Input | Keyboard, mouse and gamepads (Windows and Linux) mapped to named actions, with rebinding, players and a per-tick command. | `input` `event` | established, extended |
-| Audio | Voices, 3D positioning, a bus graph with effects and ducking, synthesis, streaming and music; WAV files. | `audio` | established, extended |
-| Assets and content | Model import (glTF 2.0 with skins and animation, OBJ, STL, PLY); image decoding (PNG, JPEG, WebP, TGA, BMP, HDR, OpenEXR, QOI, DDS and more) with mip chains and BC compression; asset loading with handles and hot reload; content-addressed packs. | `mesh` `image` `jpeg` `png` `assets` `asset` | new (`image`, `jpeg`, `assets`); established |
-| Data | Save files with compression, checksums, atomic writes and migrations; CSV; JSON reading and writing; localisation with plural rules and formatting. | `save` `csv` `json` `l10n` | new (`save`, `csv`, `l10n`); established |
-| Simulation core | Q47.16 fixed-point maths, a fixed-timestep loop over integer nanoseconds, seeded random streams, voxel volumes, input traces with record and replay, lockstep datagrams. | `fixed` `frame` `rng` `volume` `trace` `replay` `net` `snapshot` `jobs` | established |
-| Application | The runner a game starts from: windowed, headless and capture modes, plugins, screens, pacing, record and replay. | `app` | new |
+| Area | What exists | Crates |
+|---|---|---|
+| Rendering | Forward+ HDR renderer over Vulkan: metallic-roughness PBR and a cel model with outlines; a sun with cascaded shadows; point and spot lights with optional shadows; sky, fog, GPU skinning, instancing, billboards, debug drawing, render targets and extra views. Lit 2D sprites and tiles, normal maps, parallax layers and shadows. | `render` `rhi` `render2d` `render3d` `camera` |
+| Post-processing | Exposure, bloom, light streaks, tone mapping, grading and LUTs, vignette, grain, FXAA, sharpening, ambient occlusion, ink outlines, fog, depth of field, motion blur, stylised looks. | `post` |
+| 2D, UI and text | A GPU vector canvas (shapes, gradients, images, text, clipping); a UI framework with flex, grid and anchor layout, themes, a widget set and gamepad navigation; TrueType and OpenType fonts with distance-field text and layout. | `canvas` `ui` `ui-render` `font` |
+| Physics | Fixed-point 3D rigid bodies: eight collider shapes, joints including a driven six-axis joint, queries, events, continuous collision. 2D rigid bodies, joints, continuous collision and a character mover. | `rigid` `rigid2d` `physics2d` `physics3d` |
+| Movement | Character movement over stairs, slopes and moving platforms. Vehicles with suspension, tyre forces, gears and differentials. | `character` `vehicle` |
+| Tile maps | Terrain painting, animated tiles, collision geometry and imports from Tiled and LDtk. | `tilemap` `tilemap-import` |
+| Decision making | Behaviour trees, utility selection, hierarchical state machines, goal planning, perception and group coordination. | `ai` |
+| Animation | Fixed-point skeletal animation: clips, blending, layers, a state-machine graph, inverse kinematics, physics hand-over, retargeting. | `anim` |
+| Navigation and AI movement | A*, jump-point search, flow fields, waypoint graphs, navigation-mesh baking and crowds with local avoidance, all deterministic. | `nav` |
+| Gameplay objects | A world of entities and components with queries, change detection, events, a 3D hierarchy and an ordered schedule; sparse-set storage and transform propagation underneath. | `world` `ecs` `scene` |
+| Procedural content | Over twenty primitives, paths and sweeps, extrusion and lathes, mesh operations, simplification and LOD chains, terrain, scattering, a triangle BVH; easing, curves, springs, tweens and noise. | `geom` `curve` |
+| Particles and effects | Modular emitters, forces, collision, sub-emitters, trails and ribbons, effects saved as data, and a renderer for them. | `particles` |
+| Input | Keyboard, mouse and gamepads (Windows and Linux) mapped to named actions, with rebinding, players and a per-tick command. | `input` `event` |
+| Audio | Voices, 3D positioning, a bus graph with effects and ducking, synthesis, streaming and music. WAV, Ogg Vorbis and MP3 decoding. | `audio` `vorbis` `mp3` |
+| Assets and content | Model import (glTF 2.0 with skins and animation, OBJ, STL, PLY); image decoding (PNG, JPEG, WebP, TGA, BMP, HDR, OpenEXR, QOI, DDS and more) with mip chains and BC compression; asset loading with handles and hot reload; content-addressed packs. | `mesh` `image` `jpeg` `png` `assets` `asset` |
+| Data | Save files with compression, checksums, atomic writes and migrations; CSV; JSON reading and writing; localisation with plural rules and formatting. | `save` `csv` `json` `l10n` |
+| Simulation core | Q47.16 fixed-point maths, a fixed-timestep loop over integer nanoseconds, seeded random streams, voxel volumes, input traces with record and replay. | `fixed` `frame` `rng` `volume` `trace` `replay` `jobs` |
+| Networking | Lockstep, client and server connections, delta replication, snapshot interpolation, prediction, reconciliation and rollback. | `net` `snapshot` |
+| Application | The runner a game starts from: windowed, headless and capture modes, plugins, screens, pacing, record and replay. | `app` |
 
-Not there yet: an editor; a scripting language (games are written in Rust); character
-controllers and vehicles; 2D rigid-body dynamics; a finished path from an imported, skinned and
-animated model to the screen (`renew-model` is work in progress, so import, animation and
-rendering are joined by hand today); Ogg Vorbis audio; networking beyond inputs-only lockstep;
-temporal anti-aliasing, MSAA in the scene renderer, light probes and compute passes;
-right-to-left and complex-script text. Each crate's README lists its own gaps.
+Games are written in Rust. The engine has no editor or scripting language yet. Rendering gaps
+include temporal anti-aliasing, light probes and compute passes. Text layout does not yet support
+right-to-left or complex scripts. Each crate's README lists its own limits.
 
 ## Deterministic simulation
 
@@ -225,7 +225,7 @@ four rules provide it:
 
 ```console
 $ cargo run --bin renew -- determinism --emit windows.json
-wrote 15 digests for windows/x86_64 to windows.json
+wrote 21 digests for windows/x86_64 to windows.json
 ```
 
 ```jsonc
@@ -238,7 +238,7 @@ wrote 15 digests for windows/x86_64 to windows.json
     "chess/play-60/digest": "0x6bf0be22d95711ee",
     "cube/build-900/digest": "0xce632722e5698fa1",
     "cube/patrol-600/digest": "0x29559b5af5e634d2"
-    // 12 more, in key order
+    // 18 more, in key order
   }
 }
 ```
@@ -247,12 +247,12 @@ On every commit, CI writes this file on five targets (Windows, Linux and macOS o
 Android emulator and an iOS simulator) and compares the targets with each other. A digest that
 differs on any target fails the build. A digest compared only with a value committed to the
 repository would show that one machine repeats itself, which is weaker evidence. The pinned set
-covers the established samples (chess, cube, glide, leap, lockstep networking and the UI menu).
-The newer simulation crates (`world`, `rigid`, `anim`, `nav`) follow the same rules, enforced by
-lints, and are not in the pinned set yet.
+covers chess, cube, glide, leap, lockstep networking, the UI menu and [gameplay](samples/gameplay).
+Gameplay adds six histories for 2D and 3D rigid bodies, character movement, driving, tile editing
+and group decisions. Each history includes every tick. The `world`, `anim` and `nav` crates
+have separate tests and no dedicated digest in this comparison.
 
-Seven samples ship with the engine. The four simulation samples run headless and answer with a
-digest:
+Eight samples ship with the engine. Five run headless and report simulation digests.
 
 ```console
 $ cargo run -p renew-sample-cube --bin cube
@@ -265,15 +265,13 @@ $ cargo run -p renew-sample-glide --bin glide -- --frames 600
 renew-frame sample=glide seed=7 source=soar frames=600 ticks=600 dropped=0 score=3 alive=1 schedule_hash=0x55ce27c8dcb97c4d state_hash=0xe8f68645bf927702
 ```
 
-The same command prints the same digest on every run and every supported operating system. Of
-the other three samples, `hello_triangle` and `input_echo` open a window to exercise the renderer
-and the input path, and `showcase` renders the pictures above. Its physics scene also runs
-headless, and the capture run and the headless run end on the same digest, so drawing the scene
-does not change the simulation.
+Run `cargo run -p renew-sample-gameplay` to print the six gameplay digests as JSON.
+Of the other three samples, `hello_triangle` and `input_echo` exercise the renderer and input path.
+The `showcase` scenes above support capture. The platformer, driving, character and rigid-body
+scenes can also run without a GPU.
 
-```console
-$ cargo run -p renew-sample-showcase --release -- --headless --ticks 192 -- --scene physics
-renew-app name=showcase mode=headless ticks=192 frames=192 dropped=0 seed=0 digest=657036584b5b2a90
+```sh
+cargo run -p renew-sample-showcase --release -- --headless --ticks 192 -- --scene physics
 ```
 
 ## Platforms
@@ -359,7 +357,9 @@ The renderer's own stress scene, rendered offscreen at 1280 x 720: 10,000 cubes 
 
 ### Determinism run
 
-Two runs of `renew determinism --emit` each wrote 15 digests for windows/x86_64 (rustc 1.100.1), and the two files are byte-identical (SHA-256 8787f498...1bc3). The digests quoted in the README match them. The showcase physics scene ends with digest 0x657036584b5b2a90 in two headless runs and in a capture run, so drawing the scene does not change the simulation. One machine can only show that runs repeat; agreement across platforms is what CI's five-target comparison checks.
+To compare two local runs, write a report for each with `renew determinism --emit FILE`.
+The CI comparison checks the same set of digests across five targets. It fails on a missing
+digest, a different toolchain or a disagreement between targets.
 
 ## Rendering the showcase
 
@@ -380,28 +380,29 @@ Model credits and licences are in [samples/showcase/README.md](samples/showcase/
 
 ## The engine
 
-Forty-nine engine crates, five of them core. Everything outside the core is optional and
-removable, and CI proves it *one crate at a time*: forty-four configurations, each excluding one
+Fifty-seven engine crates, five of them core. Everything outside the core is optional and
+removable, and CI proves it *one crate at a time*: fifty-two configurations, each excluding one
 optional crate and everything that depends on it, each one built and tested.
-A forty-fifth builds the minimal core alone and checks that no optional crate reached its graph.
+A fifty-third builds the minimal core alone and checks that no optional crate reached its graph.
 
 | Group | Crates |
 |---|---|
 | **Core** | `diag` logging and sinks · `event` the input vocabulary · `math` vectors, matrices, quaternions · `memory` arenas, pools, a counting allocator · `platform` the only doorway to the OS |
-| **Simulation and runtime** | `world` *new* entities, queries, events, a 3D hierarchy and a schedule · `rigid` *new* rigid bodies, colliders and joints in fixed point · `anim` *new* skeletal animation, blending, state machines and IK · `nav` *new* path search, navigation meshes and crowds · `fixed` Q47.16 arithmetic · `frame` the fixed-timestep loop · `ecs` sparse-set storage · `scene` transform hierarchies · `physics2d` and `physics3d` · `volume` chunked voxels · `particles` · `ui` layout solved in fixed point · `input` actions, bindings and gamepads · `rng` · `jobs` |
-| **Rendering** | `render` *new* the forward scene renderer · `post` *new* post-processing · `canvas` *new* 2D vector drawing · `font` *new* font parsing, rasterising and text layout · `geom` *new* procedural geometry · `curve` *new* easing, curves, springs and noise · `rhi` the GPU doorway · `render2d` sprites · `render3d` indexed geometry · `camera` views and projections · `snapshot` interpolation between ticks · `ui-render` |
-| **Content and IO** | `assets` *new* loading, handles and hot reload · `image` *new* decoding, encoding and texture processing · `jpeg` *new* a JPEG decoder · `save` *new* save files · `csv` *new* tables · `l10n` *new* localised text · `asset` content-addressed packs · `png` reading and writing with no dependencies · `json` a reader for untrusted data, and a writer · `mesh` model import: glTF with skins and animation, OBJ, STL, PLY, and a cooked format · `model` *new* an imported glTF scene on screen: meshes, materials, textures, skeleton, clips and skinning · `audio` voices, 3D sound, buses, effects and streaming · `net` lockstep datagrams · `replay` record a run and play it back · `trace` the recorded-input file format |
-| **Application** | `app` *new* the runner a game starts from: windowed, headless and capture modes, plugins and record/replay |
+| **Simulation and runtime** | `world` entities, queries, events, a 3D hierarchy and a schedule · `rigid` rigid bodies, colliders and joints in fixed point · `anim` skeletal animation, blending, state machines and IK · `nav` path search, navigation meshes and crowds · `fixed` Q47.16 arithmetic · `frame` the fixed-timestep loop · `ecs` sparse-set storage · `scene` transform hierarchies · `physics2d` and `physics3d` · `volume` chunked voxels · `particles` · `ui` layout solved in fixed point · `input` actions, bindings and gamepads · `rng` · `jobs` |
+| **Gameplay** | `ai` decision making · `character` walking and jumping · `vehicle` driving · `rigid2d` 2D dynamics · `tilemap` tile worlds · `tilemap-import` Tiled and LDtk readers |
+| **Rendering** | `render` the forward scene renderer · `post` post-processing · `canvas` 2D vector drawing · `font` font parsing, rasterising and text layout · `geom` procedural geometry · `curve` easing, curves, springs and noise · `rhi` the GPU doorway · `render2d` sprites, lighting and tiles · `render3d` indexed geometry · `camera` views and projections · `snapshot` interpolation between ticks · `ui-render` |
+| **Content and IO** | `assets` loading, handles and hot reload · `image` decoding, encoding and texture processing · `jpeg` a JPEG decoder · `save` save files · `csv` tables · `l10n` localised text · `asset` content-addressed packs · `png` reading and writing with no dependencies · `json` a reader for untrusted data, and a writer · `mesh` model import: glTF with skins and animation, OBJ, STL, PLY, and a cooked format · `model` an imported glTF scene on screen: meshes, materials, textures, skeleton, clips and skinning · `audio` voices, 3D sound, buses, effects and streaming · `vorbis` and `mp3` decoding · `net` lockstep, replication, prediction and rollback · `replay` record a run and play it back · `trace` the recorded-input file format |
+| **Application** | `app` the runner a game starts from: windowed, headless and capture modes, plugins and record/replay |
 
-Twenty-seven of the 49 are published on [crates.io](https://crates.io/crates/renew-math)
+Twenty-seven of the 57 are published on [crates.io](https://crates.io/crates/renew-math)
 at 0.1.1. `cargo run --bin renew -- modules` prints the live list with each crate's declared
 maturity, read from its manifest. Maturity runs from `bootstrap` to `internal` to `stable`, and no
 crate has reached `stable` yet.
 
-## What CI checks on every commit
+## What CI checks
 
-Every commit on `main` passes these checks. The test suite runs on all three desktop platforms;
-the other checks run once, on Linux:
+Pull requests and pushes to `main` run the test suite on all three desktop platforms.
+The other checks use the platforms listed below or run on Linux.
 
 | Gate | What it enforces |
 |---|---|
@@ -414,7 +415,6 @@ the other checks run once, on Linux:
 | Optional crates stay removable | one build and test per crate removed, plus the minimal core alone |
 | Licenses and advisories | `cargo-deny` across the whole tree, dev-dependencies included |
 | Determinism | five targets compared against each other |
-| Sanitizers, Miri, fuzzing | on a schedule, against the parsers and the threaded code |
 
 Performance claims in this repository come with numbers and the configuration that produced
 them. The steady-state frame loop makes zero heap allocations through the engine's allocators,
@@ -485,12 +485,12 @@ of the same public APIs.
 No. Games are written in Rust.
 
 **Can renew make 2D games?**
-Yes, with sprites (`render2d`), the vector canvas, the UI framework and 2D collision detection
-(`physics2d`). 2D rigid-body dynamics are not there yet.
+Yes. The [platformer](samples/showcase/README.md) combines lit sprites and tiles, 2D rigid bodies,
+a character mover, a jointed bridge and behaviour trees. Maps can be built in Rust or imported from Tiled and LDtk.
 
 **Does renew support multiplayer?**
-Partly. It has an inputs-only lockstep datagram codec (`net`), and the deterministic simulation is
-what lockstep and replays need. Snapshot and rollback networking are not there yet.
+Yes. [renew-net](crates/net/README.md) supports lockstep, state replication, client prediction,
+server reconciliation and rollback. Games supply their own transport integration and state formats.
 
 **How does renew compare with other Rust engines?**
 renew is younger and smaller than established Rust engines. It differs in three choices: a

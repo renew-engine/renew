@@ -73,11 +73,17 @@ pub type PinnedRun = (
     &'static [&'static str],
 );
 
-/// Glide reports two hashes; every run added since reports one.
+/// Most samples report one digest. Glide and gameplay report separate histories.
 const GLIDE_FIELDS: &[&str] = &["schedule_hash", "state_hash"];
 const ONE_DIGEST: &[&str] = &["digest"];
 
-pub const PINNED_RUNS: [PinnedRun; 11] = [
+pub const PINNED_RUNS: [PinnedRun; 12] = [
+    (
+        "gameplay/192",
+        "renew-sample-gameplay",
+        &[],
+        &["rigid", "character", "vehicle", "ai", "tilemap", "rigid2d"],
+    ),
     // The widget tree: a scripted menu session through the fixed-point
     // solver, the hit-tester, and the decision fold. Everything in it
     // is integer arithmetic, and this row is what turns that claim
