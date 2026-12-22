@@ -2282,3 +2282,30 @@ mod tests {
         assert_eq!(out.len(), 0);
     }
 }
+
+#[test]
+fn single_contact_respects_the_speculative_margin() -> Result<(), &'static str> {
+    let ball = Shape::Sphere {
+        radius: Fixed::HALF,
+    };
+    let other = Transform3::from_translation(Vec3::X * (Fixed::ONE + Fixed::HALF));
+    let mut s = NarrowScratch::default();
+    let a = Proxy::new(&ball, &Transform3::IDENTITY, &mut s.buf_a).ok_or("first sphere")?;
+    let b = Proxy::new(&ball, &other, &mut s.buf_b).ok_or("second sphere")?;
+    let axis = closed_form(&a, &b).ok_or("sphere axis")?;
+    assert!(
+        build_manifold(
+            &a,
+            &b,
+            &axis,
+            Fixed::HALF - Fixed::from_bits(1),
+            &mut s.clip
+        )
+        .is_none()
+    );
+    let contact =
+        build_manifold(&a, &b, &axis, Fixed::HALF, &mut s.clip).ok_or("contact at margin")?;
+    assert_eq!(contact.count, 1);
+    assert_eq!(contact.points[0].separation, Fixed::HALF);
+    Ok(())
+}

@@ -176,12 +176,11 @@ fn crate_box(world: &mut World, at: Vec3, half: Vec3, mass: Fixed) -> BodyHandle
 
 #[test]
 fn heavy_bodies_rest_on_light_ones_within_the_supported_ratio() {
-    // Contacts are swept one row at a time, so a light body under a heavy one passes the
-    // load on to the ground a sliver per sweep: 10:1 holds at the default 4 substeps and
-    // 100:1 at 8 (the crate README states this envelope), and a long plank on two light
-    // blocks rests.
+    // A light support needs multiple sweeps to pass the load to the ground.
+    // Both the default budget and an explicit higher rate must hold a 100:1
+    // stack without sleep hiding a drift or tremor.
     let half = Vec3::new(Fixed::HALF, Fixed::HALF, Fixed::HALF);
-    for (ratio, substeps) in [(10, 4), (100, 8)] {
+    for (ratio, substeps) in [(10, 4), (30, 4), (100, 4), (100, 8)] {
         let mut config = WorldConfig::default();
         config.allow_sleep = false;
         config.substeps = substeps;

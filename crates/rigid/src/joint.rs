@@ -1109,3 +1109,21 @@ impl<'j, 'b, 'o> Emitter<'j, 'b, 'o> {
         }
     }
 }
+
+#[test]
+fn a_stale_impulse_counts_towards_breakage_but_is_not_warm_started() {
+    let mut world = crate::World::default();
+    let a = world.create_body(&crate::BodyDesc::dynamic());
+    let b = world.create_body(&crate::BodyDesc::dynamic());
+    let mut joint = Joint::new(&JointDesc::new(a, b, JointKind::Fixed));
+    let mut row = Row::EMPTY;
+    row.lin = Vec3::X;
+    row.set_true_impulse(Fixed::ONE);
+    assert!(!joint.finish(&[row], Fixed::ONE, Vec3::ZERO));
+    assert_ne!(joint.impulses[0].0, 0);
+    row.stale = true;
+    joint.break_force = Fixed::HALF;
+    assert!(joint.finish(&[row], Fixed::ONE, Vec3::ZERO));
+    assert_eq!(joint.applied_force, Fixed::ONE);
+    assert_eq!(joint.impulses[0].0, 0);
+}

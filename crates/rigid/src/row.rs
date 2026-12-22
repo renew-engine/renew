@@ -742,3 +742,39 @@ impl Row {
         }
     }
 }
+
+#[test]
+fn a_rigid_spring_on_locked_axes_keeps_zero_effective_mass_after_turning()
+-> Result<(), &'static str> {
+    let h = Fixed::from_ratio(1, 60);
+    let soft = Softness::new(Fixed::ONE, Fixed::ONE, h);
+    let ctx = RowCtx {
+        dt: h,
+        h,
+        inv_h: Fixed::ONE / h,
+        joint_soft: soft,
+        limit_soft: soft,
+        contact_soft: soft,
+        static_soft: soft,
+        max_push: Fixed::ONE,
+    };
+    let bodies = [SolverBody::FIXED; 2];
+    let mut row = Row::spring(
+        &ctx,
+        (0, &bodies[0]),
+        (1, &bodies[1]),
+        Vec3::X,
+        Vec3::ZERO,
+        Vec3::ZERO,
+        Fixed::ONE,
+        Fixed::ONE,
+        Fixed::MAX,
+        Fixed::ZERO,
+    )
+    .ok_or("damped spring")?;
+    assert_eq!(row.eff_soft, Fixed::ZERO);
+    row.set_jacobian(&ctx, &bodies, Vec3::Y, Vec3::ZERO, Vec3::ZERO);
+    assert_eq!(row.impulse_scale, Fixed::ZERO);
+    assert_eq!(row.eff_soft, Fixed::ZERO);
+    Ok(())
+}

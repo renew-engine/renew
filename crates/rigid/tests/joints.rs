@@ -853,3 +853,38 @@ fn a_generic_joint_mixes_locked_limited_and_sprung_axes() {
         force.to_f32()
     );
 }
+
+#[test]
+fn the_limbs_of_a_limp_figure_rest_even_when_pinched_against_a_stop() {
+    // At rest on the ground, the foot used to turn at more than a radian
+    // per second, the floor and its ankle limit each undoing the other.
+    for height in [Fixed::ZERO, f(4, 10)] {
+        let mut world = World::new(WorldConfig::default());
+        let ground = world.create_body(&BodyDesc::fixed());
+        world
+            .create_collider(ground, &ColliderDesc::plane())
+            .unwrap();
+        let mut figure = Figure::build(
+            &mut world,
+            &humanoid(),
+            Transform3::from_translation(Vec3::Y * height),
+        )
+        .unwrap();
+        figure.set_blend(&mut world, Fixed::ZERO);
+        for _ in 0..600 {
+            world.step(dt());
+            if world.body(figure.body(0).unwrap()).unwrap().is_sleeping() {
+                break;
+            }
+        }
+        for i in 0..figure.bone_count() {
+            let b = world.body(figure.body(i).unwrap()).unwrap();
+            assert!(
+                b.is_sleeping(),
+                "bone {i} still turning at {:?}",
+                b.angular_velocity()
+            );
+            assert!(b.position().y > -f(1, 10));
+        }
+    }
+}

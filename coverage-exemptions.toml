@@ -1636,22 +1636,22 @@ reason = "the 32-iteration cap without a settled simplex; seeded sweeps against 
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [1487, 1505, 1506]
-reason = "stall exits of the iterative solve when rounding cancels the step; conflicting and ill-conditioned groups tested reach the iteration limit instead, and the exits only end the loop early"
+lines = [240, 657, 773, 1177, 1239, 1246, 1266, 1321]
+reason = "The schedule and solver gather pairs and joints from live bodies. Removing a body first removes its pairs and joints. Each motion, contact, manifold and joint range refers to the same entry throughout solving and write-back because slots cannot be removed during a step."
 
 [[exempt]]
 file = "crates/rigid/src/world.rs"
-lines = [423]
+lines = [426]
 reason = "The already-listed arm of list_moving. It is called only for a collider that has just joined the moving side - a new collider on a non-static body, or every collider of a body leaving the static kind - so the binary search never finds it already present."
 
 [[exempt]]
 file = "crates/rigid/src/world.rs"
-lines = [831, 840, 983, 990, 1001, 1037, 1058, 1138]
+lines = [834, 843, 986, 993, 1004, 1040, 1061, 1141]
 reason = "Lookups in remove_collider, detach_collider, refresh_pair_materials, refresh_colliders and recompute_mass that a handle invariant makes infallible: a live collider belongs to a live body (remove_body detaches its colliders first), the collider list of a body names only live colliders, every caller passes a live body, and a pair is dropped together with either of its colliders."
 
 [[exempt]]
 file = "crates/rigid/src/world.rs"
-lines = [1328, 1336, 1375, 1384]
+lines = [1331, 1339, 1378, 1387]
 reason = "The dead-slot arms of colliders_in_aabb and colliders_along_ray. A removed collider is taken out of the moving list at once, and removing a static one marks the static tree stale so the tree is not walked until it is rebuilt; neither list can name a dead slot."
 
 [[exempt]]
@@ -1661,8 +1661,8 @@ reason = "Body and collider lookups in the step that cannot fail: the far list, 
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [468, 584, 949, 956, 976, 994]
-reason = "Lookups in the solver that cannot fail: pairs and joints name live bodies (removing a body removes its joints and the pairs of its colliders), and each gathered contact, joint range and motion record indexes the pair, manifold, joint or body it was gathered from within the same step."
+lines = [540, 566, 1389, 1392, 1401]
+reason = "Each cluster contains at least its root and one other live dynamic body. World::recompute_mass assigns positive mass to every dynamic body. The solver gathers one aggregate body per range, and each motion references that range and its live members until write-back."
 
 [[exempt]]
 file = "crates/rigid/src/ccd.rs"
@@ -1731,13 +1731,13 @@ reason = "Guards in the exact group solve that the code before them rules out: t
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [494]
-reason = "The empty-manifold skip in the contact gather. The narrowphase never hands back a manifold without a point: every producer returns one only when its count is positive, and the triangle merge drops the ones it empties before output."
+lines = [683]
+reason = "A contact manifold cannot reach gather_contacts empty. Each narrow-phase producer emits only nonempty manifolds and triangle merging drops any it empties."
 
 [[exempt]]
 file = "crates/rigid/src/solver.rs"
-lines = [1657, 1658]
-reason = "The lookup of a re-measured joint's group in remeasure_joints. A joint looks its group up only when one of its spring-kind rows changed, spring-kind rows are exactly what the spring groups are built from, and the groups are keyed by the same body root, so the group and its factor are always found."
+lines = [1981, 1982]
+reason = "Every remeasured spring row is grouped by its body root. One direct factor is allocated for each such group before the substeps, so the group and its factor must both be present during remeasurement."
 
 [[exempt]]
 file = "crates/rigid/src/joint.rs"
@@ -2258,3 +2258,28 @@ reason = "The chassis passed the live body check earlier in the same exclusive w
 file = "crates/vehicle/src/vehicle.rs"
 lines = [1052]
 reason = "The wheels have just queried the same world for these contact bodies. Invalid sentinel handles are skipped first and no body can be removed between wheel queries and gathering the ground solver slots."
+
+[[exempt]]
+file = "crates/rigid/src/weld.rs"
+lines = [119, 194, 200]
+reason = "The cluster traversal records only live bodies and live fixed joints. Neither a body nor a joint can be removed between building that graph and computing its loads. Breaking a joint sets a flag and leaves its slot live."
+
+[[exempt]]
+file = "crates/rigid/src/cluster.rs"
+lines = [99, 148, 178]
+reason = "Clusters are gathered in one immutable world borrow. Only occupied body slots are marked mergeable. Each link stores the index of the live joint just visited, and removing a body removes its joints before freeing its slot. All joint endpoints index the root table sized to the body slot count."
+
+[[exempt]]
+file = "crates/rigid/src/narrow.rs"
+lines = [255]
+reason = "Only hulls with more than four corners reach this selection. The farthest point differs from the deepest, the largest triangle has nonzero area, and the final search skips those three indices. Sorting the four distinct indices cannot produce a duplicate."
+
+[[exempt]]
+file = "crates/rigid/src/direct.rs"
+lines = [1036]
+reason = "Sparse analysis collects every nonzero slot with a nonzero mask from the same immutable key, then sorts and deduplicates those slots. The lookup accepts exactly those same sides, so binary search cannot miss."
+
+[[exempt]]
+file = "crates/rigid/src/direct.rs"
+lines = [1164]
+reason = "Every neighbour updated during elimination is ready. Body nodes start ready. A row starts adjacent only to bodies, and eliminating a body marks each neighbouring row ready before the heap update. Only this first encounter can add a row neighbour to a row, so a row reached from another row is already ready. The closing brace represents the impossible false branch."

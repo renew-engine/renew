@@ -19,7 +19,7 @@ const MIN_DT: Fixed = Fixed::from_bits(16);
 /// Longest step simulated, seconds: a larger `dt` is cut to it.
 const MAX_DT: Fixed = Fixed::ONE;
 /// Shortest substep, in raw units of `Fixed`; the substep count is lowered to keep it.
-const MIN_SUBSTEP_BITS: i64 = 4;
+pub(crate) const MIN_SUBSTEP_BITS: i64 = 4;
 /// Smallest contact tolerance, metres (about a quarter of a millimetre).
 const MIN_TOLERANCE: Fixed = Fixed::from_bits(16);
 

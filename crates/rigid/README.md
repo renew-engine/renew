@@ -12,7 +12,7 @@ solver that steps them, and the queries a game asks of the result.
 - Dynamic, kinematic and static bodies; sleeping islands; continuous collision
 - Colliders: sphere, capsule, box, cylinder, convex hull, triangle mesh, height field, plane
 - Joints: fixed, spherical, hinge, prismatic, distance and a six-axis joint with an angular drive;
-  moving bodies welded without a break threshold are solved as one rigid body
+  closed welds form rigid clusters, with load sharing for breakable frames
 - Ray casts, shape casts, overlaps, contact and trigger events
 - Q47.16 fixed point throughout, with a `World::digest()` for comparing runs
 
@@ -58,14 +58,19 @@ Units are metres, seconds, kilograms and radians; +Y is up; rotations are `renew
   angular momentum. A group closes drifted joints by no more than turns its bodies a tenth of
   a radian in a substep and keeps the second-order drift of that turn under a quarter of the
   error it closes; beyond that the correction is spread over several substeps. Dynamic
-  bodies held together by welds (`JointKind::Fixed`) that have no break threshold are
+  bodies held together by closed welds (`JointKind::Fixed`) are
   gathered each step into a cluster solved as one rigid body (combined mass, inertia,
   momentum and loads; the parts keep their poses relative to each other as the welds'
   frames say), so a welded wall or frame costs one body and its parts never collide with
-  each other. A weld with a break threshold, a part with axis locks, speed caps of its own,
-  continuous collision or a scaled mass, and a weld not yet closed (over 1 mm or 0.01 rad)
-  are solved as joints; removing a weld splits the cluster from the next step. A weld inside
-  a cluster reports no force. Coulomb friction on a friction circle with
+  each other. Parts with axis locks, individual speed caps or scaled masses, and welds
+  open by more than 1 mm or 0.01 rad, use joint rows instead. A removed or broken weld
+  stops holding the cluster together on the next step. Breakable welds in a cluster report
+  the mean force and torque over the step. The solver balances the change in each part's
+  momentum against external forces, joint impulses and contact impulses. A tree has a unique
+  load distribution. In a loop, 16 passes redistribute loads along cycles to reduce the
+  sum of squared forces and moments about the cluster centre. The load split in a redundant
+  frame is approximate. An unbreakable weld inside a cluster reports zero.
+  Coulomb friction on a friction circle with
   torsional friction over the contact patch, restitution above a speed threshold, position
   correction that adds no energy.
 - **Joints.** Fixed, spherical (swing and twist limits, asymmetric), hinge (limits, motor, spring),
@@ -103,8 +108,9 @@ Units are metres, seconds, kilograms and radians; +Y is up; rotations are `renew
 
 ## Tuning notes
 
-- `WorldConfig::substeps` (default 4) is the main quality control for contacts; cost grows a little
-  slower than linearly with it. Joints do not need more substeps to stay stable. Every joint row
+- `WorldConfig::substeps` (default 4) sets the base rate. The solver can subdivide only the
+  connected bodies that need it. A moving kinematic body, drive, hinge or spring keeps
+  its component on the requested rate. Every joint row
   is soft (its compliance is never below 2⁻¹² of its own diagonal), so the system of a group is
   positive definite even when joints are redundant (a closed loop, a door on two ball joints),
   and redundant rows share their load. Held to energy and joint-gap bounds over thousands of
@@ -133,32 +139,31 @@ Units are metres, seconds, kilograms and radians; +Y is up; rotations are `renew
   free end open for a moment while the whip passes and close again after it: 0.2 kg links
   0.2 m long, worst gap 3.9 cm for 40 links, 7.5 cm for 60, 16 cm for 100, 22 cm for 150. After
   it the 40- to 100-link ropes close to under a centimetre; the 150-link one keeps about 17 cm
-  open while it swings. Ropes hanging and pushed hold within a millimetre. That envelope is
-  narrower for other links: at 4 substeps 30 links of 5 cm and 50 g hold (2.3 cm) and 60 open
-  by 9 cm, but 100 such links tear (6 m); a 4 kg weight on the end of 60 links of 0.2 kg holds
-  (6 cm), 20 kg opens the joints near it by up to 25 cm (11 cm still open after 10 s) and 200 kg
-  tears the rope; hanging links of 0.2 kg swung with a 50 kg or heavier end weight stretch
-  without bound (20 links and 50 kg: 2.8 m at 15 s). 8 substeps hold the 5 cm links and the
-  20 kg end (1.8 cm, 0.4 cm). The cause of the heavy-end failures: the linearised correction
-  of a taut chain with a heavy end can close a few millimetres of gap only through an
-  alternating spin of its light links (tens of rad/s), so the correction limit above scales
-  the whole group's correction down to a fraction of a percent and the gaps open faster than
-  they close.
+  open while it swings.
+- A chain of free ball joints uses at least 8 substeps for a mass ratio of 25:1 between
+  neighbours, 16 from 257:1 and 32 from 1025:1. A group of 32 or more such joints with
+  both lever arms at most 4 cm on one joint uses at least 8. This keeps fast turns small
+  enough that the drift correction can close the gap. At 60 Hz with the default settings,
+  100 links of 5 cm and 50 g released from horizontal opened by at most 7.4 cm and closed
+  to within 2 mm. On 60 links of 20 cm and 200 g, end weights of 20, 50 and 200 kg gave
+  maximum gaps of 6, 25 and 7 mm over 10 s. The heaviest swing gained up to 127 J
+  (about 0.5% of its drop energy). Swung at 3 m/s from vertical, 20 links with 50 kg,
+  40 with 200 kg and 10 with 1000 kg held within 10 mm over 30 s. These bounds describe
+  the measured cases. The solver still caps the substep count for very short ticks.
 - A group is factored either over its rows (an envelope Cholesky, the cheapest for chains,
   ropes and small trees) or over its bodies and rows together (a sparse factorisation in a
   minimum-degree order, whose cost follows the joint graph: linear in the joints of any tree,
   however many joints share one body), whichever its structure makes cheaper. A body carrying
   20, 60 or 100 ball-jointed children costs about 0.5, 1.6 and 2.5 ms per step, one carrying 64
   welded children 2.5 ms (each was 1 to 45 ms with the row factor alone, cubic in the rows).
-  Groups with many loops cost more: a hanging panel of 1 kg blocks each welded to its right
-  and lower neighbour is one rigid body (about 0.1 to 0.4 ms per step at 6 x 6 to 20 x 20);
-  the same grid held by breakable welds, or by other joints, is a group whose factor fills
-  in and is rebuilt after every substep while its blocks turn (14 x 14: 50 to 60 ms per step
-  hanging, more standing). A sparse factor may hold 1,048,576 entries and
-  an envelope 131,072; a group that fits neither (a welded wall of several hundred pieces)
+  A 14 x 14 hanging panel of 1 kg blocks welded to their right and lower neighbours
+  with break thresholds took about 0.9 ms per step. Standing on the ground and struck
+  by a 30 kg ball it took about 1 ms. Groups of other joint types with many loops cost
+  more. A sparse factor may hold 1,048,576 entries and an envelope 131,072. A group
+  that fits neither
   falls back to conjugate gradients, which carry no stability guarantee.
 - Parts of one jointed assembly that overlap or press on parts they are not jointed to must
-  share a no-collision group when they are joined by anything but unbreakable welds: stiff
+  share a no-collision group when they are joined by anything but closed welds: stiff
   joints fighting their contacts can diverge. Parts welded into one cluster need nothing.
 - Cost, measured on a busy desktop CPU in a release build with sleeping off, per step at the
   default: ten driven 15-bone figures plus 50 boxes (200 dynamic bodies, 140 joints) about 4.5
@@ -194,14 +199,16 @@ Units are metres, seconds, kilograms and radians; +Y is up; rotations are `renew
   the plain speculative margin (2 cm) points are kept unchecked: a body grazing an edge closer
   than that can still be slowed by the face's plane, and a body turning by more than a quarter
   of that margin in a step keeps its points unchecked.
-- Contacts between a heavy body resting on a light one hold up to about 10:1 at the default 4
-  substeps; from about 30:1 the upper body jitters and may not sleep, and 100:1 sinks through;
-  8 substeps hold 100:1. Contacts are swept one row at a time.
-- A limp figure lying on the ground can keep twitching instead of sleeping: a limb pinched
-  between a joint limit and the ground (a foot turned against its swing limit by the floor)
-  flips its limit row on and off within a few milliradians and rocks at up to about 1 rad/s.
-  The 15-bone humanoid of the tests does not sleep in 20 s; the same figure with its limbs
-  posed off their limits, or with limits wide enough not to be reached, comes to rest.
+- In a stack resting on a static support, with no joints or moving platforms, a mass ratio
+  of 17:1 or more across a contact triggers at least eight substeps, eight contact sweeps
+  per pass and triple the contact frequency before capping. At 60 Hz, a 100 kg box
+  resting on a 1 kg box sank about 15 mm in total over 20 s with sleep disabled. A tonne
+  on the same support sank 58 mm. A tonne on three 1 kg boxes still collapsed.
+- At low speed a limp figure with angular stops resting on the ground gets four more
+  relaxation sweeps per substep to resolve the stops and the floor together. With sleep
+  enabled, a slow spin opposed by those constraints is reduced to the component of the
+  step's mean turn along the spin axis. This can only reduce the residual speed. A
+  15-bone figure dropped from six heights up to 2 m slept between steps 180 and 628.
 - Stacks taller than about a dozen boxes stand only because their islands sleep; with sleeping
   off, 15 unit boxes topple after about ten seconds.
 - Inverse masses and inertias are kept with 32 fractional bits, so bodies from a few grams to
