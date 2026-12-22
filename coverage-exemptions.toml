@@ -2236,17 +2236,17 @@ reason = "weighted_pick returns early for a zero total. Its callers supply repea
 
 [[exempt]]
 file = "crates/character/src/character.rs"
-lines = [150, 151]
+lines = [152, 153]
 reason = "create_proxy retains rollback for collider creation failures. The new kinematic body is live, and the inset check already guarantees a convex capsule, sphere or box within rigid shape limits. This rules out all three errors from World::create_collider."
 
 [[exempt]]
 file = "crates/character/src/motion.rs"
-lines = [432]
+lines = [433]
 reason = "absorb_impacts reads body_contacts while holding the same world borrow. Removing a body detaches its colliders and drops their pairs, so a contact cannot reference a removed counterpart."
 
 [[exempt]]
 file = "crates/character/src/motion.rs"
-lines = [435]
+lines = [436]
 reason = "body_contacts yields only nonsensor pairs marked in contact. The rigid step requires a qualifying manifold point to mark such a pair in contact, so absorb_impacts always finds a first manifold."
 
 [[exempt]]
