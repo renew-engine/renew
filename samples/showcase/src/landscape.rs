@@ -618,9 +618,10 @@ impl Landscape {
                 .context("glow texture")?,
             bulbs,
             garden: Garden::new(renderer)?,
-            pad: pad
-                .map(|pad| renderer.create_mesh(&pad_mesh(pad)).context("skid pad"))
-                .transpose()?,
+            pad: match pad {
+                Some(pad) => Some(renderer.create_mesh(&pad_mesh(pad)).context("skid pad")?),
+                None => None,
+            },
             road: path,
             period: 8.0,
         })
