@@ -593,18 +593,17 @@ because the claim needs two machines.
 renew determinism --emit leg.json
 ```
 
-runs the pinned simulations — the eleven runs listed in `PINNED_RUNS` in
-`src/determinism.rs`, spanning the UI, networking, glide, leap, cube, and
-chess packages, contributing fifteen digests because each run reports
-whichever digest fields its own report carries (two for the four glide
-configurations — the frame schedule's and the world's — one apiece for the
-rest) — and writes what this target saw, together with the platform and
-instruction set it ran on and the exact `rustc --version` that built it.
-That pair is the row the comparison then matches. Digests are hex
-**strings**, not JSON numbers: a `u64`
-exceeds what a JSON number is guaranteed to carry exactly, and a reader
-that silently rounded one would report two different states as identical,
-which is the single failure this gate exists to prevent.
+runs the twelve simulations listed in `PINNED_RUNS` in `src/determinism.rs`.
+The report contains 21 digests. Each of the four glide runs records both
+the frame schedule and the world state. The gameplay run records six
+histories for rigid bodies in 2D and 3D, character movement, driving,
+decision making and tile maps. The UI, networking, leap, cube and chess
+runs each record one digest.
+
+The report also records the operating system, architecture and exact
+`rustc --version`. The comparison uses the OS and architecture to identify
+each target. Digests are hexadecimal strings because a JSON reader can
+round a 64-bit integer and mistake two different states for the same one.
 
 Adding `--target <triple>` builds and runs those same simulations for
 another target instead of this one:
