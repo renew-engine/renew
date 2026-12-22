@@ -64,7 +64,7 @@ public API, so a game can replace it.
   surface it steps onto (1 mm rounding allowance). Ground within 1/1024 of the slope limit is
   walkable, the same through sweeps, contacts and rays.
 - Same calls in the same order give the same digests. No hash maps, clocks, threads or floats.
-- Nothing is allocated per tick once warm: the character keeps its hit, contact and target
+- Nothing is allocated per tick once warm: the character keeps its hit, contact, impulse and target
   buffers and its own rigid query scratch (`tests/steady_state.rs` gates it: 0 allocations over
   64 ticks of four characters on stairs, a platform and a crate).
 

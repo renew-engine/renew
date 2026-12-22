@@ -71,6 +71,7 @@ pub struct Character {
     pub(crate) hits: Vec<CharacterHit>,
     pub(crate) contacts: Vec<ShapeContact>,
     pub(crate) targets: Vec<(Fixed, u8)>,
+    pub(crate) impulses: Vec<(BodyHandle, Vec3, Vec3)>,
     pub(crate) pushed: [(BodyHandle, Fixed); MAX_PUSHED],
     pub(crate) pushed_len: usize,
     /// Working memory of the rigid world's shape queries, so that they do not allocate.
@@ -106,6 +107,7 @@ impl Character {
             hits: Vec::with_capacity(MAX_HITS),
             contacts: Vec::with_capacity(32),
             targets: Vec::with_capacity(32),
+            impulses: Vec::with_capacity(MAX_PUSHED),
             pushed: [(BodyHandle::INVALID, Fixed::ZERO); MAX_PUSHED],
             pushed_len: 0,
             scratch: QueryScratch::default(),

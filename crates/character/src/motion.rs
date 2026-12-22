@@ -419,8 +419,9 @@ impl Character {
         };
         let up = self.up;
         let grounded = self.ground.state == GroundState::Grounded;
-        let mut struck = [(BodyHandle::INVALID, Vec3::ZERO, Vec3::ZERO, Fixed::ZERO); MAX_PUSHED];
-        let mut count = 0;
+        // A proxy can be struck by more bodies than one move can push.
+        // Gather every reaction before mutating the world, in contact order.
+        self.impulses.clear();
         let mut gained = Vec3::ZERO;
         for pair in world.body_contacts(p.body) {
             let (other, toward) = if pair.body_b == p.body {
@@ -451,17 +452,14 @@ impl Character {
                 dv -= up * rise;
             }
             gained += dv;
-            if count < MAX_PUSHED {
-                let point = manifold
-                    .points()
-                    .first()
-                    .map_or(body.center_of_mass(), |c| c.point);
-                struck[count] = (other, dv, point, mass);
-                count += 1;
-            }
+            let point = manifold
+                .points()
+                .first()
+                .map_or(body.center_of_mass(), |c| c.point);
+            self.impulses.push((other, dv * mass, point));
         }
-        for &(body, dv, point, mass) in &struck[..count] {
-            world.apply_impulse_at_point(body, dv * mass, point);
+        for &(body, impulse, point) in &self.impulses {
+            world.apply_impulse_at_point(body, impulse, point);
         }
         self.velocity = clamp_speed(self.velocity + gained);
         self.report.knocked = gained;
@@ -1593,5 +1591,44 @@ mod tests {
         assert!(w.set_body_kind(other, BodyKind::Static));
         c.absorb_impacts(&mut w);
         assert_eq!(c.velocity(), Vec3::ZERO);
+    }
+
+    #[test]
+    fn simultaneous_proxy_impacts_return_momentum_to_every_body() {
+        let mut world = World::new(WorldConfig::default());
+        let side = Fixed::from_milli(300);
+        let shape = CharacterShape::cuboid(Vec3::new(Fixed::from_int(5), Fixed::ONE, side));
+        let mut character =
+            Character::new(&mut world, &CharacterDesc::new(shape, Vec3::ZERO)).unwrap();
+        let mut bodies = Vec::new();
+        for x in -4..=4 {
+            let at = Vec3::new(Fixed::from_int(x), Fixed::ONE, Fixed::from_milli(590));
+            let handle = world.create_body(
+                &BodyDesc::dynamic()
+                    .at(at)
+                    .with_velocity(-Vec3::Z, Vec3::ZERO),
+            );
+            world
+                .create_collider(
+                    handle,
+                    &ColliderDesc::cuboid(Vec3::new(side, side, side)).with_mass(Fixed::ONE),
+                )
+                .unwrap();
+            bodies.push(handle);
+        }
+        world.step(Fixed::from_ratio(1, 64));
+        let before: Vec<_> = bodies
+            .iter()
+            .map(|&id| world.body(id).unwrap().linear_velocity().z)
+            .collect();
+        character.absorb_impacts(&mut world);
+        let mut restored = Fixed::ZERO;
+        for (body, old) in bodies.into_iter().zip(before) {
+            let delta = world.body(body).unwrap().linear_velocity().z - old;
+            assert!(delta < Fixed::ZERO, "no momentum returned to {body:?}");
+            restored += delta;
+        }
+        // All the boxes have unit mass, so the velocity shares sum exactly.
+        assert_eq!(restored, character.velocity().z);
     }
 }
