@@ -17,11 +17,11 @@
 //!   generation; reusing a slot bumps its generation, so a handle to a
 //!   despawned entity fails [`Entities::is_alive`] instead of quietly
 //!   naming whatever took its place.
-//! - **Ordered iteration costs the gaps.** It walks slots, so it is
-//!   proportional to the highest occupied slot rather than to the number
-//!   of components. [`Entities::spawn`] reuses low slots first to keep
-//!   that range tight, and [`Store::iter_unordered`] exists for systems
-//!   that genuinely do not care.
+//! - **Ordered iteration costs the gaps.** [`Store::iter`] and
+//!   [`Store::for_each_mut`] scan through the highest slot ever inserted,
+//!   even after removal. [`Entities::spawn`] reuses low slots first to
+//!   keep that range tight. Use [`Store::iter_unordered`] when the order
+//!   does not affect the result.
 //!
 //! # What this is not
 //!

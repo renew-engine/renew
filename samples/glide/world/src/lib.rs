@@ -11,13 +11,10 @@
 //!   slot count without bound. The world now keeps each pipe's handle
 //!   and despawns it, and a test holds the slot count flat over a run
 //!   long enough that the leak version visibly climbs.
-//! - **The live step allocates nothing.** The original collected sweep
-//!   candidates into fresh vectors every tick, and the store's own
-//!   `for_each_mut` allocates once per call besides. Both are gone: one
-//!   scratch list, allocated at construction, does every walk in place,
-//!   and a counting-allocator test measures a window it proves is alive
-//!   with pipes on screen — a gate over a dead world's ticks holds
-//!   nothing.
+//! - **The live step allocates nothing.** `Store::for_each_mut` moves
+//!   pipes and marks them as passed in place. Only removals need a
+//!   scratch list, allocated at construction. A counting-allocator test
+//!   measures live ticks with pipes on screen.
 //!
 //! Integer-only throughout: one world unit is 1/1000 of a screen unit,
 //! so the digest is a fact about the rules and not about anyone's
@@ -150,9 +147,7 @@ pub struct World {
     alive: bool,
     tick: u64,
     digest: StateHash,
-    /// Persistent scratch for the two per-tick sweeps. Allocated once
-    /// here so the step itself allocates nothing; the original collected
-    /// into fresh vectors every tick.
+    /// Offscreen slots to remove after the mutable walk finishes.
     swept: Vec<u32>,
 }
 
@@ -375,37 +370,20 @@ impl World {
     }
 
     fn advance_pipes(&mut self) {
-        // Not `for_each_mut`: that method collects its slot list into a
-        // fresh vector on every call — one heap allocation per live
-        // tick, measured — and this crate's steady state allocates
-        // nothing. The world's own scratch list does the same walk for
-        // free.
+        // Defer structural changes and preserve ascending despawn order.
         self.swept.clear();
-        self.swept.extend(self.body.iter().map(|(slot, _)| slot));
-        for index in 0..self.swept.len() {
-            if let Some(pipe) = self.body.get_mut(self.swept[index]) {
-                pipe.x -= PIPE_SPEED;
+        self.body.for_each_mut(|slot, pipe| {
+            pipe.x -= PIPE_SPEED;
+            if pipe.x + PIPE_WIDTH < 0 {
+                self.swept.push(slot);
             }
-        }
-        // Sweep in ascending slot order (`iter`'s guarantee), so the
-        // order pipes leave the world is a property of the rules and not
-        // of the storage. The scratch list is reused, never reallocated
-        // at steady state.
-        self.swept.clear();
-        self.swept.extend(
-            self.body
-                .iter()
-                .filter(|(_, pipe)| pipe.x + PIPE_WIDTH < 0)
-                .map(|(slot, _)| slot),
-        );
-        for index in 0..self.swept.len() {
-            let slot = self.swept[index];
+        });
+        for &slot in &self.swept {
             // The handle is what despawn needs; removing only the store
             // entries is exactly the leak this port exists to fix.
-            if let Some(entity) = self.pipe.get(slot).copied() {
+            if let Some(entity) = self.pipe.remove(slot) {
                 self.entities.despawn(entity);
             }
-            self.pipe.remove(slot);
             self.body.remove(slot);
         }
     }
@@ -415,8 +393,7 @@ impl World {
         let bird_bottom = self.bird_y + BIRD_HALF;
         let mut hit = false;
 
-        self.swept.clear();
-        for (slot, pipe) in self.body.iter() {
+        self.body.for_each_mut(|_, pipe| {
             let overlaps_x =
                 pipe.x < BIRD_X + BIRD_HALF && pipe.x + PIPE_WIDTH > BIRD_X - BIRD_HALF;
             if overlaps_x {
@@ -427,17 +404,10 @@ impl World {
                 }
             }
             if pipe.x + PIPE_WIDTH < BIRD_X - BIRD_HALF && !pipe.passed {
-                self.swept.push(slot);
-            }
-        }
-
-        for index in 0..self.swept.len() {
-            let slot = self.swept[index];
-            if let Some(pipe) = self.body.get_mut(slot) {
                 pipe.passed = true;
+                self.score += 1;
             }
-            self.score += 1;
-        }
+        });
         if hit {
             self.alive = false;
         }
@@ -632,6 +602,22 @@ mod tests {
             world.step(true);
         }
         assert!(world.alive(), "the ceiling must not kill");
+    }
+
+    #[test]
+    fn the_first_pipe_hits_a_bird_at_the_ceiling_before_it_can_score() {
+        let mut world = World::new(7);
+        let approach = (PIPE_SPAWN_X - BIRD_X - BIRD_HALF) / PIPE_SPEED;
+        for _ in 0..approach {
+            world.step(true);
+        }
+        assert!(world.alive());
+        assert_eq!(world.bird_y(), BIRD_HALF);
+
+        // The next move puts the pipe inside the bird's horizontal span.
+        world.step(true);
+        assert!(!world.alive());
+        assert_eq!(world.score(), 0);
     }
 
     #[test]

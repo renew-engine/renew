@@ -128,11 +128,9 @@ impl<T> Store<T> {
     /// Every component, in ascending entity-slot order.
     ///
     /// **This is the order the engine promises**, and it is why the store
-    /// exists in this shape. It walks `sparse`, so its cost is
-    /// proportional to the highest occupied slot rather than to the number
-    /// of components — a store scattered across a wide slot range pays for
-    /// the gaps. That is the measured cost of a defined order, and the
-    /// entity allocator reuses low slots first precisely to keep it small.
+    /// exists in this shape. Like [`Store::for_each_mut`], it scans
+    /// `sparse` through the highest slot ever inserted, even after removal.
+    /// The entity allocator reuses low slots first to keep that range tight.
     pub fn iter(&self) -> impl Iterator<Item = (u32, &T)> + '_ {
         self.sparse
             .iter()
@@ -159,21 +157,16 @@ impl<T> Store<T> {
 
     /// Every component in slot order, mutably.
     ///
-    /// Collects the visit order first, because handing out `&mut` while
-    /// borrowing `sparse` to decide the order is not something the borrow
-    /// checker will allow — and the honest fix is one allocation per
-    /// call, not `unsafe`.
+    /// Walks the sparse index without allocating. Each mutable borrow of
+    /// a component in the separate values array ends when `visit` returns.
     pub fn for_each_mut(&mut self, mut visit: impl FnMut(u32, &mut T)) {
-        let order: Vec<(u32, u32)> = self
-            .sparse
-            .iter()
-            .enumerate()
-            .filter(|(_, position)| **position != ABSENT)
-            .filter_map(|(slot, position)| Some((u32::try_from(slot).ok()?, *position)))
-            .collect();
-        for (slot, position) in order {
-            let value = self.values.get_mut(position as usize);
-            let _ = value.map(|value| visit(slot, value));
+        for (slot, &position) in self.sparse.iter().enumerate() {
+            if position != ABSENT
+                && let Some(value) = self.values.get_mut(position as usize)
+                && let Ok(slot) = u32::try_from(slot)
+            {
+                visit(slot, value);
+            }
         }
     }
 
