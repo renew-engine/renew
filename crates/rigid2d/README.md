@@ -82,7 +82,9 @@ Units are metres, seconds, kilograms and radians; +Y is up; angles are counter-c
 - `World::digest()` covers every field that can change a future step: bodies, shapes with
   their fattened broadphase bounds, joints with their impulses, chains, contacts with their
   manifolds, impulses and simplex caches, the slab layouts that decide future indices,
-  pending removal events and the tick. It leaves out the last step's event lists, scratch
+  pending removal events and the tick. Pending contact ends and sensor exits include the
+  indices and generations of both shapes and both bodies, even after slot reuse.
+  The digest leaves out the last step's event lists, scratch
   memory and the trees themselves, whose structure only orders work whose results are sorted.
   A cloned world steps identically.
 - Contact normals point from shape A to shape B of the contact; the event and view types say

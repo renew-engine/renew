@@ -235,6 +235,68 @@ fn filters_update_the_broadphase_and_end_contacts() {
     assert!(w.remove_shape(a));
     assert_eq!(w.contacts().count(), 0);
 }
+// Recycle a slot before or after the overlap. Both worlds end up with the
+// same vacant slots, but the next step names different retired handles.
+fn pending_end(zone: &ShapeDesc, recycle: fn(&mut World, BodyHandle), before: bool) -> World {
+    let mut w = World::default();
+    let ground = w.create_body(&BodyDesc::fixed());
+    w.create_shape(ground, zone).unwrap();
+    if before {
+        recycle(&mut w, ground);
+    }
+    let (body, _) = block(&mut w, ORIGIN);
+    w.step(dt());
+    assert!(w.remove_body(body));
+    if !before {
+        recycle(&mut w, ground);
+    }
+    w
+}
+
+fn recycle_shape(w: &mut World, ground: BodyHandle) {
+    let shape = w.create_shape(ground, &ShapeDesc::circle(ONE)).unwrap();
+    assert!(w.remove_shape(shape));
+}
+
+fn recycle_body(w: &mut World, _: BodyHandle) {
+    let body = w.create_body(&BodyDesc::dynamic());
+    assert!(w.remove_body(body));
+}
+
+#[test]
+fn digest_distinguishes_retired_handles_in_pending_contact_ends() {
+    for recycle in [recycle_shape, recycle_body] {
+        let zone = ShapeDesc::circle(ONE);
+        let mut a = pending_end(&zone, recycle, true);
+        let mut b = pending_end(&zone, recycle, false);
+        let digests = (a.digest(), b.digest());
+        a.step(dt());
+        b.step(dt());
+        assert_eq!(a.contact_end_events().len(), 1);
+        assert_eq!(b.contact_end_events().len(), 1);
+        assert_ne!(a.contact_end_events(), b.contact_end_events());
+        assert_ne!(digests.0, digests.1);
+        assert_eq!(a.digest(), b.digest());
+    }
+}
+
+#[test]
+fn digest_distinguishes_retired_handles_in_pending_sensor_exits() {
+    for recycle in [recycle_shape, recycle_body] {
+        let zone = ShapeDesc::circle(ONE).as_sensor();
+        let mut a = pending_end(&zone, recycle, true);
+        let mut b = pending_end(&zone, recycle, false);
+        let digests = (a.digest(), b.digest());
+        a.step(dt());
+        b.step(dt());
+        assert_eq!(a.sensor_end_events().len(), 1);
+        assert_eq!(b.sensor_end_events().len(), 1);
+        assert_ne!(a.sensor_end_events(), b.sensor_end_events());
+        assert_ne!(digests.0, digests.1);
+        assert_eq!(a.digest(), b.digest());
+    }
+}
+
 #[test]
 fn removing_sensors_and_visitors_balances_begin_events() {
     for remove_sensor in [false, true] {
