@@ -501,15 +501,29 @@ impl World {
         for s in &self.move_buffer {
             d.write_u32(*s);
         }
+        // Removed slots may already have been reused. Hash the handles the
+        // next step will report, not just the indices in the current slabs.
+        let write_pair = |d: &mut Digest, shapes: [ShapeHandle; 2], bodies: [BodyHandle; 2]| {
+            for shape in shapes {
+                d.write_u32(shape.index());
+                d.write_u32(shape.generation());
+            }
+            for body in bodies {
+                d.write_u32(body.index());
+                d.write_u32(body.generation());
+            }
+        };
         d.write_len(self.events.pending_end.len());
         for e in &self.events.pending_end {
-            d.write_u32(e.shape_a.index());
-            d.write_u32(e.shape_b.index());
+            write_pair(&mut d, [e.shape_a, e.shape_b], [e.body_a, e.body_b]);
         }
         d.write_len(self.events.pending_sensor_end.len());
         for e in &self.events.pending_sensor_end {
-            d.write_u32(e.sensor.index());
-            d.write_u32(e.visitor.index());
+            write_pair(
+                &mut d,
+                [e.sensor, e.visitor],
+                [e.sensor_body, e.visitor_body],
+            );
         }
         d.finish()
     }

@@ -2541,50 +2541,50 @@ reason = "Traversal retains at most one pending sibling per level. A height-bala
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [741, 748, 758, 784, 788, 808, 832, 846, 851]
+lines = [755, 762, 772, 798, 802, 822, 846, 860, 865]
 reason = "Wake traversal starts from a checked handle and follows live body links or registered shape proxies. Removal detaches links and proxies before recycling a slot and no structural mutation occurs while waking."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [893, 906, 915, 941, 974, 978, 990, 993, 1098]
+lines = [907, 920, 929, 955, 988, 992, 1004, 1007, 1112]
 reason = "Pose, velocity, kind and force setters have already checked the target body. Waking or updating a proxy cannot free that body, its shapes or its joints."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1168, 1240, 1243, 1246]
+lines = [1182, 1254, 1257, 1260]
 reason = "Mass updates receive an existing body and its live attachment list. The mass calculation only reads those tables, so the body remains live through writeback."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1355, 1360, 1406, 1427, 1445]
+lines = [1369, 1374, 1420, 1441, 1459]
 reason = "Shape attachment starts from a checked body and a newly allocated shape. Detachment destroys contacts without deleting their shapes or sensors and removes a shape before its owner."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1483, 1492, 1515, 1531, 1540, 1545]
+lines = [1497, 1506, 1529, 1545, 1554, 1559]
 reason = "Filter and material updates walk the current contact list with live endpoints. Density rollback only recomputes mass and cannot invalidate the checked shape."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1553, 1560]
+lines = [1567, 1574]
 reason = "Bounds refresh follows a validated body index and its own shape list. Detachment removes the shape from that list before any refresh."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1640]
+lines = [1654]
 reason = "A chain is allocated immediately before its links are attached. Its slot cannot be removed on the successful insertion path."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1684, 1687, 1705, 1713, 1723]
+lines = [1698, 1701, 1719, 1727, 1737]
 reason = "Joint attachment validates both bodies and removal unlinks joints before freeing either body. The collision check also follows live shape owners."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1750, 1801, 1804, 1812, 1818, 1819]
+lines = [1764, 1815, 1818, 1826, 1832, 1833]
 reason = "Contact creation links the contact into both live owners. Destruction consumes a live contact once and removes both backlinks before either endpoint can be freed."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1880, 1883, 1905, 1918, 1929]
+lines = [1894, 1897, 1919, 1932, 1943]
 reason = "Forced sleep begins at a validated nonstatic body and only queues dynamic neighbours of live links. Membership stays fixed until all sleep flags have been written."
