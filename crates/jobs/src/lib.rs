@@ -1187,7 +1187,7 @@ mod tests {
             })]
 
             /// The planner over the FULL usize domain, including ranges
-            /// touching usize::MAX: bounds, contiguity, grain respect,
+            /// touching `usize::MAX`: bounds, contiguity, grain respect,
             /// and no panic anywhere — checked arithmetically without
             /// materializing chunks (sampled indices: first, last, mid,
             /// and one adjacent pair).

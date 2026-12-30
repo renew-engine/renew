@@ -36,10 +36,18 @@ fn wait_for(flag: &AtomicBool) {
     }
 }
 
+fn panic_message(payload: &dyn std::any::Any) -> &str {
+    payload
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| payload.downcast_ref::<&str>().copied())
+        .unwrap_or_default()
+}
+
 const SLOW_ITERATIONS: usize = if cfg!(miri) { 50 } else { 200_000 };
 
 #[test]
-fn a_worker_panic_surfaces_in_the_dispatching_call() {
+fn a_worker_panic_triggers_the_dispatch_debug_assertion() {
     let mut pool = JobPool::new(&PoolConfig::new(2)).expect("pool");
     let worker_panicked = AtomicBool::new(false);
     let result = catch_unwind(AssertUnwindSafe(|| {
@@ -54,19 +62,38 @@ fn a_worker_panic_surfaces_in_the_dispatching_call() {
             wait_for(&worker_panicked);
         });
     }));
-    // The dispatch itself must observe the defect: the debug assertion
-    // names the contract. (The worker's own panic happened on the worker
-    // thread; what reaches THIS thread is the dispatcher's assertion.)
-    let payload = result.expect_err("the dispatching call must raise");
-    let message = payload
-        .downcast_ref::<String>()
-        .cloned()
-        .or_else(|| payload.downcast_ref::<&str>().map(ToString::to_string))
-        .unwrap_or_default();
-    assert!(
-        message.contains("jobs must never panic"),
-        "unexpected panic payload: {message}"
-    );
+    // The test harness unwinds in both profiles. Only the dispatcher's
+    // debug assertion can raise the worker's failure on the caller thread.
+    assert!(worker_panicked.load(Ordering::Acquire));
+    assert_eq!(result.is_err(), cfg!(debug_assertions));
+    if let Err(payload) = result {
+        let message = panic_message(&*payload);
+        assert!(
+            message.contains("jobs must never panic"),
+            "unexpected panic payload: {message}"
+        );
+    }
+    assert_refused(&mut pool, 10, 1);
+}
+
+/// A poisoned pool must run zero chunks. Debug builds also raise the
+/// assertion that identifies the earlier failure.
+fn assert_refused(pool: &mut JobPool, len: usize, chunk_size: usize) {
+    let ran = AtomicUsize::new(0);
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        pool.parallel_for(0..len, grain(chunk_size), |_| {
+            ran.fetch_add(1, Ordering::Relaxed);
+        });
+    }));
+    assert_eq!(ran.load(Ordering::Relaxed), 0, "no chunk may run");
+    assert_eq!(result.is_err(), cfg!(debug_assertions));
+    if let Err(payload) = result {
+        let message = panic_message(&*payload);
+        assert!(
+            message.contains("poisoned"),
+            "unexpected payload: {message}"
+        );
+    }
 }
 
 #[test]
@@ -83,49 +110,9 @@ fn a_poisoned_pool_refuses_the_next_dispatch() {
         });
     }));
 
-    // Sticky: the pool must refuse to run silently degraded.
-    let ran = AtomicUsize::new(0);
-    let second = catch_unwind(AssertUnwindSafe(|| {
-        pool.parallel_for(0..100, grain(10), |_| {
-            ran.fetch_add(1, Ordering::Relaxed);
-        });
-    }));
-    // The refusal is loud with debug assertions and silent without
-    // them; these tests run under both profiles, so pin what holds in
-    // either — no chunk runs — and the profile-specific shape beside it.
-    if cfg!(debug_assertions) {
-        let payload = second.expect_err("dispatch on a poisoned pool must assert");
-        let message = payload
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| payload.downcast_ref::<&str>().map(ToString::to_string))
-            .unwrap_or_default();
-        assert!(
-            message.contains("poisoned"),
-            "unexpected payload: {message}"
-        );
-    } else {
-        assert!(
-            second.is_ok(),
-            "with assertions off a poisoned pool refuses by returning"
-        );
-    }
-    assert_eq!(ran.load(Ordering::Relaxed), 0, "no chunk may run");
-
-    // The INLINE path (single chunk) must honor the poison contract too
-    // — no dispatch shape runs quietly after a defect.
-    let inline_ran = AtomicUsize::new(0);
-    let third = catch_unwind(AssertUnwindSafe(|| {
-        pool.parallel_for(0..5, grain(10), |_| {
-            inline_ran.fetch_add(1, Ordering::Relaxed);
-        });
-    }));
-    assert_eq!(
-        third.is_err(),
-        cfg!(debug_assertions),
-        "the inline path refuses loudly with assertions, silently without"
-    );
-    assert_eq!(inline_ran.load(Ordering::Relaxed), 0);
+    assert_refused(&mut pool, 100, 10);
+    // A single chunk takes the inline path even with workers available.
+    assert_refused(&mut pool, 5, 10);
 }
 
 #[test]
@@ -139,14 +126,7 @@ fn an_inline_unwind_poisons_the_pool() {
     }));
     assert!(first.is_err(), "the inline panic propagates");
 
-    let ran = AtomicUsize::new(0);
-    let second = catch_unwind(AssertUnwindSafe(|| {
-        pool.parallel_for(0..10, grain(100), |_| {
-            ran.fetch_add(1, Ordering::Relaxed);
-        });
-    }));
-    assert!(second.is_err(), "inline unwind must poison the pool");
-    assert_eq!(ran.load(Ordering::Relaxed), 0);
+    assert_refused(&mut pool, 10, 100);
 }
 
 #[test]
@@ -175,18 +155,11 @@ fn a_caller_chunk_panic_drains_workers_before_the_frame_dies() {
         });
     }));
     let payload = result.expect_err("the caller's panic propagates");
-    let message = payload
-        .downcast_ref::<&str>()
-        .map(ToString::to_string)
-        .unwrap_or_default();
+    let message = panic_message(&*payload);
     assert!(
         message.contains("caller-side defect"),
         "unexpected payload: {message}"
     );
 
-    // And the pool is poisoned afterwards: a dispatch died mid-flight.
-    let second = catch_unwind(AssertUnwindSafe(|| {
-        pool.parallel_for(0..10, grain(1), |_| {});
-    }));
-    assert!(second.is_err(), "pool must be poisoned after an unwind");
+    assert_refused(&mut pool, 10, 1);
 }
