@@ -25,11 +25,11 @@ measurement. The iteration order is part of the contract.
     handle from the first pass could alias. Wrapping is the honest choice
     — a saturating counter would silently stop detecting staleness at the
     same point while looking safe.
-- **Ordered iteration costs the gaps.** It walks slots, so it is
-  proportional to the highest occupied slot rather than to the number of
-  components. The allocator reuses low slots first to keep that range
-  tight, and `Store::iter_unordered` exists for systems that genuinely do
-  not care about order — its name is the warning.
+- **Ordered iteration costs the gaps.** Both `Store::iter` and
+  `Store::for_each_mut` scan the sparse index through the highest slot
+  ever inserted. Neither allocates a visit list. The allocator reuses low
+  slots first to keep that range tight. Use `Store::iter_unordered` when
+  the order does not affect the result.
 - **Nothing here reads a clock, opens a file, or spawns a thread**, and
   the crate's [clippy.toml](https://github.com/renew-engine/renew/blob/main/crates/ecs/clippy.toml) rejects all three at lint time.
   `HashMap` is banned for the same reason: its hasher is seeded per
@@ -50,9 +50,9 @@ ascending by construction.
 ## Public API
 
 `Entities` for spawn, despawn, `is_alive` and an ordered walk of the live
-set. `Store<T>` for insert, remove, get, `get_mut`, `contains`, and the two
-iterators. `join` for the ordered intersection of two stores — it walks one
-side and probes the other, which is what a sparse set is good at.
+set. `Store<T>` for insert, remove, get, `get_mut`, `contains`, `for_each_mut`
+and the two iterators. `join` for the ordered intersection of two stores —
+it walks one side and probes the other, which is what a sparse set is good at.
 
 For storing and rebuilding: `Entity::to_bits` / `from_bits` / `from_parts`
 (a rebuilt handle has no more authority than a stale one — `is_alive`

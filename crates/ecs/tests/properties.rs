@@ -97,6 +97,15 @@ proptest! {
         // And it visits exactly the live set, not a subset that happens
         // to be sorted.
         prop_assert_eq!(slots.len(), store.len());
+
+        // After swap-removals, each slot must still name the right value.
+        let mut visited = Vec::new();
+        store.for_each_mut(|slot, value| {
+            visited.push(slot);
+            *value = slot;
+        });
+        prop_assert_eq!(visited, slots);
+        prop_assert!(store.iter().all(|(slot, value)| *value == slot));
     }
 
     /// **The determinism property.** Two stores built from the same

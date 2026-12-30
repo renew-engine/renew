@@ -2005,16 +2005,6 @@ lines = [387, 394]
 reason = "unreachable!() on a castling square. The crossed file is d or f and the landing file c or g, always on the first or eighth rank, so Square::at always answers."
 
 [[exempt]]
-file = "samples/glide/world/src/lib.rs"
-lines = [388, 438]
-reason = "The missing-pipe arms of moving and scoring pipes by a slot just listed. The slots were collected from the same body store in the same call, with nothing removed in between."
-
-[[exempt]]
-file = "samples/glide/world/src/lib.rs"
-lines = [407]
-reason = "The missing-entity arm of despawning a pipe that left the screen. spawn_pipes inserts a pipe's entity and body entries together and advance_pipes removes them together, so a listed body slot always has its entity."
-
-[[exempt]]
 file = "samples/leap/world/src/lib.rs"
 lines = [351]
 reason = "The missing-hub arm of turning an orbit. add_orbit inserts the hub's Local before recording the orbit, and nothing ever removes it."

@@ -1,4 +1,4 @@
-//! Entity and component-store timings: the four shapes a system asks for.
+//! Entity and component-store timings.
 //!
 //! Recorded baselines for the entity and component stores were missing:
 //! the storage decision was settled on measurements that were never
@@ -15,6 +15,8 @@
 //!   is the whole trade — and the sparse case below is where it shows.
 //! - **`iter_unordered` is the same query without the guarantee**, so the
 //!   pair prices the guarantee directly rather than describing it.
+//! - **Ordered mutation** updates one value per occupied slot. The dense
+//!   and sparse cases expose the cost of scanning gaps during a write.
 //! - **Churn** is insert-and-remove at a steady population, the shape a
 //!   spawner produces, and the case where slot reuse either keeps the
 //!   occupied range tight or does not.
@@ -101,6 +103,18 @@ fn benches(c: &mut Criterion) {
             black_box(sum)
         });
     });
+
+    for (name, mut store) in [
+        ("ecs_for_each_mut_dense_4096", dense),
+        ("ecs_for_each_mut_sparse_4096_over_32768", sparse),
+    ] {
+        c.bench_function(name, |b| {
+            b.iter(|| {
+                store.for_each_mut(|_, value| *value = value.wrapping_add(1));
+                black_box(&store);
+            });
+        });
+    }
 
     c.bench_function("ecs_spawn_despawn_churn_4096", |b| {
         b.iter(|| {
