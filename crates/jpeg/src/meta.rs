@@ -98,7 +98,11 @@ impl Meta {
             let offset = u32_at(at)? as usize;
             let numerator = u32_at(offset)?;
             let denominator = u32_at(offset.checked_add(4)?)?;
-            (denominator != 0).then(|| numerator as f32 / denominator as f32)
+            if denominator == 0 {
+                None
+            } else {
+                Some(numerator as f32 / denominator as f32)
+            }
         };
         let (mut x, mut y, mut unit) = (None, None, 2u16);
         for index in 0..usize::from(count) {
@@ -183,6 +187,15 @@ mod tests {
             let density = meta.exif_density.expect("a resolution");
             assert_eq!((density.x, density.y), (300.0, 300.0));
             assert_eq!(density.unit, DensityUnit::PerInch);
+
+            // A zero denominator leaves only the orientation valid.
+            let mut invalid = body.clone();
+            invalid.truncate(invalid.len() - 4);
+            invalid.extend_from_slice(&w32(0));
+            let mut meta = Meta::default();
+            meta.app1(&invalid);
+            assert_eq!(meta.orientation, Some(6));
+            assert!(meta.exif_density.is_none());
 
             // Every truncation of the segment is survivable.
             for keep in 0..body.len() {
