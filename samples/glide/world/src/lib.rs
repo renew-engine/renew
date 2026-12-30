@@ -549,6 +549,27 @@ mod tests {
     }
 
     #[test]
+    fn sweeping_an_orphaned_pipe_preserves_the_new_slot_owner() {
+        let mut world = World::new(7);
+        world.spawn_pipes();
+
+        // Simulate a body outliving its handle. Only the original handle
+        // would identify the pipe after another entity reuses its slot.
+        let (slot, _) = world.pipe.iter().next().expect("a pipe was spawned");
+        let handle = world.pipe.remove(slot).expect("the original handle");
+        assert!(world.entities.despawn(handle));
+        let replacement = world.entities.spawn();
+        assert_eq!(replacement.index(), slot);
+        assert_ne!(replacement, handle);
+
+        world.body.get_mut(slot).expect("the stale body").x = -PIPE_WIDTH;
+        world.advance_pipes();
+
+        assert!(world.body.is_empty());
+        assert!(world.entities.is_alive(replacement));
+    }
+
+    #[test]
     fn entity_slots_stay_bounded_over_a_long_run() {
         // The oracle is only as good as the run is alive: a dead world
         // neither spawns nor sweeps, so the first version of this test
