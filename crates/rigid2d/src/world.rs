@@ -967,11 +967,7 @@ impl World {
         if b.kind == kind {
             return true;
         }
-        if kind == BodyKind::Dynamic
-            && !self
-                .mass_properties(body.index(), kind)
-                .is_some_and(|p| p.fits)
-        {
+        if kind == BodyKind::Dynamic && !self.mass_properties(b, kind, b.custom_mass).fits {
             return false;
         }
         let shapes = b.shapes.clone();
@@ -1077,16 +1073,18 @@ impl World {
     /// (and changes nothing) for a stale handle or a mass or inertia beyond
     /// 2³¹ (kg, kg·m²).
     pub fn set_mass_data(&mut self, body: BodyHandle, mass: Option<MassData>) -> bool {
-        let Some(old) = self.body_ref(body).map(|b| b.custom_mass) else {
+        let Some(b) = self.body_ref(body) else {
             return false;
         };
-        self.with_body(body, true, |b| b.custom_mass = mass);
-        if !self.update_mass(body.index()) {
-            self.with_body(body, false, |b| b.custom_mass = old);
-            self.update_mass(body.index());
+        // Applying even a temporary override can discard spin or wake the island.
+        let props = self.mass_properties(b, b.kind, mass);
+        if !props.fits {
             return false;
         }
-        true
+        self.with_body(body, true, |b| {
+            b.custom_mass = mass;
+            Self::apply_mass(b, props);
+        })
     }
 
     /// Sets caller data.
@@ -1171,9 +1169,13 @@ impl World {
     /// A body's mass, centre, inertia and extents as they would be with the
     /// given kind, from its shapes (or its override). Masses and inertias are
     /// summed at 32 fractional bits so that small shapes keep their inertia.
-    fn mass_properties(&self, bi: u32, kind: BodyKind) -> Option<MassProps> {
+    fn mass_properties(
+        &self,
+        body: &Body,
+        kind: BodyKind,
+        custom_mass: Option<MassData>,
+    ) -> MassProps {
         let slop = self.config.linear_slop;
-        let body = self.bodies.at(bi)?;
         let mut min_extent = Fixed::MAX;
         let mut parts: Vec<FineMass> = Vec::with_capacity(body.shapes.len());
         let mut locals: Vec<Aabb2> = Vec::with_capacity(body.shapes.len());
@@ -1196,7 +1198,7 @@ impl World {
         }
         let (mass, center, inertia) = if kind != BodyKind::Dynamic {
             (Fine::ZERO, Vec2::ZERO, Fine::ZERO)
-        } else if let Some(m) = body.custom_mass {
+        } else if let Some(m) = custom_mass {
             (fine(m.mass), m.center, fine(m.rotational_inertia))
         } else {
             let mut mass = Fine::ZERO;
@@ -1233,14 +1235,14 @@ impl World {
             || parts
                 .iter()
                 .any(|p| saturated(p.mass) || saturated(p.inertia)));
-        Some(MassProps {
+        MassProps {
             mass,
             center,
             inertia,
             min_extent,
             max_extent,
             fits,
-        })
+        }
     }
 
     /// Recomputes a body's mass, centre and inertia from its shapes (or its
@@ -1250,18 +1252,20 @@ impl World {
     /// does not fit the solver's range (both below 2³¹, in kg and kg·m²); the
     /// values are then saturated.
     pub(crate) fn update_mass(&mut self, bi: u32) -> bool {
-        let Some(kind) = self.bodies.at(bi).map(|b| b.kind) else {
+        let Some(body) = self.bodies.at(bi) else {
             return true;
         };
-        let Some(props) = self.mass_properties(bi, kind) else {
-            return true;
-        };
-        let Some(body) = self.bodies.at_mut(bi) else {
-            return true;
-        };
+        let props = self.mass_properties(body, body.kind, body.custom_mass);
+        if let Some(body) = self.bodies.at_mut(bi) {
+            Self::apply_mass(body, props);
+        }
+        props.fits
+    }
+
+    fn apply_mass(body: &mut Body, props: MassProps) {
         body.min_extent = props.min_extent;
         body.max_extent = props.max_extent;
-        if kind == BodyKind::Dynamic {
+        if body.kind == BodyKind::Dynamic {
             let mass = if props.mass > Fine::ZERO {
                 props.mass
             } else {
@@ -1289,7 +1293,6 @@ impl World {
         body.center0 = body.center;
         let shift = body.center - old_center;
         body.v += V2::cross_sv(body.w, shift);
-        props.fits
     }
 
     // ------------------------------------------------------------------

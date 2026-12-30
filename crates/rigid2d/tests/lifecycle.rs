@@ -87,6 +87,51 @@ fn mass_overrides_density_and_torque_are_about_the_center() {
     assert_eq!(world.body(body).unwrap().mass(), HALF);
 }
 #[test]
+fn rejected_mass_change_leaves_the_whole_island_asleep() {
+    let mut w = World::default();
+    let (a, _) = block(&mut w, ORIGIN);
+    let (b, _) = block(&mut w, Vec2::X);
+    w.create_joint(&JointDesc::new(a, b, JointKind::distance(ONE)))
+        .unwrap();
+    let mut mass = w.body(a).unwrap().mass_data();
+    mass.mass = Fixed::from_int(2);
+    assert!(w.set_mass_data(a, Some(mass)));
+    assert!(w.set_awake(a, false));
+    let mut control = w.clone();
+    mass.mass = Fixed::MAX;
+    assert!(!w.set_mass_data(a, Some(mass)));
+    for h in [a, b] {
+        assert!(!w.body(h).unwrap().is_awake());
+    }
+    assert_eq!(w.digest(), control.digest());
+    w.step(dt());
+    control.step(dt());
+    assert_eq!(w.digest(), control.digest());
+    assert!(w.set_mass_data(a, None));
+    assert_eq!(w.body(a).unwrap().mass(), ONE);
+    assert!(w.body(b).unwrap().is_awake());
+}
+
+#[test]
+fn rejected_mass_change_preserves_spin_and_velocity() {
+    let mut w = World::default();
+    let (body, _) = block(&mut w, ORIGIN);
+    assert!(w.set_angular_velocity(body, ONE));
+    let mut invalid = w.body(body).unwrap().mass_data();
+    invalid.mass = Fixed::MAX;
+    invalid.rotational_inertia = ZERO;
+    invalid.center = Vec2::X;
+    let before = w.digest();
+    assert!(!w.set_mass_data(body, Some(invalid)));
+    assert_eq!(w.body(body).unwrap().angular_velocity(), ONE);
+    assert_eq!(w.digest(), before);
+    invalid.mass = ONE;
+    invalid.rotational_inertia = Fixed::MAX;
+    assert!(!w.set_mass_data(body, Some(invalid)));
+    assert_eq!(w.digest(), before);
+}
+
+#[test]
 fn removed_shapes_bodies_and_links_stay_stale_after_reuse() {
     let mut w = World::default();
     let (a, s) = block(&mut w, ORIGIN);

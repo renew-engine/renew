@@ -91,6 +91,8 @@ Units are metres, seconds, kilograms and radians; +Y is up; angles are counter-c
   which is which.
 - Chains are solid to the right of their direction of travel: a terrain line listed left to
   right is walkable from above, a loop listed clockwise is a solid island.
+- A rejected `World::set_mass_data` leaves the body and its connected island unchanged,
+  including velocities and sleep state.
 - Handles are checked; calls with a stale handle return `false`, `None` or an error.
 
 ## Measurements
