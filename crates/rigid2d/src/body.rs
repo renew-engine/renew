@@ -447,6 +447,12 @@ impl Body {
         d.write_fixed(self.inertia);
         d.write_fine(self.inv_inertia);
         d.write_bool(self.custom_mass.is_some());
+        // Unlocking rotation or making the body dynamic can restore these values.
+        if let Some(mass) = self.custom_mass {
+            d.write_fixed(mass.mass);
+            d.write_vec2(mass.center);
+            d.write_fixed(mass.rotational_inertia);
+        }
         d.write_fine(self.force.x);
         d.write_fine(self.force.y);
         d.write_fine(self.torque);

@@ -264,6 +264,58 @@ fn recycle_body(w: &mut World, _: BodyHandle) {
 }
 
 #[test]
+fn digest_remembers_inertia_while_rotation_is_locked() {
+    let mut a = World::default();
+    let (body, _) = block(&mut a, ORIGIN);
+    assert!(a.set_fixed_rotation(body, true));
+    let mut b = a.clone();
+    let mut mass = a.body(body).unwrap().mass_data();
+    mass.rotational_inertia = ONE;
+    assert!(a.set_mass_data(body, Some(mass)));
+    mass.rotational_inertia = Fixed::from_int(2);
+    assert!(b.set_mass_data(body, Some(mass)));
+    let locked = (a.digest(), b.digest());
+    for w in [&mut a, &mut b] {
+        assert_eq!(w.body(body).unwrap().rotational_inertia(), ZERO);
+        assert!(w.set_fixed_rotation(body, false));
+        assert!(w.apply_angular_impulse(body, ONE, true));
+        w.step(dt());
+    }
+    assert_eq!(a.body(body).unwrap().angular_velocity(), ONE);
+    assert_eq!(b.body(body).unwrap().angular_velocity(), HALF);
+    assert_ne!(locked.0, locked.1);
+}
+
+#[test]
+fn digest_remembers_mass_and_centre_while_static() {
+    let mut original = World::default();
+    let (body, _) = block(&mut original, ORIGIN);
+    let mass = original.body(body).unwrap().mass_data();
+    assert!(original.set_mass_data(body, Some(mass)));
+    for change_centre in [false, true] {
+        let mut a = original.clone();
+        let mut b = original.clone();
+        let mut other = mass;
+        if change_centre {
+            other.center = Vec2::X;
+        } else {
+            other.mass = Fixed::from_int(2);
+        }
+        assert!(b.set_mass_data(body, Some(other)));
+        for w in [&mut a, &mut b] {
+            assert!(w.set_body_kind(body, BodyKind::Static));
+        }
+        let inactive = (a.digest(), b.digest());
+        for w in [&mut a, &mut b] {
+            assert!(w.set_body_kind(body, BodyKind::Dynamic));
+        }
+        assert_eq!(a.body(body).unwrap().mass_data(), mass);
+        assert_eq!(b.body(body).unwrap().mass_data(), other);
+        assert_ne!(inactive.0, inactive.1);
+    }
+}
+
+#[test]
 fn digest_distinguishes_retired_handles_in_pending_contact_ends() {
     for recycle in [recycle_shape, recycle_body] {
         let zone = ShapeDesc::circle(ONE);
