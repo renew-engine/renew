@@ -967,7 +967,10 @@ impl World {
         if b.kind == kind {
             return true;
         }
-        if kind == BodyKind::Dynamic && !self.mass_properties(b, kind, b.custom_mass).fits {
+        let slop = self.config.linear_slop;
+        if kind == BodyKind::Dynamic
+            && !Self::mass_properties(&self.shapes, slop, b, kind, b.custom_mass).fits
+        {
             return false;
         }
         let shapes = b.shapes.clone();
@@ -1077,7 +1080,7 @@ impl World {
             return false;
         };
         // Applying even a temporary override can discard spin or wake the island.
-        let props = self.mass_properties(b, b.kind, mass);
+        let props = Self::mass_properties(&self.shapes, self.config.linear_slop, b, b.kind, mass);
         if !props.fits {
             return false;
         }
@@ -1170,17 +1173,17 @@ impl World {
     /// given kind, from its shapes (or its override). Masses and inertias are
     /// summed at 32 fractional bits so that small shapes keep their inertia.
     fn mass_properties(
-        &self,
+        shapes: &Arena<Shape>,
+        slop: Fixed,
         body: &Body,
         kind: BodyKind,
         custom_mass: Option<MassData>,
     ) -> MassProps {
-        let slop = self.config.linear_slop;
         let mut min_extent = Fixed::MAX;
         let mut parts: Vec<FineMass> = Vec::with_capacity(body.shapes.len());
         let mut locals: Vec<Aabb2> = Vec::with_capacity(body.shapes.len());
         for s in &body.shapes {
-            let Some(shape) = self.shapes.get(s.index(), s.generation()) else {
+            let Some(shape) = shapes.get(s.index(), s.generation()) else {
                 continue;
             };
             locals.push(shape.geometry.aabb_xf(&crate::math::Xf::IDENTITY));
@@ -1252,13 +1255,12 @@ impl World {
     /// does not fit the solver's range (both below 2³¹, in kg and kg·m²); the
     /// values are then saturated.
     pub(crate) fn update_mass(&mut self, bi: u32) -> bool {
-        let Some(body) = self.bodies.at(bi) else {
+        let Some(body) = self.bodies.at_mut(bi) else {
             return true;
         };
-        let props = self.mass_properties(body, body.kind, body.custom_mass);
-        if let Some(body) = self.bodies.at_mut(bi) {
-            Self::apply_mass(body, props);
-        }
+        let slop = self.config.linear_slop;
+        let props = Self::mass_properties(&self.shapes, slop, body, body.kind, body.custom_mass);
+        Self::apply_mass(body, props);
         props.fits
     }
 

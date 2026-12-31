@@ -2536,45 +2536,45 @@ reason = "Wake traversal starts from a checked handle and follows live body link
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [907, 920, 929, 955, 984, 988, 1000, 1003, 1110]
+lines = [907, 920, 929, 955, 987, 991, 1003, 1006, 1113]
 reason = "Pose, velocity, kind and force setters have already checked the target body. Waking or updating a proxy cannot free that body, its shapes or its joints."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1184, 1256]
+lines = [1187, 1259]
 reason = "Mass updates receive an existing body and its live attachment list. The mass calculation only reads those tables, so the body remains live through writeback."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1372, 1377, 1423, 1444, 1462]
+lines = [1374, 1379, 1425, 1446, 1464]
 reason = "Shape attachment starts from a checked body and a newly allocated shape. Detachment destroys contacts without deleting their shapes or sensors and removes a shape before its owner."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1500, 1509, 1532, 1548, 1557, 1562]
+lines = [1502, 1511, 1534, 1550, 1559, 1564]
 reason = "Filter and material updates walk the current contact list with live endpoints. Density rollback only recomputes mass and cannot invalidate the checked shape."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1570, 1577]
+lines = [1572, 1579]
 reason = "Bounds refresh follows a validated body index and its own shape list. Detachment removes the shape from that list before any refresh."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1657]
+lines = [1659]
 reason = "A chain is allocated immediately before its links are attached. Its slot cannot be removed on the successful insertion path."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1701, 1704, 1722, 1730, 1740]
+lines = [1703, 1706, 1724, 1732, 1742]
 reason = "Joint attachment validates both bodies and removal unlinks joints before freeing either body. The collision check also follows live shape owners."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1767, 1818, 1821, 1829, 1835, 1836]
+lines = [1769, 1820, 1823, 1831, 1837, 1838]
 reason = "Contact creation links the contact into both live owners. Destruction consumes a live contact once and removes both backlinks before either endpoint can be freed."
 
 [[exempt]]
 file = "crates/rigid2d/src/world.rs"
-lines = [1897, 1900, 1922, 1935, 1946]
+lines = [1899, 1902, 1924, 1937, 1948]
 reason = "Forced sleep begins at a validated nonstatic body and only queues dynamic neighbours of live links. Membership stays fixed until all sleep flags have been written."
